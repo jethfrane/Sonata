@@ -250,7 +250,16 @@ export function createMcpHandler(io = {}) {
             resources: { subscribe: false, listChanged: false },
             prompts: { listChanged: false }
           },
-          serverInfo: { name: "sonata", version: "7.8.0" },
+          serverInfo: {
+            name: "sonata",
+            title: "Sonata",
+            version: "7.8.0",
+            websiteUrl: origin,
+            icons: [
+              { src: `${origin}/icons/icon-192.png`, mimeType: "image/png", sizes: ["192x192"] },
+              { src: `${origin}/icons/icon.svg`, mimeType: "image/svg+xml", sizes: ["any"] }
+            ]
+          },
           instructions: SONATA_FORMAT_GUIDE
         });
       }
