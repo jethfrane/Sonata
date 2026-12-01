@@ -34,7 +34,7 @@
 .library-list:has(> .empty), .library-list:has(> .welcome), .library-list:empty { border: 0; background: none; box-shadow: none; }
 .sync-nudge { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-bottom: 1px solid var(--line); background: color-mix(in srgb, var(--accent) 6%, var(--surface)); font-size: var(--fs-xs); }
 .sync-nudge .icon { width: 18px; height: 18px; flex: none; }
-.sync-nudge-text { flex: 1; min-width: 0; color: var(--text-2); line-height: 1.35; }
+.sync-nudge > span:nth-child(2) { flex: 1; min-width: 0; color: var(--text-2); line-height: 1.35; }
 .sync-nudge .btn.small { min-height: 30px; padding: 0 10px; font-size: 12px; flex: none; }
 .sync-nudge-close { width: 28px; height: 28px; flex: none; }
 

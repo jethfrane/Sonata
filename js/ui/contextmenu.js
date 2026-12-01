@@ -277,3 +277,87 @@ export function openSetlistContextMenu(id, x, y, deps) {
     ]
   });
 }
+
+/** Context menu for the active chart preview. @param {number} x @param {number} y */
+export function openPreviewMenu(x, y) {
+  const s = store.active();
+  if (!s) return;
+  openContextMenu({
+    x,
+    y,
+    title: s.title || t("untitled", "Untitled"),
+    items: [
+      { label: t("present", "Present"), icon: "present", onSelect: () => app.openStage() },
+      { label: t("keyAndCapo", "Key & capo"), icon: "key", onSelect: () => $("keyPill")?.click() },
+      { label: t("copyChart", "Copy chart"), icon: "copy", onSelect: () => $("copyChartBtn")?.click() },
+      { label: t("share", "Share"), icon: "share", sepBefore: true, onSelect: () => $("shareSongBtn")?.click() },
+      { label: t("details", "Song details"), icon: "info", onSelect: () => $("detailsBtn")?.click() }
+    ]
+  });
+}
+
+/** Context menu for a Tools Hub card. @param {number} x @param {number} y @param {string} spec @param {string} label */
+export function openToolCardMenu(x, y, spec, label) {
+  const path = spec === "chords" ? "/chords" : spec === "theory" ? "/theory" : spec.startsWith("play:") ? `/play/${spec.slice(5)}` : "/tools";
+  openContextMenu({
+    x,
+    y,
+    title: label,
+    items: [
+      { label: t("open", "Open"), icon: "edit", onSelect: () => { const [v, sub] = spec.split(":"); app.show(/** @type {any} */ (v), { sub }); } },
+      { label: t("copyLink", "Copy link"), icon: "link", onSelect: async () => { try { await navigator.clipboard.writeText(`${location.origin}${path}`); toast(t("linkCopied", "Link copied"), "success"); } catch {} } }
+    ]
+  });
+}
+
+/** Context menu for sidebar / bottom-nav tabs. @param {number} x @param {number} y */
+export function openNavMenu(x, y) {
+  openContextMenu({
+    x,
+    y,
+    title: "Sonata",
+    items: [
+      { label: t("newSong", "New song"), icon: "plus", onSelect: () => $("newSongBtn")?.click() },
+      { label: t("newSetlist", "New setlist"), icon: "list", onSelect: () => $("newSetlistBtn")?.click() },
+      { label: t("importSongs", "Import"), icon: "download", onSelect: () => $("addLinksBtn")?.click() },
+      { label: t("toggleTheme", "Dark mode"), icon: "moon", sepBefore: true, onSelect: () => $("themeBtn")?.click() },
+      { label: t("settings", "Settings"), icon: "settings", onSelect: () => $("settingsBtn")?.click() }
+    ]
+  });
+}
+
+let globalBound = false;
+/** Bind native right-click + mobile press-and-hold (480ms) menus across nav, tools, and chart preview. */
+export function initGlobalMenus() {
+  if (globalBound) return;
+  globalBound = true;
+  document.addEventListener("contextmenu", (e) => {
+    const el = /** @type {HTMLElement|null} */ (e.target);
+    if (!el || el.closest(".row[data-id], .recent-item, .ch")) return;
+    const tool = /** @type {HTMLElement|null} */ (el.closest(".tool-card[data-open-tool]"));
+    const nav = el.closest(".tab[data-view], .bn[data-view]");
+    const prev = el.closest("#preview");
+    if (!tool && !nav && !prev) return;
+    e.preventDefault();
+    if (prev) openPreviewMenu(e.clientX, e.clientY);
+    else if (tool) openToolCardMenu(e.clientX, e.clientY, tool.dataset.openTool || "", tool.querySelector(".tool-card-title")?.textContent?.trim() || "Tool");
+    else openNavMenu(e.clientX, e.clientY);
+  });
+  let lpTimer = 0, lpX = 0, lpY = 0;
+  const lpClear = () => { clearTimeout(lpTimer); lpTimer = 0; };
+  document.addEventListener("touchstart", (e) => {
+    if (e.touches.length !== 1) return lpClear();
+    const el = /** @type {HTMLElement|null} */ (e.target);
+    const hit = el?.closest(".row[data-id]:not(.trash-row), .recent-item, .tab[data-view], .bn[data-view], .tool-card[data-open-tool], #preview");
+    if (!hit || el?.closest("button.icon-btn, .ch")) return;
+    const t0 = e.touches[0]; lpX = t0.clientX; lpY = t0.clientY;
+    lpTimer = window.setTimeout(() => {
+      lpTimer = 0;
+      tick();
+      hit.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: lpX, clientY: lpY }));
+    }, 480);
+  }, { passive: true });
+  document.addEventListener("touchmove", (e) => { if (lpTimer && e.touches[0] && (Math.abs(e.touches[0].clientX - lpX) > 10 || Math.abs(e.touches[0].clientY - lpY) > 10)) lpClear(); }, { passive: true });
+  document.addEventListener("touchend", lpClear, { passive: true });
+  document.addEventListener("touchcancel", lpClear, { passive: true });
+}

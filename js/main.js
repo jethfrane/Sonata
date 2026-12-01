@@ -521,6 +521,7 @@ async function boot() {
     store.emit("song-open", store.active());
   });
   window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); /** @type {any} */ (app).installPrompt = e; });
+  import("./ui/contextmenu.js").then((m) => m.initGlobalMenus());
 
   onDriveStatus("signed-out");
   // Drive loads now only for someone who has signed in before; everyone else gets it when they open Backup.

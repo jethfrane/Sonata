@@ -294,7 +294,7 @@ async function onListClick(e) {
   else if (act === "paged-rows") { showAllRows = false; page = 1; renderLibrary(); }
   else if (act === "clear") { query = ""; setTagFilter = ""; page = 1; showAllRows = false; /** @type {HTMLInputElement} */ ($("librarySearch")).value = ""; renderLibrary(); }
   else if (act === "drive-signin") { const d = await app.loadDrive(); d?.signIn(); }
-  else if (act === "dismiss-nudge") { try { sessionStorage.setItem("sonata_sync_nudge_dismissed", "1"); } catch {} renderLibrary(); }
+  else if (act === "dismiss-nudge") { try { sessionStorage.setItem("sonata_nudge", "1"); } catch {} renderLibrary(); }
 }
 
 /** @param {MouseEvent} e */
@@ -395,7 +395,7 @@ function setlistRowHtml(s, lang) {
   ].filter(Boolean).map(esc).join(" · ");
   return `<div class="row set-row${store.setlist.id === s.id ? " active" : ""}" data-id="${esc(s.id)}">
     <button type="button" class="row-main" data-act="set-open">
-      <span class="row-icon">${icon(s.liveId || s.source ? "cloud-check" : "list")}</span>
+      <span class="row-icon">${icon(s.liveId || s.source ? "gdrive" : "list")}</span>
       <span class="row-text">
         <span class="row-title-line"><span class="row-title">${esc(s.title)}</span>${badges ? `<span class="row-badges">${badges}</span>` : ""}</span>
         <span class="row-sub">${sub}</span>
@@ -574,8 +574,8 @@ export function renderLibrary() {
   let syncNudge = "";
   if (filter === "all" && !q) {
     let signed = Boolean(app.drive?.signedIn), dismissed = false;
-    try { signed = signed || !!localStorage.getItem("sonata_user_profile"); dismissed = !!sessionStorage.getItem("sonata_sync_nudge_dismissed"); } catch {}
-    if (!signed && !dismissed) syncNudge = `<div class="sync-nudge">${icon("gdrive")}<span class="sync-nudge-text">${esc(t("syncNudgeText", "Sync with Google Drive"))}</span><button type="button" class="btn small primary" data-act="drive-signin">${esc(t("signIn", "Sign in"))}</button><button type="button" class="icon-btn small" data-act="dismiss-nudge">${icon("x")}</button></div>`;
+    try { signed = signed || !!localStorage.getItem("sonata_user_profile"); dismissed = !!sessionStorage.getItem("sonata_nudge"); } catch {}
+    if (!signed && !dismissed) syncNudge = `<div class="sync-nudge">${icon("gdrive")}<span>${esc(t("syncNudgeText", "Sync"))}</span><button type="button" class="btn small primary" data-act="drive-signin">${esc(t("signIn", "Sign in"))}</button><button type="button" class="icon-btn small" data-act="dismiss-nudge" aria-label="Close">${icon("x")}</button></div>`;
   }
 
   list.innerHTML = syncNudge + bankCard + favSetsHtml + favSongsHead + shown.map((s) => {

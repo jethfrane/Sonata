@@ -340,10 +340,6 @@ async function copyChordImage(name, rootEl) {
     }
   }
 
-  ctx.fillStyle = "#5a6170";
-  ctx.font = `600 15px ${ui}`;
-  ctx.fillText("Sonata  ·  sonata.jethrofrane.xyz", pad, H - 18);
-
   const blob = await new Promise((res, rej) => canvas.toBlob((b) => (b ? res(b) : rej(new Error("png"))), "image/png"));
   const fileName = `${slug(d.name)}-chord.png`;
   const url = URL.createObjectURL(blob);

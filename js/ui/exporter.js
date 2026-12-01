@@ -46,9 +46,9 @@ export async function exportPdf(name, o, setId) {
 export async function exportPng(o, setId) {
   const docs = exportDocs(setId);
   if (!docs.length) return;
-  const [{ renderPngPages }, { qrModules }] = await Promise.all([import("../lib/export.js"), import("../lib/qr.js")]);
+  const { renderPngPages } = await import("../lib/export.js");
+  const { qrModules } = await import("../lib/qr.js");
   await document.fonts?.ready;
-  const logo = /** @type {HTMLImageElement|null} */ (document.querySelector(".brand img"));
   const set = setId ? store.setlists.find((x) => x.id === setId) : store.currentSetlist()?.set || null;
   const isSet = Boolean(set && docs.length > 1);
   const song = !isSet ? (set ? store.setlistSongs(set)[0] : store.active()) : null;
@@ -57,20 +57,20 @@ export async function exportPng(o, setId) {
   if (set && isSet) {
     const target = set.liveId ? liveSetUrl(set.liveId, set.title) : await qrUrl(location.origin, packSet(set, store.setlistSongs(set)));
     qr = qrModules(target);
-    if (qr) qrNote = set.liveId ? "Opens this live setlist in Sonata." : "Opens this setlist in Sonata on any phone.";
+    if (qr) qrNote = "Scan with your phone camera";
   } else if (song && !song.readonly) {
     // Upper-case QR link: alphanumeric mode, a smaller code that scans more easily from paper.
     qr = qrModules(await qrUrl(location.origin, packSong(song)));
-    if (qr) qrNote = "Opens this song in Sonata on any phone.";
+    if (qr) qrNote = "Scan with your phone camera";
   }
-  if (!qr) { qr = qrModules(`${location.origin}/`); qrNote = "Opens Sonata on any phone."; }
+  if (!qr) { qr = qrModules(`${location.origin}/`); qrNote = "Scan with your phone camera"; }
   const pageGroups = await Promise.all(docs.map((doc, idx) => renderPngPages(doc, {
     ...o,
     accent: accent(),
-    logo,
+    logo: null,
     qr: idx === 0 ? qr : null,
     qrNote: idx === 0 ? qrNote : "",
-    qrTitle: isSet ? "Scan to open this setlist" : "Scan to open this chart",
+    qrTitle: isSet ? "Open setlist" : "Open chart",
     setLabel: isSet && set ? `${set.title} · Song ${idx + 1} of ${docs.length}` : ""
   })));
   const pages = pageGroups.flat();

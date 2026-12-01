@@ -267,9 +267,9 @@ function pdfObjects(docs, o = {}) {
         case "note": t("F5", size - 0.5, "0.39 0.45 0.55", r.text); y -= lh; break;
         case "chord":
           for (const run of chordRuns(r.text)) t("F4", size, run.mark ? "0.39 0.45 0.55" : `${ar} ${ag} ${ab}`, run.text, run.i * charW);
-          y -= lh * (r.keep ? 0.92 : 1.25);
+          y -= lh * (r.keep ? 0.96 : 1.25);
           break;
-        default: t("F1", size, "0.08 0.09 0.11", r.text); y -= lh * 1.08; break;
+        default: t("F1", size, "0.08 0.09 0.11", r.text); y -= lh * 1.14; break;
       }
     }
   }
@@ -289,8 +289,8 @@ function pdfObjects(docs, o = {}) {
     const d = p.doc;
     let head = `q ${ar} ${ag} ${ab} rg 0 ${H - 4} ${W} 4 re f Q\n`;
     if (p.first) {
-      head += `0.06 0.08 0.12 rg BT /F3 20 Tf ${M} ${H - 50} Td (${pdfString(d.title)}) Tj ET\n`;
-      let hy = H - 68;
+      head += `0.06 0.08 0.12 rg BT /F3 22 Tf ${M} ${H - 50} Td (${pdfString(d.title)}) Tj ET\n`;
+      let hy = H - 70;
       const by = [d.artist ? `by ${d.artist}` : "", d.creator ? `arr. ${d.creator}` : ""].filter(Boolean).join("   ·   ");
       if (by) { head += `0.28 0.33 0.41 rg BT /F2 10.5 Tf ${M} ${hy} Td (${pdfString(by)}) Tj ET\n`; hy -= 16; }
       head += `0.39 0.45 0.55 rg BT /F2 9.5 Tf ${M} ${hy} Td (${pdfString(d.meta)}) Tj ET\n`;
@@ -300,16 +300,18 @@ function pdfObjects(docs, o = {}) {
       head += `0.06 0.08 0.12 rg BT /F3 11 Tf ${M} ${H - 44} Td (${pdfString(d.title)}) Tj ET\n`;
       head += `q 0.88 0.9 0.92 RG 0.8 w ${M} ${H - 56} m ${W - M} ${H - 56} l S Q\n`;
     }
-    const foot = `Sonata  ·  sonata.jethrofrane.xyz${total > 1 ? `  ·  Page ${i + 1} of ${total}` : ""}`;
-    head += `q 0.88 0.9 0.92 RG 0.6 w ${M} 40 m ${W - M} 40 l S Q\n0.39 0.45 0.55 rg BT /F2 8.5 Tf ${M} 26 Td (${pdfString(foot)}) Tj ET\n`;
+    if (total > 1) {
+      const foot = `Page ${i + 1} of ${total}`;
+      head += `q 0.88 0.9 0.92 RG 0.6 w ${M} 40 m ${W - M} 40 l S Q\n0.39 0.45 0.55 rg BT /F2 8.5 Tf ${M} 26 Td (${pdfString(foot)}) Tj ET\n`;
+    }
     const content = head + p.ops.join("\n");
     const cid = add({ dict: "", data: content });
     pageIds.push(add(`<< /Type /Page /Parent ${pagesId} 0 R /MediaBox [0 0 ${W} ${H}] /Resources << /Font << ${fonts} >> >> /Contents ${cid} 0 R >>`));
   });
   objects[pagesId - 1] = `<< /Type /Pages /Count ${pageIds.length} /Kids [${pageIds.map((id) => `${id} 0 R`).join(" ")}] >>`;
   objects[catalogId - 1] = `<< /Type /Catalog /Pages ${pagesId} 0 R >>`;
-  const title = docs.length > 1 ? "Sonata setlist" : docs[0]?.title || "Sonata chart";
-  const infoId = add(`<< /Title (${pdfString(title)}) /Producer (Sonata) >>`);
+  const title = docs.length > 1 ? "Setlist" : docs[0]?.title || "Chord Chart";
+  const infoId = add(`<< /Title (${pdfString(title)}) >>`);
   return { objects, catalogId, infoId };
 }
 
@@ -447,8 +449,8 @@ export async function renderPngPages(doc, o = {}) {
   const pillY = hasBy ? 164 : 128, pillH = 38;
   const headH = pillY + pillH + 30;
   const headRest = 108;
-  const qrUnits = 136;
-  const footQr = o.qr ? qrUnits + 64 : 76;
+  const qrUnits = 200;
+  const footQr = o.qr ? qrUnits + 56 : 64;
   const footRest = 76;
 
   const probe = /** @type {CanvasRenderingContext2D} */ (document.createElement("canvas").getContext("2d"));
@@ -524,10 +526,7 @@ export async function renderPngPages(doc, o = {}) {
 
     // ---- Header
     if (first) {
-      let x0 = pad;
-      if (o.logo && o.logo.complete && o.logo.naturalWidth) {
-        try { ctx.drawImage(o.logo, pad, 56, 58, 58); x0 = pad + 76; } catch { /* tainted */ }
-      }
+      const x0 = pad;
       let ts = 50;
       ctx.font = `750 ${ts}px ${ui}`;
       while (ts > 32 && ctx.measureText(doc.title).width > W - x0 - pad) { ts -= 2; ctx.font = `750 ${ts}px ${ui}`; }
@@ -594,34 +593,35 @@ export async function renderPngPages(doc, o = {}) {
     }
 
     // ---- Footer
-    const credit = o.setLabel ? `${o.setLabel}  ·  sonata.jethrofrane.xyz` : "Sonata  ·  sonata.jethrofrane.xyz";
+    const credit = o.setLabel || "";
     const pageNote = total > 1 ? `Page ${pi + 1} of ${total}` : "";
-    ctx.fillStyle = C.line; ctx.fillRect(pad, H - foot + 10, W - pad * 2, 1);
     if (first && o.qr) {
+      ctx.fillStyle = C.line; ctx.fillRect(pad, H - foot + 10, W - pad * 2, 1);
       // QR drawn in whole device pixels so every module stays sharp and scannable.
       const quiet = 4;
       const mod = Math.max(2, Math.floor((qrUnits * scale) / (o.qr.n + quiet * 2)));
       const side = mod * (o.qr.n + quiet * 2);
-      const qTop = H - foot + 28;
+      const qTop = H - foot + 24;
       const qx = pad * scale, qy = Math.round(qTop * scale);
       ctx.save();
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.fillStyle = "#ffffff"; ctx.fillRect(qx, qy, side, side);
-      ctx.fillStyle = "#0b1220";
+      ctx.fillStyle = "#000000";
       for (let r = 0; r < o.qr.n; r++) for (let c = 0; c < o.qr.n; c++) if (o.qr.dark(r, c)) ctx.fillRect(qx + (c + quiet) * mod, qy + (r + quiet) * mod, mod, mod);
+      ctx.strokeStyle = C.line; ctx.lineWidth = scale; ctx.strokeRect(qx, qy, side, side);
       ctx.restore();
-      const tx = pad + side / scale + 24;
+      const tx = pad + side / scale + 28;
       const ty = qTop + side / scale / 2;
       const tw = W - tx - pad;
-      ctx.fillStyle = C.text; ctx.font = `700 25px ${ui}`; ctx.fillText(fit(ctx, o.qrTitle || "Scan to open this chart", tw), tx, ty - 24);
-      ctx.fillStyle = C.sub; ctx.font = `500 19px ${ui}`;
-      ctx.fillText(fit(ctx, o.qrNote || "Opens in Sonata on any phone.", tw), tx, ty + 6);
-      ctx.fillStyle = C.muted; ctx.fillText(fit(ctx, "Free, works offline, no account.", tw), tx, ty + 34);
-      ctx.font = `500 17px ${ui}`;
-      ctx.fillText(fit(ctx, pageNote ? `${credit}  ·  ${pageNote}` : credit, tw), tx, ty + 64);
-    } else {
+      ctx.fillStyle = C.text; ctx.font = `750 26px ${ui}`; ctx.fillText(fit(ctx, o.qrTitle || "Open chart", tw), tx, ty - 14);
+      ctx.fillStyle = C.sub; ctx.font = `500 20px ${ui}`;
+      ctx.fillText(fit(ctx, o.qrNote || "Scan with your phone camera", tw), tx, ty + 16);
+      const metaFoot = [credit, pageNote].filter(Boolean).join("  ·  ");
+      if (metaFoot) { ctx.fillStyle = C.muted; ctx.font = `500 18px ${ui}`; ctx.fillText(fit(ctx, metaFoot, tw), tx, ty + 48); }
+    } else if (credit || pageNote) {
+      ctx.fillStyle = C.line; ctx.fillRect(pad, H - foot + 10, W - pad * 2, 1);
       ctx.fillStyle = C.muted; ctx.font = `500 18px ${ui}`;
-      ctx.fillText(fit(ctx, credit, pageNote ? W - pad * 2 - 140 : W - pad * 2), pad, H - 28);
+      if (credit) ctx.fillText(fit(ctx, credit, pageNote ? W - pad * 2 - 140 : W - pad * 2), pad, H - 28);
       if (pageNote) { ctx.textAlign = "right"; ctx.font = `650 18px ${ui}`; ctx.fillText(pageNote, W - pad, H - 28); ctx.textAlign = "left"; }
     }
     out.push(new Promise((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("PNG failed"))), "image/png")));

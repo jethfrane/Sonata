@@ -2,7 +2,7 @@
    Every interactive touch control is at least 44 × 44 px (Apple HIG, WCAG 2.5.5). */
 
 @media (min-width: 641px) and (max-width: 1024px), (min-width: 641px) and (pointer: coarse) {
-  .btn, .btn.small, label.btn, .chip, .lock-btn, .key-btn, .key-pill, .tab, .recent-item { min-height: 44px; }
+  .btn, .btn.small, label.btn, .chip, .lock-btn, .key-btn, .key-pill, .tab, .recent-item, .string-btn, .settings-foot .btn, .sync-nudge .btn.small { min-height: 44px; height: auto; }
   html .kf-chip, html #kfUseSong, html .key-btn, html .bp-genre, html #aiMcpUrl, html .ai-details summary { min-height: 44px; display: inline-flex; align-items: center; }
   .chord-bar .chip, .quickstart-chips .chip, .circle-tools .lock-btn, .cp-type { min-height: 44px; }
   a.chip { min-height: 44px; }

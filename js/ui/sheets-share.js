@@ -40,38 +40,29 @@ async function qrPng(url, title) {
   await Promise.all([document.fonts?.load(`800 44px ${ui}`), document.fonts?.load(`600 30px ${ui}`)]).catch(() => {});
   await document.fonts?.ready;
   g.fillStyle = "#f4f5f7"; g.fillRect(0, 0, W, H);
-  // White card with Sonata accent bar
+  // Clean white card with accent top bar
   const cx = 70, cy = 70, cw = W - 140, ch = H - 140;
   g.fillStyle = "#ffffff"; g.beginPath(); g.roundRect(cx, cy, cw, ch, 40); g.fill();
   g.strokeStyle = "#e1e4ea"; g.lineWidth = 2; g.stroke();
   g.save(); g.beginPath(); g.roundRect(cx, cy, cw, ch, 40); g.clip();
-  g.fillStyle = "#3b5bdb"; g.fillRect(cx, cy, cw, 10);
+  g.fillStyle = "#3b5bdb"; g.fillRect(cx, cy, cw, 12);
   g.restore();
-  // Brand row
-  try {
-    const logo = new Image(); logo.src = "/icons/icon.svg"; await logo.decode();
-    g.drawImage(logo, cx + 56, cy + 56, 72, 72);
-  } catch { /* logo is optional */ }
-  g.fillStyle = "#1c2027"; g.textBaseline = "middle"; g.textAlign = "left"; g.font = `800 44px ${ui}`;
-  g.fillText("Sonata", cx + 148, cy + 92);
-  // QR: integer module size, 4-module quiet zone, black on white for the best scan rate.
-  const quiet = 4, box = 700;
+  // QR: large integer module size, 4-module quiet zone, pure black on white for fastest scanning.
+  const quiet = 4, box = 780;
   const mod = Math.max(2, Math.floor(box / (qr.n + quiet * 2)));
   const side = mod * (qr.n + quiet * 2);
-  const qx = Math.round((W - side) / 2), qy = cy + 174;
-  g.fillStyle = "#fff"; g.fillRect(qx, qy, side, side);
-  g.fillStyle = "#131519";
+  const qx = Math.round((W - side) / 2), qy = cy + 96;
+  g.fillStyle = "#ffffff"; g.fillRect(qx, qy, side, side);
+  g.fillStyle = "#000000";
   for (let r = 0; r < qr.n; r++) for (let col = 0; col < qr.n; col++) if (qr.dark(r, col)) g.fillRect(qx + (col + quiet) * mod, qy + (r + quiet) * mod, mod, mod);
   g.strokeStyle = "#e1e4ea"; g.lineWidth = 2; g.strokeRect(qx - 1, qy - 1, side + 2, side + 2);
-  // Title + hint
-  g.textAlign = "center"; g.textBaseline = "alphabetic"; g.fillStyle = "#1c2027"; g.font = `800 52px ${ui}`;
-  const lines = wrapLines(g, title, cw - 160, 2);
-  let ty = qy + side + 90;
-  for (const l of lines) { g.fillText(l, W / 2, ty); ty += 62; }
+  // Title + simple scan hint
+  g.textAlign = "center"; g.textBaseline = "alphabetic"; g.fillStyle = "#1c2027"; g.font = `800 54px ${ui}`;
+  const lines = wrapLines(g, title, cw - 140, 2);
+  let ty = qy + side + 92;
+  for (const l of lines) { g.fillText(l, W / 2, ty); ty += 64; }
   g.fillStyle = "#5a6170"; g.font = `600 30px ${ui}`;
-  g.fillText("Scan with your phone camera to open in Sonata", W / 2, ty + 14);
-  g.fillStyle = "#5a6170"; g.font = `600 25px ${ui}`;
-  g.fillText("sonata.jethrofrane.xyz", W / 2, cy + ch - 44);
+  g.fillText("Scan with your phone camera", W / 2, ty + 16);
   return new Promise((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error("png"))), "image/png"));
 }
 
@@ -153,8 +144,8 @@ export async function openShare(setId) {
       <div class="export-grid">
         <button class="btn" type="button" data-export="pdf">${icon("file")}PDF</button>
         <button class="btn" type="button" data-export="png" title="${esc(t("pngShape", "Phone-sized image"))}">${icon("image")}PNG <small class="fmt" id="pngShape">${opts.landscape ? "16:9" : "9:16"}</small></button>
-        <button class="btn" type="button" data-export="txt">${icon("text")}TXT</button>
-        <button class="btn" type="button" data-export="cho">${icon("file")}ChordPro</button>
+        <button class="btn" type="button" data-export="txt" title="Plain text for notes &amp; chat">${icon("text")}TXT</button>
+        <button class="btn" type="button" data-export="cho" title="ChordPro (.cho) for OnSong &amp; Planning Center">${icon("file")}ChordPro</button>
         <button class="btn" type="button" data-export="print">${icon("print")}${esc(t("print", "Print"))}</button>
       </div>
       <div class="field-row">
