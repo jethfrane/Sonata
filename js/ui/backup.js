@@ -120,7 +120,8 @@ function driveCard() {
     </section>`;
   }
   const p = d.profile;
-  const synced = d.lastSynced ? t("lastSynced", "Last synced {when}", { when: relativeTime(d.lastSynced, getLang()) }) : t("neverSynced", "Not synced yet");
+  const dev = d.lastDevice?.label ? ` · ${d.lastDevice.label}` : "";
+  const synced = d.lastSynced ? `${t("lastSynced", "Last synced {when}", { when: relativeTime(d.lastSynced, getLang()) })}${dev}` : t("neverSynced", "Not synced yet");
   const text = d.status === "syncing" ? t("syncing", "Syncing…") : d.status === "expired" ? t("reconnectText", "Your Google session expired. Reconnect to keep syncing.") : d.status === "offline" ? t("offline", "Offline") : d.error || synced;
   return `<section class="bk-card">${head}
     <div class="profile">${p.picture ? `<img src="${esc(p.picture)}" alt="" width="48" height="48" referrerpolicy="no-referrer">` : `<span class="avatar-fallback">${esc((p.givenName || p.email || "?").charAt(0).toUpperCase())}</span>`}
@@ -130,7 +131,7 @@ function driveCard() {
       ${d.status === "expired" ? `<button class="btn primary" type="button" id="gSignIn">${icon("refresh")}${esc(t("reconnect", "Reconnect"))}</button>` : `<button class="btn primary" type="button" id="gSync"${d.status === "syncing" ? " disabled" : ""}>${icon("refresh")}${esc(t("syncNow", "Sync now"))}</button>`}
       <button class="btn ghost" type="button" id="gOut">${icon("logout")}${esc(t("signOut", "Sign out"))}</button>
     </div>
-    <p class="card-hint">${esc(t("autoSyncNote", "Changes sync automatically while you're signed in."))}</p>
+    <p class="card-hint">${esc(t("autoSyncNote", "Songs, setlists, and preferences sync automatically while you're signed in."))}</p>
   </section>`;
 }
 
@@ -148,29 +149,22 @@ function versionsCard(snaps, all) {
 }
 
 function aiMcpCard() {
-  const hasWebMcp = Boolean(/** @type {any} */ (navigator).modelContext) || Boolean(/** @type {any} */ (window).sonataAgent?.webMcp);
   const p1 = "Extract chords from this link and save it to Sonata in key of G";
-  const p2 = "Transpose my active chart up 2 semitones and list any Trash items";
+  const p2 = "Transpose my active chart up 2 semitones and list my setlists";
   return `<section class="bk-card" id="aiMcpCard">
-    <h3>${icon("sparkles")}<span>${esc(t("aiMcpTitle", "AI Agents & MCP"))}</span><em class="bk-tag">${esc(t("aiMcpTag", "WebMCP & MCP"))}</em></h3>
-    <p>${esc(t("aiMcpIntro", "Connect Claude, Gemini, ChatGPT, Antigravity, Codex, or browser AI agents to extract chords from links, transpose charts, manage setlists, and update your library."))}</p>
-    <div class="ai-status${hasWebMcp ? " ok" : ""}">
-      <span class="ai-dot" aria-hidden="true"></span>
-      <span>${esc(hasWebMcp ? t("aiWebMcpReady", "WebMCP active in this browser") : t("aiWebMcpBridge", "Browser bridge ready (window.sonataAgent)"))}</span>
-      <em class="ai-tools-pill">18 tools</em>
-    </div>
-    <label class="field ai-field"><span>${esc(t("aiEndpoint", "Remote MCP endpoint"))}</span>
+    <h3>${icon("sparkles")}<span>${esc(t("aiMcpTitle", "Gemini App"))}</span><em class="bk-tag">${esc(t("aiMcpTag", "MCP"))}</em></h3>
+    <p>${esc(t("aiMcpIntro", "Connect Sonata to the Gemini app to extract chords from links, transpose charts, and manage setlists with AI."))}</p>
+    <label class="field ai-field"><span>${esc(t("aiEndpoint", "MCP server URL"))}</span>
       <div class="ai-url-row">
-        <input class="input ai-url" id="aiMcpUrl" type="text" readonly value="${MCP_ENDPOINT}" aria-label="${esc(t("aiEndpoint", "Remote MCP endpoint"))}">
+        <input class="input ai-url" id="aiMcpUrl" type="text" readonly value="${MCP_ENDPOINT}" aria-label="${esc(t("aiEndpoint", "MCP server URL"))}">
         <button class="btn small" type="button" id="copyMcpUrl">${icon("copy")}${esc(t("aiCopyUrl", "Copy"))}</button>
       </div>
     </label>
     <details class="ai-details">
-      <summary>${esc(t("aiGuideSummary", "Connection guide & example prompts"))}</summary>
+      <summary>${esc(t("aiGuideSummary", "How to connect in Gemini"))}</summary>
       <ul class="ai-hints">
-        <li><strong>Claude &amp; Gemini:</strong> Add the Remote MCP URL above and sign in with Google (OAuth 2.1 + PKCE).</li>
-        <li><strong>Antigravity, Codex &amp; Claude Code:</strong> Use the Remote MCP endpoint or the local <code>sonata-controller</code> skill.</li>
-        <li><strong>Drive sync &amp; Trash:</strong> ${esc(t("aiDriveNote", "Remote edits sync via sonata_library.json in your Google Drive. Deletions move items to Trash for 30 days."))}</li>
+        <li><strong>1.</strong> Open <strong>Gemini</strong> → <em>Apps / Connected Apps</em> → <em>Add MCP server</em> and paste the URL above.</li>
+        <li><strong>2.</strong> Sign in with your Google account so Gemini can sync with your <code>sonata_library.json</code> in Google Drive.</li>
       </ul>
       <div class="ai-prompts">
         <button type="button" class="chip ai-prompt-chip" data-ai-prompt="${esc(p1)}">${icon("copy")}<span>“${esc(p1)}”</span></button>

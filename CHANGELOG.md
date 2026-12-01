@@ -2,6 +2,14 @@
 
 All notable changes to **Sonata** are documented here, following [Semantic Versioning](https://semver.org/).
 
+## [7.8.0] - 2026-12-02
+
+### Added & Improved
+- **Always-On Google Drive Auto-Sync + Settings & Device Sync**: `js/drive.js` now syncs `store.settings` (with timestamped `settingsUpdatedAt` resolution) and `lastDevice` (`<OS> · <Browser>`) alongside songs/setlists, with `2.5s` debounced auto-sync, `30s` visibility resume sync, `online` reconnect sync, and a `60s` background loop.
+- **Official Google Drive Logo & Signed-Out Sync Nudge**: Updated `GDRIVE` in `js/ui/dom.js` to the 2020 folded-ribbon mark and added a compact, dismissible `.sync-nudge` banner on `/songs` for signed-out users (`js/ui/library.js`, `css/views.css`).
+- **Simplified Gemini App (MCP)**: Streamlined `aiMcpCard()` in `js/ui/backup.js` and `openAiMcpBtn` in `js/ui/sheets-settings.js` to focus on connecting Sonata to the Gemini app.
+- **8 WCAG 2.1 AA Accent Themes & Touch Polish**: Added `indigo`, `emerald`, and `coral` light/dark accent themes (`css/tokens.css`, `js/ui/sheets-settings.js`) and tactile `:active` scale feedback (`css/base.css`).
+
 ## [7.7.1] - 2026-11-26
 
 ### Added & Improved

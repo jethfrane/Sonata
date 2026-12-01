@@ -1,5 +1,17 @@
 [
   {
+    "version": "7.8.0",
+    "date": "2026-12-02",
+    "whatsNew": "Always-on Google Drive auto-sync for songs, setlists, and preferences with last-device info, accurate Google Drive logo, signed-out sync nudge, simplified Gemini App MCP setup, and 8 WCAG 2.1 AA accent themes.",
+    "changes": [
+      "Always-on Google Drive auto-sync: faster 2.5s debounced sync on edits and Settings changes, 30s visibility resume sync, online reconnect sync, and a 60s background sync loop.",
+      "Settings & last-device sync: your theme, accent, language, and chart preferences now sync across devices via Google Drive, and Backup & restore displays the last synced device.",
+      "Google Drive logo & signed-out sync nudge: updated to the official 2020 folded-ribbon Google Drive logo and added a compact, dismissible Sync with Google Drive banner on Songs for signed-out users.",
+      "Simplified Gemini App (MCP): streamlined the AI card to focus on connecting Sonata to the Gemini app with a 2-step guide, 1-tap URL copy, and example prompts.",
+      "Expanded themes & touch polish: added Indigo, Emerald, and Coral accent themes (8 total WCAG 2.1 AA light/dark choices) plus subtle tactile button press feedback."
+    ]
+  },
+  {
     "version": "7.7.1",
     "date": "2026-11-26",
     "whatsNew": "Studio-grade chord audio & realistic decay, live transposed-key editing with optional per-mode chart customization, fixed Chord image preview, official Google Drive branding, revamped Lucide-style icons, and sitewide dropdown, Play, Tuner & Settings alignment polish.",

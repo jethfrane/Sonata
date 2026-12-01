@@ -13,7 +13,7 @@ export const esc = (s) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "
 // 24px Lucide-style icons + official multi-color Google Drive brand mark.
 const CLOUD = '<path d="M17.5 19H8a6 6 0 1 1 5.7-7.9A4.5 4.5 0 1 1 17.5 19z"/>';
 const STAR = '<path d="m12 2.8 2.9 5.8 6.4.9-4.6 4.5 1.1 6.4L12 17.4l-5.8 3 1.1-6.4-4.6-4.5 6.4-.9z"';
-const GDRIVE = '<path fill="#0066DA" d="m4.5 19.5 3.6-6.2L4.5 7 1.8 11.7a2 2 0 0 0 0 2l2.7 5.8z"/><path fill="#00AC47" d="M8.1 13.3 12 6.6 8.6 3a1.8 1.8 0 0 0-1.5.9L1.8 13a2 2 0 0 0 0 2l2.7 4.5z"/><path fill="#EA4335" d="M19.5 19.5 22.2 15a2 2 0 0 0 0-2l-2.7-4.7-3.6 6.2z"/><path fill="#FFBA00" d="M15.9 14.5h6.3l-5.3-9.2a1.8 1.8 0 0 0-1.6-.9H8.6l7.3 10.1z"/><path fill="#2684FC" d="M8.1 14.5 4.5 19.5c.3.3.7.5 1.2.5h12.6c.5 0 .9-.2 1.2-.5l-3.6-5z"/>';
+const GDRIVE = '<path fill="#0066DA" d="m4.5 19.6 4-7L5 6.7l-3.1 5.4a2 2 0 0 0 0 2z"/><path fill="#00AC47" d="M8.5 6.7 5 12.7l-3.1 1.4a2 2 0 0 1 0-2L6.8 3.6c.4-.6 1-.9 1.7-.9h3.5z"/><path fill="#EA4335" d="M19.5 19.6c.5-.1.9-.5 1.2-1l1.4-2.5a2 2 0 0 0 0-2L19 8.7l-3.5 6z"/><path fill="#2684FC" d="M8.5 14.7H2l2.5 4.3c.3.6 1 1 1.7 1h11.6c.7 0 1.4-.4 1.7-1l2.5-4.3z"/><path fill="#FFBA00" d="M15.5 14.7H22l-4.9-8.5c-.3-.6-1-.9-1.7-.9H8.5z"/>';
 /** @type {Record<string, string>} */
 const ICONS = {
   gdrive: GDRIVE,

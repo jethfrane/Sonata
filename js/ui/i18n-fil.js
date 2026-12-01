@@ -697,7 +697,9 @@ const FIL = {
   modeCustomReady: "Ini-edit nang hiwalay ang view na ito",
   modeCustomReset: "Ibinalik sa sync sa Chords",
   chordImagePreview: "Larawan ng chord",
-  downloadPng: "I-download ang PNG"
+  downloadPng: "I-download ang PNG",
+  syncNudgeText: "I-save at i-sync ang mga kanta at settings sa Google Drive",
+  geminiMcpBtn: "Gemini App (MCP)"
 };
 
 export default FIL;

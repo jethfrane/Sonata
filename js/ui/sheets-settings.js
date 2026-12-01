@@ -11,7 +11,10 @@ import { openBackup } from "./sheets-lazy.js";
 export function openSettings() {
   const s = store.settings;
   const opt = (/** @type {string} */ v, /** @type {string} */ label, /** @type {any} */ cur) => `<option value="${v}"${String(cur) === v ? " selected" : ""}>${esc(label)}</option>`;
-  const accents = [["blue", "Blue"], ["teal", "Teal"], ["violet", "Violet"], ["rose", "Rose"], ["amber", "Amber"]];
+  const accents = [
+    ["blue", "Blue"], ["indigo", "Indigo"], ["teal", "Teal"], ["emerald", "Emerald"],
+    ["violet", "Violet"], ["rose", "Rose"], ["coral", "Coral"], ["amber", "Amber"]
+  ];
   const standalone = matchMedia("(display-mode: standalone)").matches || /** @type {any} */ (navigator).standalone;
   const body = openSheet({
     title: t("settingsTitle", "Settings"),
@@ -31,7 +34,7 @@ export function openSettings() {
       <p class="card-hint" id="storageNote">${esc(t("storageLocal", "Your songs are saved on this device."))}</p>
       <div class="settings-actions">
         <button class="btn wide" type="button" id="openBackupBtn">${icon("gdrive")}${esc(t("backupTitle", "Backup & restore"))}</button>
-        <button class="btn wide" type="button" id="openAiMcpBtn">${icon("sparkles")}${esc(t("aiMcpTitle", "AI Agents & MCP"))}</button>
+        <button class="btn wide" type="button" id="openAiMcpBtn">${icon("sparkles")}${esc(t("geminiMcpBtn", "Gemini App (MCP)"))}</button>
         <div id="soundsRow"><button class="btn wide" type="button" id="soundsBtn">${icon("download")}${esc(t("soundsKeep", "Keep instrument sounds on this device (3.8 MB)"))}</button></div>
         ${standalone ? "" : `<button class="btn wide" type="button" id="installBtn">${icon("download")}${esc(t("install", "Install Sonata"))}</button>`}
       </div>

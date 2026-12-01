@@ -3,7 +3,18 @@
 // see (drive.file scope). Every sync downloads, merges, then uploads, so two
 // devices never overwrite each other's edits.
 
-import { libraryFingerprint } from "./core/store.js";
+import { libraryFingerprint, normalizeSettings } from "./core/store.js";
+
+const SETTINGS_AT_KEY = "sonata_settings_updated_at";
+const DEVICE_KEY = "sonata_last_device";
+
+/** Compact human-readable device label for cross-device sync info (no private IDs). */
+function currentDevice() {
+  const ua = navigator.userAgent || "";
+  const os = /iPhone/.test(ua) ? "iPhone" : /iPad/.test(ua) ? "iPad" : /Android/.test(ua) ? "Android" : /Mac/.test(ua) ? "Mac" : /Win/.test(ua) ? "Windows" : "Device";
+  const br = /Edg\//.test(ua) ? "Edge" : /CriOS|Chrome\//.test(ua) ? "Chrome" : /Firefox\//.test(ua) ? "Firefox" : /Safari\//.test(ua) ? "Safari" : "";
+  return { label: br ? `${os} · ${br}` : os, at: new Date().toISOString() };
+}
 
 const CLIENT_ID = "158653989463-6dicjrekd70pp2mh39scp05skr6ilcl6.apps.googleusercontent.com";
 const SCOPES = "https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/userinfo.email";
@@ -165,6 +176,11 @@ export class Drive {
       }
     } catch { /* storage blocked */ }
     this.store.on("library-change", () => this.schedule());
+    this.store.on("change", (/** @type {string} */ kind) => {
+      if (kind !== "settings" || this.applyingRemoteSettings) return;
+      try { localStorage.setItem(SETTINGS_AT_KEY, new Date().toISOString()); } catch { /* ignore */ }
+      this.schedule();
+    });
     document.addEventListener("visibilitychange", async () => {
       if (document.visibilityState !== "visible") return;
       if (!this.token && this.profile.email && this.status === "expired") {
@@ -173,19 +189,26 @@ export class Drive {
       }
       if (this.token) {
         if (!this.tokenValid(5 * 60_000) && this.profile.email) await this.silentRefresh();
-        if (Date.now() - this.lastSync > 60_000) this.sync();
+        if (Date.now() - this.lastSync > 30_000) this.sync();
       }
     });
     window.addEventListener("online", async () => {
       if (!this.token && this.profile.email) await this.silentRefresh();
-      if (this.token && (this.status === "offline" || this.status === "error")) this.sync();
+      if (this.token) this.sync();
     });
     window.addEventListener("offline", () => { if (this.token && this.status !== "expired") this.set("offline"); });
+    // Gentle background sync while active so edits/settings from other devices stay fresh.
+    setInterval(() => {
+      if (document.visibilityState === "visible" && navigator.onLine && this.token && !this.busy && Date.now() - this.lastSync > 180_000) this.sync();
+    }, 60_000);
   }
 
   get signedIn() { return Boolean(this.token || this.profile.email); }
 
   get lastSynced() { try { return localStorage.getItem("sonata:v12:last_synced"); } catch { return null; } }
+
+  /** @returns {{ label: string, at?: string }|null} */
+  get lastDevice() { try { return JSON.parse(localStorage.getItem(DEVICE_KEY) || "null"); } catch { return null; } }
 
   /** @param {DriveStatus} s @param {string|null} [error] */
   set(s, error = null) {
@@ -254,11 +277,11 @@ export class Drive {
     this.set("signed-out");
   }
 
-  /** Debounced sync after edits. */
+  /** Debounced auto-sync after edits or settings changes. */
   schedule() {
     if (!this.token && !this.profile.email) return;
     clearTimeout(this.timer);
-    this.timer = setTimeout(() => this.sync(), 4000);
+    this.timer = setTimeout(() => this.sync(), 2500);
   }
 
   /** @param {number} [bufferMs] */
@@ -401,12 +424,33 @@ export class Drive {
           version = await this.remoteVersion(id);
           const r = await this.api(`https://www.googleapis.com/drive/v3/files/${id}?alt=media`);
           remote = await r.json().catch(() => null);
-          if (remote && typeof remote === "object") this.store.mergeIn(remote); else remote = null;
+          if (remote && typeof remote === "object") {
+            this.store.mergeIn(remote);
+            if (remote.lastDevice?.label) {
+              try { localStorage.setItem(DEVICE_KEY, JSON.stringify(remote.lastDevice)); } catch { /* ignore */ }
+            }
+            const remAt = Date.parse(remote.settingsUpdatedAt || "") || 0;
+            const locAt = Date.parse((() => { try { return localStorage.getItem(SETTINGS_AT_KEY) || ""; } catch { return ""; } })()) || 0;
+            if (remote.settings && typeof remote.settings === "object" && remAt > locAt) {
+              this.applyingRemoteSettings = true;
+              this.store.settings = normalizeSettings(remote.settings);
+              this.store.persist();
+              try { localStorage.setItem(SETTINGS_AT_KEY, remote.settingsUpdatedAt); } catch { /* ignore */ }
+              this.store.emit("change", "settings");
+              this.applyingRemoteSettings = false;
+            }
+          } else remote = null;
         }
         const snap = this.store.snapshot();
-        if (id && remote && libraryFingerprint(remote) === libraryFingerprint(snap)) break; // Drive already holds this library
+        const locSettingsAt = (() => { try { return localStorage.getItem(SETTINGS_AT_KEY) || ""; } catch { return ""; } })();
+        const sameLib = Boolean(id && remote && libraryFingerprint(remote) === libraryFingerprint(snap));
+        const sameSettings = Boolean(remote && JSON.stringify(remote.settings || null) === JSON.stringify(this.store.settings));
+        if (sameLib && sameSettings) break; // Drive already holds this library & settings
         if (id && round < 2 && await this.remoteVersion(id) !== version) continue; // changed while merging
-        id = await this.upload(id, JSON.stringify(snap));
+        const dev = currentDevice();
+        try { localStorage.setItem(DEVICE_KEY, JSON.stringify(dev)); } catch { /* ignore */ }
+        const payload = { ...snap, settings: this.store.settings, settingsUpdatedAt: locSettingsAt || new Date().toISOString(), lastDevice: dev };
+        id = await this.upload(id, JSON.stringify(payload));
         // A second device may have created its own file at the same moment: keep only the oldest.
         const canon = await this.findFile();
         if (canon && canon !== id) {

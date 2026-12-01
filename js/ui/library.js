@@ -293,6 +293,8 @@ async function onListClick(e) {
   else if (act === "more-rows") { showAllRows = true; renderLibrary(); }
   else if (act === "paged-rows") { showAllRows = false; page = 1; renderLibrary(); }
   else if (act === "clear") { query = ""; setTagFilter = ""; page = 1; showAllRows = false; /** @type {HTMLInputElement} */ ($("librarySearch")).value = ""; renderLibrary(); }
+  else if (act === "drive-signin") { const d = await app.loadDrive(); d?.signIn(); }
+  else if (act === "dismiss-nudge") { try { sessionStorage.setItem("sonata_sync_nudge_dismissed", "1"); } catch {} renderLibrary(); }
 }
 
 /** @param {MouseEvent} e */
@@ -569,7 +571,14 @@ export function renderLibrary() {
     ? `<div class="fav-sets-head"><span>${esc(t("navSongs", "Songs"))}</span></div>`
     : "";
 
-  list.innerHTML = bankCard + favSetsHtml + favSongsHead + shown.map((s) => {
+  let syncNudge = "";
+  if (filter === "all" && !q) {
+    let signed = Boolean(app.drive?.signedIn), dismissed = false;
+    try { signed = signed || !!localStorage.getItem("sonata_user_profile"); dismissed = !!sessionStorage.getItem("sonata_sync_nudge_dismissed"); } catch {}
+    if (!signed && !dismissed) syncNudge = `<div class="sync-nudge">${icon("gdrive")}<span class="sync-nudge-text">${esc(t("syncNudgeText", "Sync with Google Drive"))}</span><button type="button" class="btn small primary" data-act="drive-signin">${esc(t("signIn", "Sign in"))}</button><button type="button" class="icon-btn small" data-act="dismiss-nudge">${icon("x")}</button></div>`;
+  }
+
+  list.innerHTML = syncNudge + bankCard + favSetsHtml + favSongsHead + shown.map((s) => {
     const k = !s.body.trim() && s.manualKey === "auto" ? "–" : pretty(keyShort(soundingKey(s)));
     const sets = setsBySong.get(s.id) || [];
     const badges = [

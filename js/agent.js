@@ -95,7 +95,7 @@ export function initAgent() {
   }
 
   agentApi = {
-    version: "7.7.1",
+    version: "7.8.0",
     webMcp,
     tools: () => ALL_TOOL_DEFS,
     call: callTool,
