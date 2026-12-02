@@ -699,7 +699,30 @@ const FIL = {
   chordImagePreview: "Larawan ng chord",
   downloadPng: "I-download ang PNG",
   syncNudgeText: "I-save at i-sync ang mga kanta at settings sa Google Drive",
-  geminiMcpBtn: "Gemini App (MCP)"
+  geminiMcpBtn: "Gemini App (MCP)",
+  toolAudioChordsTitle: "Audio papuntang Chords",
+  toolAudioChordsDesc: "Alamin ang chords, key at BPM mula sa audio file sa device mo.",
+  ytLyricsNote: "Naka-attach ang YouTube link at na-load ang lyrics. Magdagdag ng chords sa itaas ng lyrics.",
+  ytShellNote: "Walang nahanap na lyrics online. Magdagdag ng chords nang mano-mano o gamitin ang Mula sa Audio.",
+  tryFromAudio: "Subukan ang Mula sa Audio",
+  importMethod: "Paraan ng pag-import",
+  importTabLink: "Link / Teksto",
+  importTabAudio: "Mula sa Audio",
+  importLinkTip: "Tip: Mag-paste ng YouTube link para kunin ang pamagat at lyrics, o mag-paste ng chord link/text.",
+  importAudioTip: "100% sa device lang · Hindi ina-upload ang audio mo. Max 25 MB / 10 min (MP3, WAV, M4A, OGG, FLAC).",
+  chooseAudioFile: "Pumili ng audio file",
+  audioTooLarge: "Lampas sa 25 MB ang audio file. Bawasan muna ang laki nito.",
+  audioTooLong: "Lampas sa 10 minuto ang audio. I-trim ito sa 10 minuto o mas maikli.",
+  audioUnsupported: "Hindi suportadong file. Gumamit ng MP3, WAV, M4A, OGG, o FLAC.",
+  audioInvalid: "Hindi mukhang valid na audio file ang napiling file.",
+  audioStarting: "Sinisimulan…",
+  audioFailed: "Hindi ma-analyze ang audio file na iyon.",
+  mpLoop: "Loop",
+  mpLoopA: "I-tap ulit para itakda ang dulo B",
+  mpLoopClear: "Alisin ang A–B loop",
+  mpMute: "I-mute",
+  mpUnmute: "I-unmute",
+  mpMarkersLabel: "Mga bahagi ng kanta"
 };
 
 export default FIL;

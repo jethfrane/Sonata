@@ -455,6 +455,7 @@ async function boot() {
     };
     b.addEventListener("click", () => {
       if (spec === "chords") show("chords");
+      else if (spec === "audio-chords") openLinksImport("", "audio");
       else if (spec === "theory") show("theory");
       else if (spec === "key-finder") show("theory", { sub: "key-finder" });
       else if (spec.startsWith("play:")) show("play", { sub: spec.slice(5) });

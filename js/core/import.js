@@ -361,3 +361,51 @@ export function loneLink(text) {
   const cleaned = urls[0].replace(/[.,;!?)\]]+$/, "");
   return publicUrl(cleaned) ? cleaned : "";
 }
+
+/**
+ * Parse a YouTube URL (watch, shorts, live, youtu.be, music.youtube.com).
+ * @param {string} raw
+ * @returns {{ videoId: string, canonicalUrl: string } | null}
+ */
+export function parseYoutubeUrl(raw) {
+  const u = publicUrl(raw);
+  if (!u) return null;
+  const host = u.hostname.toLowerCase().replace(/^www\./, "");
+  let id = "";
+  if (host === "youtu.be") {
+    id = u.pathname.split("/").filter(Boolean)[0] || "";
+  } else if (host === "youtube.com" || host === "m.youtube.com" || host === "music.youtube.com") {
+    const segs = u.pathname.split("/").filter(Boolean);
+    if (segs[0] === "watch" || u.searchParams.has("v")) {
+      id = u.searchParams.get("v") || "";
+    } else if (segs[0] === "shorts" || segs[0] === "live" || segs[0] === "embed") {
+      id = segs[1] || "";
+    }
+  }
+  if (!/^[A-Za-z0-9_-]{11}$/.test(id)) return null;
+  return { videoId: id, canonicalUrl: `https://www.youtube.com/watch?v=${id}` };
+}
+
+/**
+ * Clean a YouTube video title and channel name into a song title + artist.
+ * @param {string} rawTitle
+ * @param {string} [rawAuthor]
+ * @returns {{ title: string, artist: string }}
+ */
+export function cleanYoutubeMeta(rawTitle, rawAuthor = "") {
+  let title = String(rawTitle || "")
+    .replace(/\s*[\(\[](?:official\s*(?:music\s*)?(?:video|audio|lyric\s*video|lyrics|visualizer|hd|4k)|lyrics?|lyric\s*video|live(?:\s+at\s+[^\)\]]+)?|acoustic|cover|chord\s*chart|chords?|with\s+lyrics|ft\.?[^\)\]]*|feat\.?[^\)\]]*)[\)\]]/gi, "")
+    .replace(/\s*\|\s*[^|]+$/, "")
+    .replace(/\s{2,}/g, " ")
+    .trim();
+  let artist = String(rawAuthor || "")
+    .replace(/\s*-\s*Topic$/i, "")
+    .replace(/\s*(?:Official|VEVO|Music)$/i, "")
+    .trim();
+  const dash = title.match(/^(.{2,60}?)\s+[-–—]\s+(.{2,100})$/);
+  if (dash) {
+    artist = dash[1].trim();
+    title = dash[2].trim();
+  }
+  return { title: title || "Untitled", artist };
+}

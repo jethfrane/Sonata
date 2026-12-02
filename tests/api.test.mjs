@@ -597,3 +597,36 @@ test("mcp endpoint: GET/SSE/OPTIONS, initialize, public vs auth tools, SSRF refu
   assert.ok(drive.content.songs.some((s) => s.id === createdId));
   assert.ok(!drive.content.trash.some((e) => e.id === createdId));
 });
+
+test("importPage handles YouTube oEmbed + LRCLIB lyrics and shell fallback", async () => {
+  const { importPage } = await import("../api/import.js");
+  const mockFetch = async (url) => {
+    if (String(url).includes("youtube.com/oembed")) {
+      return new Response(JSON.stringify({ title: "Elevation Worship - Gratitude (Official Music Video)", author_name: "Elevation Worship" }), { status: 200 });
+    }
+    if (String(url).includes("lrclib.net/api/search")) {
+      return new Response(JSON.stringify([{ plainLyrics: "All my words fall short\nI got nothing new\n\nSo I throw up my hands\nAnd praise You again and again" }]), { status: 200 });
+    }
+    return new Response("not found", { status: 404 });
+  };
+  const res = await importPage("https://youtu.be/dQw4w9WgXcQ", { fetch: mockFetch });
+  assert.equal(res.status, 200);
+  assert.equal(res.kind, "youtube");
+  assert.equal(res.title, "Gratitude");
+  assert.equal(res.artist, "Elevation Worship");
+  assert.equal(res.hasLyrics, true);
+  assert.ok(res.text?.includes("## Verse 1"));
+  assert.ok(res.text?.includes("All my words fall short"));
+
+  const mockNoLyrics = async (url) => {
+    if (String(url).includes("youtube.com/oembed")) {
+      return new Response(JSON.stringify({ title: "Original Acoustic Demo", author_name: "Jethro" }), { status: 200 });
+    }
+    return new Response("[]", { status: 200 });
+  };
+  const res2 = await importPage("https://www.youtube.com/watch?v=dQw4w9WgXcQ", { fetch: mockNoLyrics });
+  assert.equal(res2.status, 200);
+  assert.equal(res2.kind, "youtube");
+  assert.equal(res2.hasLyrics, false);
+  assert.ok(res2.text?.includes("## Intro"));
+});

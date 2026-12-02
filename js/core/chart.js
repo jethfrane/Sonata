@@ -391,3 +391,26 @@ export function friendlyLinkName(url) {
     return "Chord reference";
   }
 }
+
+/**
+ * Extract section headings with timestamps (e.g. `## Intro (0:00)`, `## Verse 1 [0:16]`, `## Chorus 1:05`).
+ * @param {string} body
+ * @returns {Array<{ label: string, time: number, clock: string }>}
+ */
+export function extractSectionMarkers(body) {
+  const out = [];
+  for (const raw of String(body || "").split(/\r?\n/)) {
+    const line = raw.trim();
+    if (!line.startsWith("##")) continue;
+    const heading = line.replace(/^#+\s*/, "").trim();
+    const m = heading.match(/^(.*?)\s*(?:[\(\[](\d{1,2}:\d{2}(?::\d{2})?)[\)\]]|(\d{1,2}:\d{2}(?::\d{2})?))\s*$/);
+    if (!m) continue;
+    const label = m[1].replace(/[-–—:\s]+$/, "").trim() || "Section";
+    const clock = m[2] || m[3];
+    const parts = clock.split(":").map(Number);
+    if (parts.some((n) => !Number.isFinite(n))) continue;
+    const time = parts.length === 3 ? parts[0] * 3600 + parts[1] * 60 + parts[2] : parts[0] * 60 + parts[1];
+    out.push({ label, time, clock });
+  }
+  return out.sort((a, b) => a.time - b.time);
+}

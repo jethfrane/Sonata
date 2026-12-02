@@ -52,3 +52,18 @@ html.mp-open .main { padding-bottom: calc(var(--nav-h) + env(safe-area-inset-bot
 html.mp-open .toasts { bottom: calc(28px + var(--nav-h) + env(safe-area-inset-bottom) + var(--mp-h, 0px)); }
 @media (prefers-reduced-motion: reduce) { .mp { animation: none; } }
 @media print { .mp { display: none; } }
+
+/* Section timestamp markers, A-B loop, mute, and mini-player seek bar */
+.mp-markers { display: flex; gap: 6px; overflow-x: auto; padding: 4px 0 6px; scrollbar-width: none; }
+.mp-markers::-webkit-scrollbar { display: none; }
+.mp-marker {
+  flex: none; display: inline-flex; align-items: center; gap: 5px; min-height: 32px; padding: 0 10px;
+  border: 1px solid var(--line); border-radius: 99px; background: var(--surface-2); color: var(--text-2);
+  font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; white-space: nowrap;
+}
+.mp-marker.active { background: var(--accent-soft, var(--accent)); color: var(--accent-strong, var(--accent)); border-color: var(--accent); }
+.mp-marker-t { opacity: .75; font-variant-numeric: tabular-nums; }
+.mp-loop, .mp-mute { font-size: 12px; min-width: 44px; padding: 0 8px; }
+.mp-loop.on, .mp-mute.on { color: var(--accent-strong, var(--accent)); background: var(--accent-soft, var(--surface-2)); }
+.mp[data-mode="mini"] .mp-seek { display: block; height: 16px; margin: 2px 0; }
+.mp[data-mode="mini"] .mp-markers, .mp[data-mode="mini"] .mp-loop, .mp[data-mode="mini"] .mp-mute { display: none; }

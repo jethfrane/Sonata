@@ -3,7 +3,7 @@
 // no cookies, a size cap and a time limit, and it follows at most three redirects, checking
 // each one. Only this site may call it.
 import { lookup } from "node:dns/promises";
-import { extractChart, publicUrl, privateAddress } from "../js/core/import.js";
+import { extractChart, publicUrl, privateAddress, parseYoutubeUrl, cleanYoutubeMeta } from "../js/core/import.js";
 
 const MAX_PAGE = 1.5 * 1024 * 1024;
 const SITE = "sonata.jethrofrane.xyz";
@@ -46,15 +46,82 @@ async function capped(r) {
 }
 
 /**
+ * Format plain or synced lyrics into clean Sonata sections.
+ * @param {string} rawLyrics
+ */
+function formatLyricsToSonata(rawLyrics) {
+  const cleaned = String(rawLyrics || "")
+    .replace(/^\[\d{1,2}:\d{2}(?:\.\d{1,3})?\]\s*/gm, "")
+    .replace(/\r\n?/g, "\n")
+    .trim();
+  if (!cleaned) return "";
+  const stanzas = cleaned.split(/\n{2,}/).map((s) => s.trim()).filter(Boolean);
+  if (stanzas.length <= 1) {
+    const lines = cleaned.split("\n").map((l) => l.trim()).filter(Boolean);
+    const chunks = [];
+    for (let i = 0; i < lines.length; i += 4) chunks.push(lines.slice(i, i + 4).join("\n"));
+    return chunks.map((c, idx) => `## Section ${idx + 1}\n${c}`).join("\n\n");
+  }
+  return stanzas.map((s, idx) => (/^##\s/.test(s) ? s : `## Verse ${idx + 1}\n${s}`)).join("\n\n");
+}
+
+/**
+ * Fetch YouTube oEmbed metadata and optional LRCLIB lyrics.
+ * @param {{ videoId: string, canonicalUrl: string }} yt
+ * @param {typeof fetch} get
+ * @returns {Promise<{ status: number, error?: string, kind?: string, title?: string, artist?: string, text?: string, source?: string, youtubeUrl?: string, hasLyrics?: boolean }>}
+ */
+async function importYoutube(yt, get) {
+  const oembedUrl = `https://www.youtube.com/oembed?url=${encodeURIComponent(yt.canonicalUrl)}&format=json`;
+  const r = await get(oembedUrl, {
+    signal: AbortSignal.timeout(5000),
+    credentials: "omit",
+    headers: { Accept: "application/json" }
+  }).catch(() => null);
+  if (!r || !r.ok) return { status: r?.status === 404 ? 404 : 502, error: r?.status === 404 ? "not-found" : "blocked" };
+  let meta = {};
+  try { meta = JSON.parse(new TextDecoder().decode(await capped(r))); } catch { return { status: 502, error: "blocked" }; }
+  const { title, artist } = cleanYoutubeMeta(meta?.title || "", meta?.author_name || "");
+
+  // Tier 2: Try LRCLIB for clean lyrics
+  let lyrics = "";
+  const lrcQuery = artist
+    ? `https://lrclib.net/api/search?track_name=${encodeURIComponent(title)}&artist_name=${encodeURIComponent(artist)}`
+    : `https://lrclib.net/api/search?q=${encodeURIComponent(title)}`;
+  const lr = await get(lrcQuery, {
+    signal: AbortSignal.timeout(5000),
+    credentials: "omit",
+    headers: { Accept: "application/json" }
+  }).catch(() => null);
+  if (lr && lr.ok) {
+    try {
+      const list = JSON.parse(new TextDecoder().decode(await capped(lr)));
+      if (Array.isArray(list) && list.length) {
+        const hit = list.find((item) => item?.plainLyrics || item?.syncedLyrics);
+        if (hit) lyrics = formatLyricsToSonata(hit.plainLyrics || hit.syncedLyrics || "");
+      }
+    } catch { /* ignore malformed lyrics payload */ }
+  }
+
+  const hasLyrics = Boolean(lyrics);
+  const text = hasLyrics
+    ? `> Imported from YouTube · Add chords above the lyrics\n\n${lyrics}`
+    : `> Imported from YouTube · Tap "From Audio" if you have the audio file, or type chords below\n\n## Intro\n\n\n## Verse 1\n\n\n## Chorus\n`;
+  return { status: 200, kind: "youtube", title, artist, text, source: yt.canonicalUrl, youtubeUrl: yt.canonicalUrl, hasLyrics };
+}
+
+/**
  * @param {string} raw the pasted link
  * @param {{ fetch?: typeof fetch, resolve?: (host: string) => Promise<string[]> }} [io] replaced in tests
- * @returns {Promise<{ status: number, error?: string, title?: string, artist?: string, text?: string, source?: string }>}
+ * @returns {Promise<{ status: number, error?: string, kind?: string, title?: string, artist?: string, text?: string, source?: string, youtubeUrl?: string, hasLyrics?: boolean }>}
  */
 export async function importPage(raw, io = {}) {
   const get = io.fetch || fetch;
   const resolve = io.resolve || (async (host) => (await lookup(host, { all: true })).map((a) => a.address));
   let url = publicUrl(raw);
   if (!url) return { status: 400, error: "bad-url" };
+  const yt = parseYoutubeUrl(url.href);
+  if (yt) return importYoutube(yt, get);
   try {
     for (let hop = 0; hop < 4; hop++) {
       const addresses = await resolve(url.hostname).catch(() => []);

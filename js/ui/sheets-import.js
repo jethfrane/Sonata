@@ -11,16 +11,23 @@ import { unpackSong, parseLinks, safeHref } from "../core/share.js";
 import { keyOptions, capoOptions } from "./sheets-details.js";
 
 /**
- * Add songs from pasted Sonata links, chord-site URLs, raw chord text, or ChordPro/TXT files.
+ * Add songs from pasted Sonata links, YouTube/chord-site URLs, raw chord text, ChordPro/TXT files, or local audio files.
  * @param {string} [text]
+ * @param {"link"|"audio"} [initialTab]
  */
-export function openLinksImport(text = "") {
+export function openLinksImport(text = "", initialTab = "link") {
   /** @type {Awaited<ReturnType<typeof parseLinks>>} */
   let found = { title: "", songs: [], sets: [] };
   /** @type {ReturnType<typeof analyzeRawChart>} */
   let analyzed = null;
   /** What happened to a pasted web link: "" (none), "reading", or why it could not be read. */
   let web = "";
+  let activeTab = initialTab === "audio" ? "audio" : "link";
+  let ytNote = "";
+  let audioBusy = false;
+  let audioPct = 0;
+  let audioLabel = "";
+  let audioError = "";
   let blockedUrl = "";
   let pendingSourceUrl = "";
   let pendingAutoFormat = false;
@@ -65,8 +72,14 @@ export function openLinksImport(text = "") {
       const detKey = detectKey(analyzed.body);
       const effKey = parseKey(analyzed.manualKey) || detKey || parseKey(analyzed.keyName);
       const statusKey = effKey ? effKey.name : analyzed.keyName;
+      const ytBanner = ytNote === "yt-lyrics"
+        ? `<p class="card-hint">${esc(t("ytLyricsNote", "YouTube link attached & lyrics loaded. Add chords above the lyrics after importing."))}</p>`
+        : ytNote === "yt-shell"
+          ? `<div class="import-fallback"><p class="card-hint" style="margin:0;flex:1">${esc(t("ytShellNote", "No online lyrics found. You can add chords manually or detect them from an audio file."))}</p><button class="btn small ghost" type="button" id="lkSwitchAudioBtn">${esc(t("tryFromAudio", "Try From Audio"))}</button></div>`
+          : "";
       return `<div class="analyzed-chart">
         <p class="status-line synced">${esc(t("chartReady", "Chart ready"))} · <strong>${esc(pretty(statusKey))}</strong>${analyzed.capo ? ` · Capo ${analyzed.capo}` : ""}${analyzed.bpm ? ` · ${analyzed.bpm} BPM` : ""}</p>
+        ${ytBanner}
         <div class="import-fallback">
           <p class="import-title" style="flex:1;min-width:0;margin:0"><strong>${esc(analyzed.title)}</strong>${analyzed.artist ? ` <span class="muted">· ${esc(analyzed.artist)}</span>` : ""}</p>
           <button class="btn small ghost" type="button" id="lkFormatBtn">${icon("sparkles")}${esc(t("autoFormat", "Auto-Format"))}</button>
@@ -82,9 +95,22 @@ export function openLinksImport(text = "") {
     return `<p class="muted">${esc(t("importNone", "Paste a link or chords to see what will be added."))}</p>`;
   };
   const body = openSheet({
-    title: t("importSongs", "Import"), wide: true, focus: !text,
-    body: `<div class="form"><label class="field"><span>${esc(t("importPaste", "Paste a link to a chord page, the chords themselves, or Sonata links"))}</span><textarea class="input" id="lkText" rows="6" placeholder="${esc(t("importPh", "https://…  or  G   D/F#   Em   C"))}">${esc(text)}</textarea></label>
-      <label class="btn small ghost import-file"><span data-icon="file"></span><span>${esc(t("importFile", "Choose a file (.txt, ChordPro)"))}</span><input type="file" id="lkFile" accept=".txt,.cho,.chopro,.chordpro,.pro,.crd,text/plain" hidden></label>
+    title: t("importSongs", "Import"), wide: true, focus: !text && activeTab === "link",
+    body: `<div class="form">
+      <div class="import-tabs" role="tablist" aria-label="${esc(t("importMethod", "Import method"))}">
+        <button type="button" role="tab" class="import-tab${activeTab === "link" ? " active" : ""}" aria-selected="${activeTab === "link"}" data-import-tab="link">${esc(t("importTabLink", "Link / Text"))}</button>
+        <button type="button" role="tab" class="import-tab${activeTab === "audio" ? " active" : ""}" aria-selected="${activeTab === "audio"}" data-import-tab="audio">${esc(t("importTabAudio", "From Audio"))}</button>
+      </div>
+      <div id="lkLinkPane"${activeTab === "link" ? "" : " hidden"}>
+        <label class="field"><span>${esc(t("importPaste", "Paste a YouTube link, chord page URL, chords, or Sonata links"))}</span><textarea class="input" id="lkText" rows="5" placeholder="${esc(t("importPh", "https://youtube.com/watch?v=…  or  G   D/F#   Em   C"))}">${esc(text)}</textarea></label>
+        <p class="card-hint">${esc(t("importLinkTip", "Tip: Paste a YouTube link to auto-fetch title & lyrics, or paste any chord link/text."))}</p>
+        <label class="btn small ghost import-file"><span data-icon="file"></span><span>${esc(t("importFile", "Choose a file (.txt, ChordPro)"))}</span><input type="file" id="lkFile" accept=".txt,.cho,.chopro,.chordpro,.pro,.crd,text/plain" hidden></label>
+      </div>
+      <div id="lkAudioPane"${activeTab === "audio" ? "" : " hidden"}>
+        <p class="card-hint">${esc(t("importAudioTip", "100% on-device · Your audio never leaves this device. Max 25 MB / 10 min (MP3, WAV, M4A, OGG, FLAC)."))}</p>
+        <label class="btn primary import-audio-btn"><span data-icon="music"></span><span>${esc(t("chooseAudioFile", "Choose audio file"))}</span><input type="file" id="lkAudioFile" accept=".mp3,.wav,.m4a,.ogg,.flac,.aac,audio/*" hidden></label>
+        <div id="lkAudioStatus" aria-live="polite"></div>
+      </div>
       <div id="lkFound" aria-live="polite">${summary()}</div></div>`,
     actions: [
       { label: t("cancel", "Cancel"), kind: "ghost" },
@@ -160,6 +186,7 @@ export function openLinksImport(text = "") {
       value = area.value;
     }
     web = "";
+    ytNote = "";
     analyzed = n || link ? null : analyzeRawChart(value);
     if (analyzed && pendingSourceUrl && !analyzed.links.some((l) => l.url === pendingSourceUrl)) {
       analyzed.links.unshift({ name: friendlyLinkName(pendingSourceUrl), url: pendingSourceUrl });
@@ -180,10 +207,79 @@ export function openLinksImport(text = "") {
     analyzed = page && typeof page.text === "string"
       ? analyzeRawChart([srcUrl, page.title ? `Title: ${page.title}` : "", page.artist ? `Artist: ${page.artist}` : "", page.text].filter(Boolean).join("\n"))
       : null;
+    if (analyzed && page?.kind === "youtube") {
+      ytNote = page.hasLyrics ? "yt-lyrics" : "yt-shell";
+    }
     if (analyzed) blockedUrl = "";
     web = analyzed ? "" : String(page?.error || "no-chords");
     paint();
   };
+  const linkPane = /** @type {HTMLElement} */ (body.querySelector("#lkLinkPane"));
+  const audioPane = /** @type {HTMLElement} */ (body.querySelector("#lkAudioPane"));
+  const audioStatusEl = /** @type {HTMLElement} */ (body.querySelector("#lkAudioStatus"));
+  const paintAudioStatus = () => {
+    if (audioBusy) {
+      audioStatusEl.innerHTML = `<div class="audio-progress"><div class="audio-progress-bar" style="width:${audioPct}%"></div></div><p class="status-line" role="status">${esc(audioLabel)} (${audioPct}%)</p>`;
+    } else if (audioError) {
+      audioStatusEl.innerHTML = `<p class="status-line error" role="alert">${esc(audioError)}</p>`;
+    } else {
+      audioStatusEl.innerHTML = "";
+    }
+  };
+  const switchTab = (/** @type {"link"|"audio"} */ next) => {
+    activeTab = next;
+    linkPane.hidden = next !== "link";
+    audioPane.hidden = next !== "audio";
+    body.querySelectorAll("[data-import-tab]").forEach((btn) => {
+      const on = btn.getAttribute("data-import-tab") === next;
+      btn.classList.toggle("active", on);
+      btn.setAttribute("aria-selected", String(on));
+    });
+  };
+  body.addEventListener("click", (e) => {
+    const tabBtn = /** @type {HTMLElement|null} */ (e.target)?.closest("[data-import-tab]");
+    if (tabBtn) switchTab(tabBtn.getAttribute("data-import-tab") === "audio" ? "audio" : "link");
+  });
+  const audioInput = /** @type {HTMLInputElement} */ (body.querySelector("#lkAudioFile"));
+  const AUDIO_ERR = /** @type {Record<string, string>} */ ({
+    "audio-too-large": t("audioTooLarge", "Audio file is over 25 MB. Trim or compress it first."),
+    "audio-too-long": t("audioTooLong", "Audio is over 10 minutes. Trim it to 10 minutes or less."),
+    "unsupported-format": t("audioUnsupported", "Unsupported file. Use MP3, WAV, M4A, OGG, or FLAC."),
+    "invalid-audio": t("audioInvalid", "That file does not appear to be a valid audio file.")
+  });
+  const takeAudioFile = async (/** @type {File|undefined} */ f) => {
+    if (!f || audioBusy) return;
+    audioBusy = true; audioPct = 5; audioLabel = t("audioStarting", "Starting…"); audioError = "";
+    ytNote = ""; web = "";
+    paintAudioStatus();
+    try {
+      const { analyzeAudioFile } = await import("../core/audio-chords.js");
+      const res = await analyzeAudioFile(f, {
+        onProgress: (pct, label) => { audioPct = pct; audioLabel = label; paintAudioStatus(); }
+      });
+      analyzed = {
+        title: res.title,
+        artist: "",
+        manualKey: res.manualKey,
+        keyName: res.keyName,
+        capo: 0,
+        bpm: res.bpm,
+        body: res.body,
+        links: [],
+        chords: [],
+        romanSummary: ""
+      };
+      audioBusy = false;
+      paintAudioStatus();
+      paint();
+    } catch (err) {
+      const code = err instanceof Error ? err.message : "analysis-failed";
+      audioBusy = false;
+      audioError = AUDIO_ERR[code] || t("audioFailed", "Could not analyze that audio file.");
+      paintAudioStatus();
+    }
+  };
+  audioInput.addEventListener("change", () => { takeAudioFile(audioInput.files?.[0]); audioInput.value = ""; });
   const file = /** @type {HTMLInputElement} */ (body.querySelector("#lkFile"));
   const takeFile = async (/** @type {File|undefined} */ f) => {
     if (!f) return;
@@ -217,6 +313,8 @@ export function openLinksImport(text = "") {
         await read();
         toast(t("autoFormatted", "Chart cleaned and aligned."), "success");
       }
+    } else if (el.closest("#lkSwitchAudioBtn")) {
+      switchTab("audio");
     }
   });
   body.addEventListener("change", (e) => {
@@ -238,7 +336,7 @@ export function openLinksImport(text = "") {
     }
   });
   body.addEventListener("dragover", (e) => { if (e.dataTransfer?.types.includes("Files")) e.preventDefault(); });
-  body.addEventListener("drop", (e) => { const f = e.dataTransfer?.files?.[0]; if (f) { e.preventDefault(); takeFile(f); } });
+  body.addEventListener("drop", (e) => { const f = e.dataTransfer?.files?.[0]; if (f) { e.preventDefault(); if (activeTab === "audio" || /^audio\//i.test(f.type) || /\.(mp3|wav|m4a|ogg|flac|aac)$/i.test(f.name)) { switchTab("audio"); takeAudioFile(f); } else takeFile(f); } });
   area.addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(read, 200); });
   if (text) read();
 }

@@ -50,7 +50,7 @@ export const chordsModule = () => chunk(() => import("./chords.js"));
 export const bankModule = () => chunk(() => import("./bank.js"));
 /** @param {string} name */ export const openChordSheet = async (name) => (await chordsModule())?.openChordSheet(name);
 export const openBankManager = async () => (await bankModule())?.openBankManager();
-export const openLinksImport = (/** @type {string} */ text = "") => call("openLinksImport", [text]);
+export const openLinksImport = (/** @type {string} */ text = "", /** @type {"link"|"audio"} */ tab = "link") => call("openLinksImport", [text, tab]);
 
 /** Print every song in a setlist using the saved print layout. @param {string} id */
 export async function printSetlist(id) {

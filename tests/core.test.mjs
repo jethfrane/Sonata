@@ -1319,3 +1319,60 @@ test("v7.5.0 setlist tags, favorites, song pinning, and MCP round-trip", async (
   assert.equal(createdMcp.setlist.isFavorite, true);
   assert.deepEqual(createdMcp.setlist.tags, ["Gig", "Acoustic"]);
 });
+
+test("v7.9.0 YouTube URL parsing, metadata cleaning, audio header validation & Sonata rhythm-slash formatting", async () => {
+  const { parseYoutubeUrl, cleanYoutubeMeta } = await import("../js/core/import.js");
+  const { validateAudioHeader, formatChordsAsSonata } = await import("../js/core/audio-chords.js");
+
+  assert.deepEqual(parseYoutubeUrl("https://youtu.be/dQw4w9WgXcQ"), {
+    videoId: "dQw4w9WgXcQ",
+    canonicalUrl: "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
+  });
+  assert.deepEqual(parseYoutubeUrl("https://music.youtube.com/watch?v=dQw4w9WgXcQ&si=abc"), {
+    videoId: "dQw4w9WgXcQ",
+    canonicalUrl: "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
+  });
+  assert.equal(parseYoutubeUrl("https://example.com/watch?v=dQw4w9WgXcQ"), null);
+
+  assert.deepEqual(cleanYoutubeMeta("Hillsong Worship - What A Beautiful Name (Official Lyric Video)", "Hillsong Worship - Topic"), {
+    title: "What A Beautiful Name",
+    artist: "Hillsong Worship"
+  });
+
+  // Magic-byte validation: accept ID3/WAV, reject HTML/EXE disguised as .mp3
+  assert.equal(validateAudioHeader(new Uint8Array([0x49, 0x44, 0x33, 0x03, 0, 0, 0, 0, 0, 0, 0, 0]), "song.mp3", "audio/mpeg").ok, true);
+  assert.equal(validateAudioHeader(new Uint8Array([0x3c, 0x68, 0x74, 0x6d, 0x6c, 0x3e, 0, 0, 0, 0, 0, 0]), "evil.mp3", "audio/mpeg").ok, false);
+
+  const chart = formatChordsAsSonata({
+    keyName: "G:major",
+    bpm: 120,
+    events: [
+      { chord: "G", time: 0, beats: 4 },
+      { chord: "D", time: 2, beats: 4 },
+      { chord: "Em", time: 4, beats: 4 },
+      { chord: "C", time: 6, beats: 4 }
+    ]
+  });
+  assert.ok(chart.includes("## Intro (0:00)"));
+  assert.ok(chart.includes("G///   D///   Em///   C///"));
+  assert.ok(!chart.includes("|"), "Sonata rhythm-slash format must not use vertical bar pipes");
+});
+
+test("v7.9.0 extractSectionMarkers parses section timestamps from charts", async () => {
+  const { extractSectionMarkers } = await import("../js/core/audio-chords.js");
+  const markers = extractSectionMarkers(`
+## Intro (0:00)
+G///   D///
+
+## Verse 1 [0:16]
+G   D
+
+## Chorus 1:05
+C   G
+`);
+  assert.deepEqual(markers, [
+    { label: "Intro", time: 0, clock: "0:00" },
+    { label: "Verse 1", time: 16, clock: "0:16" },
+    { label: "Chorus", time: 65, clock: "1:05" }
+  ]);
+});
