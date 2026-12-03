@@ -5,7 +5,7 @@
 export const MAX_AUDIO_BYTES = 25 * 1024 * 1024; // 25 MB
 export const MAX_AUDIO_SECONDS = 600; // 10 minutes
 const TARGET_SAMPLE_RATE = 11025;
-const ALLOWED_EXT = /\.(mp3|wav|m4a|ogg|flac|aac)$/i;
+const ALLOWED_EXT = /\.(mp3|wav|m4a|ogg|flac|aac|webm)$/i;
 
 /**
  * Verify file extension/MIME and magic-byte header before decoding.
@@ -21,13 +21,22 @@ export function validateAudioHeader(bytes, filename = "", mime = "") {
   if (!bytes || bytes.length < 12) return { ok: false, reason: "invalid-audio" };
   const b = bytes;
   const isId3 = b[0] === 0x49 && b[1] === 0x44 && b[2] === 0x33; // "ID3"
-  const isMp3Sync = b[0] === 0xff && (b[1] & 0xe0) === 0xe0; // MPEG/ADTS sync
   const isWav = b[0] === 0x52 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x46 &&
     b[8] === 0x57 && b[9] === 0x41 && b[10] === 0x56 && b[11] === 0x45; // RIFF....WAVE
   const isFlac = b[0] === 0x66 && b[1] === 0x4c && b[2] === 0x61 && b[3] === 0x43; // fLaC
   const isOgg = b[0] === 0x4f && b[1] === 0x67 && b[2] === 0x67 && b[3] === 0x53; // OggS
   const isFtyp = b[4] === 0x66 && b[5] === 0x74 && b[6] === 0x79 && b[7] === 0x70; // ....ftyp (M4A/MP4)
-  if (!isId3 && !isMp3Sync && !isWav && !isFlac && !isOgg && !isFtyp) {
+  const isWebm = b[0] === 0x1a && b[1] === 0x45 && b[2] === 0xdf && b[3] === 0xa3; // WebM/Matroska
+  const isAiff = b[0] === 0x46 && b[1] === 0x4f && b[2] === 0x52 && b[3] === 0x4d; // FORM (AIFF)
+  const isCaf = b[0] === 0x63 && b[1] === 0x61 && b[2] === 0x66 && b[3] === 0x66; // caff (CAF)
+  let isMp3Sync = false;
+  if (!isId3 && !isWav && !isFlac && !isOgg && !isFtyp && !isWebm && !isAiff && !isCaf) {
+    const limit = Math.min(b.length - 1, 4096);
+    for (let i = 0; i < limit; i++) {
+      if (b[i] === 0xff && (b[i + 1] & 0xe0) === 0xe0) { isMp3Sync = true; break; }
+    }
+  }
+  if (!isId3 && !isMp3Sync && !isWav && !isFlac && !isOgg && !isFtyp && !isWebm && !isAiff && !isCaf) {
     return { ok: false, reason: "invalid-audio" };
   }
   return { ok: true };
@@ -96,7 +105,7 @@ export async function analyzeAudioFile(file, opts = {}) {
   if (file.size > MAX_AUDIO_BYTES) throw new Error("audio-too-large");
 
   report(5, "Validating audio…");
-  const head = new Uint8Array(await file.slice(0, 16).arrayBuffer());
+  const head = new Uint8Array(await file.slice(0, 4096).arrayBuffer());
   const check = validateAudioHeader(head, file.name, file.type);
   if (!check.ok) throw new Error(check.reason || "invalid-audio");
 

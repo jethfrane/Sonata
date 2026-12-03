@@ -204,11 +204,24 @@ export function openLinksImport(text = "", initialTab = "link") {
     } catch { page = { error: "blocked" }; }
     if (mine !== turn) return;
     const srcUrl = page?.source || link;
-    analyzed = page && typeof page.text === "string"
-      ? analyzeRawChart([srcUrl, page.title ? `Title: ${page.title}` : "", page.artist ? `Artist: ${page.artist}` : "", page.text].filter(Boolean).join("\n"))
-      : null;
-    if (analyzed && page?.kind === "youtube") {
+    if (page?.kind === "youtube" && typeof page.text === "string") {
+      analyzed = {
+        title: page.title || "Untitled",
+        artist: page.artist || "",
+        manualKey: "auto",
+        keyName: "C",
+        capo: 0,
+        bpm: null,
+        body: page.text,
+        links: [{ name: "YouTube", url: page.youtubeUrl || srcUrl }],
+        chords: [],
+        romanSummary: ""
+      };
       ytNote = page.hasLyrics ? "yt-lyrics" : "yt-shell";
+    } else {
+      analyzed = page && typeof page.text === "string"
+        ? analyzeRawChart([srcUrl, page.title ? `Title: ${page.title}` : "", page.artist ? `Artist: ${page.artist}` : "", page.text].filter(Boolean).join("\n"))
+        : null;
     }
     if (analyzed) blockedUrl = "";
     web = analyzed ? "" : String(page?.error || "no-chords");
