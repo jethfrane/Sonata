@@ -1438,3 +1438,55 @@ C   G
     { label: "Chorus", time: 65, clock: "1:05" }
   ]);
 });
+
+test("v7.9.1 NNLS Chroma DSP full-band stress test (rich overtones, loud lead vocal melody, drums, no 7th hallucinations)", async () => {
+  const { analyzePcmToChords } = await import("../js/core/audio-chords-dsp.js");
+  const { formatChordsAsSonata } = await import("../js/core/audio-chords.js");
+  const sr = 11025;
+  const beatSec = 0.5; // 120 BPM
+  const midiFreq = (m) => 440 * Math.pow(2, (m - 69) / 12);
+
+  // Full-band C - G - Am - F with strong 2nd/3rd/5th harmonics, loud 440-784Hz vocal melody & snare/hi-hat bursts
+  const prog = [
+    { bass: 36, notes: [48, 52, 55], vocal: [69, 72, 74, 72] }, // C (vocal sings A4, C5, D5, C5)
+    { bass: 43, notes: [47, 50, 55], vocal: [71, 74, 76, 74] }, // G (vocal sings B4, D5, E5, D5 — would trigger Em7 on naive chroma!)
+    { bass: 45, notes: [48, 52, 57], vocal: [72, 76, 79, 76] }, // Am (vocal sings C5, E5, G5, E5)
+    { bass: 41, notes: [48, 53, 57], vocal: [69, 72, 76, 72] }  // F (vocal sings A4, C5, E5, C5 — would trigger Fmaj7 on naive chroma!)
+  ];
+  const totalBars = 8;
+  const totalSamples = Math.round(totalBars * 4 * beatSec * sr);
+  const pcm = new Float32Array(totalSamples);
+  let seed = 1337;
+  const rand = () => { seed = (seed * 16807) % 2147483647; return (seed / 2147483647) * 2 - 1; };
+
+  for (let bar = 0; bar < totalBars; bar++) {
+    const ch = prog[bar % 4];
+    for (let beat = 0; beat < 4; beat++) {
+      const startSample = Math.round((bar * 4 + beat) * beatSec * sr);
+      const lenSamples = Math.round(beatSec * sr);
+      const vf = midiFreq(ch.vocal[beat]);
+      for (let n = 0; n < lenSamples && startSample + n < totalSamples; n++) {
+        const t = n / sr;
+        const env = Math.min(1, n / (0.015 * sr)) * Math.exp(-1.8 * (t / beatSec));
+        let s = 0.42 * Math.sin(2 * Math.PI * midiFreq(ch.bass) * t)
+          + 0.20 * Math.sin(2 * Math.PI * 2 * midiFreq(ch.bass) * t);
+        for (const m of ch.notes) {
+          const f = midiFreq(m);
+          s += 0.20 * Math.sin(2 * Math.PI * f * t)
+            + 0.12 * Math.sin(2 * Math.PI * 2 * f * t)
+            + 0.08 * Math.sin(2 * Math.PI * 3 * f * t);
+        }
+        // Loud moving vocal melody
+        s += 0.35 * Math.sin(2 * Math.PI * vf * t);
+        // Broadband snare/hi-hat transient burst at start of beats 2 & 4
+        if ((beat === 1 || beat === 3) && t < 0.045) s += 0.30 * rand() * Math.exp(-t / 0.015);
+        pcm[startSample + n] = env * s;
+      }
+    }
+  }
+
+  const dsp = analyzePcmToChords(pcm, sr);
+  assert.equal(dsp.keyName, "C:major", `detects C:major (got ${dsp.keyName})`);
+  const chart = formatChordsAsSonata(dsp);
+  assert.ok(chart.includes("C   G   Am   F"), `accurately detects C   G   Am   F despite vocals, drums & overtones:\n${chart}`);
+});

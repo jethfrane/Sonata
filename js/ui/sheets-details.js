@@ -202,7 +202,7 @@ export function openDetails() {
       </div>
       <div class="field-row">
         <label class="field"><span>${esc(t("genre", "Genre"))}</span><input class="input" id="dGenre" value="${esc(s.genre)}" maxlength="40" list="dGenres" autocomplete="off" placeholder="OPM, Worship, Pop…">
-          <datalist id="dGenres">${[...new Set(store.songs.map((x) => x.genre).filter(Boolean))].map((g) => `<option value="${esc(g)}">`).join("")}</datalist></label>
+          <datalist id="dGenres">${[...new Set(["OPM", "Worship", "Pop", "Gospel", "Acoustic", "Rock", "Ballad", ...store.songs.map((x) => x.genre).filter(Boolean)])].map((g) => `<option value="${esc(g)}">`).join("")}</datalist></label>
         <label class="field"><span>${esc(t("mood", "Mood / tone"))}</span><input class="input" id="dMood" value="${esc(s.mood || "")}" maxlength="30" list="dMoods" autocomplete="off" placeholder="Joyful, Solemn, Reflective…">
           <datalist id="dMoods">${[...new Set(["Joyful", "Solemn", "Reflective", "Anthemic", "Intimate", "Upbeat", ...store.songs.map((x) => x.mood || "").filter(Boolean)])].map((m) => `<option value="${esc(m)}">`).join("")}</datalist></label>
       </div>
