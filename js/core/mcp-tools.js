@@ -26,7 +26,7 @@ const TRASH_TTL_MS = TRASH_RETENTION_DAYS * 24 * 60 * 60 * 1000;
  *   store?: LibraryStore,
  *   origin?: string,
  *   arranger?: string,
- *   fetchUrl?: (url: string) => Promise<{ status?: number, error?: string, title?: string, artist?: string, text?: string, body?: string, source?: string }|null>,
+ *   fetchUrl?: (url: string) => Promise<{ status?: number, error?: string, kind?: string, title?: string, artist?: string, text?: string, body?: string, source?: string, chordSourceUrl?: string }|null>,
  *   onMutate?: (info: { tool: string, result?: any }) => void|Promise<void>
  * }} ToolContext
  * @typedef {{ readOnlyHint?: boolean, destructiveHint?: boolean, idempotentHint?: boolean, openWorldHint?: boolean }} ToolAnnotations
@@ -471,14 +471,38 @@ async function fetchAndAnalyzeUrl(url, ctx) {
   }
   const rawText = str(page.text ?? page.body ?? "");
   const source = str(page.source || cleanUrl).trim();
+  const fmt = autoFormatChart(rawText);
+  const formattedBody = fmt.body.trim() || rawText;
+  const fmtKey = fmt.manualKey && fmt.manualKey !== "auto"
+    ? (() => { const [r, m] = fmt.manualKey.split(":"); return r ? `${r}${m === "minor" ? "m" : ""}` : fmt.manualKey; })()
+    : "";
   const combined = [
     source,
-    page.title ? `Title: ${str(page.title).trim()}` : "",
-    page.artist ? `Artist: ${str(page.artist).trim()}` : "",
-    rawText
+    page.chordSourceUrl || "",
+    page.title ? `Title: ${str(page.title).trim()}` : (fmt.title && fmt.title !== "Untitled" ? `Title: ${fmt.title}` : ""),
+    page.artist ? `Artist: ${str(page.artist).trim()}` : (fmt.artist ? `Artist: ${fmt.artist}` : ""),
+    fmtKey ? `Key: ${fmtKey}` : "",
+    fmt.capo ? `Capo ${fmt.capo}` : "",
+    fmt.bpm ? `BPM: ${fmt.bpm}` : "",
+    formattedBody
   ].filter(Boolean).join("\n");
   const analyzed = analyzeRawChart(combined);
   if (!analyzed) {
+    if (page.kind === "youtube" && rawText.trim()) {
+      return {
+        title: str(page.title).trim() || "Untitled",
+        artist: str(page.artist).trim(),
+        manualKey: "auto",
+        capo: 0,
+        bpm: null,
+        links: withSourceLink([], source),
+        body: rawText.trim(),
+        chords: [],
+        keyName: "C",
+        romanSummary: "",
+        source
+      };
+    }
     throw new Error("No chords found on that page (no-chords).");
   }
   return {

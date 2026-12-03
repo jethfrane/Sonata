@@ -1320,9 +1320,10 @@ test("v7.5.0 setlist tags, favorites, song pinning, and MCP round-trip", async (
   assert.deepEqual(createdMcp.setlist.tags, ["Gig", "Acoustic"]);
 });
 
-test("v7.9.0 YouTube URL parsing, metadata cleaning, audio header validation & Sonata rhythm-slash formatting", async () => {
-  const { parseYoutubeUrl, cleanYoutubeMeta } = await import("../js/core/import.js");
+test("v7.9.0 YouTube metadata, lyric section classifier, and clean timestamp-free Sonata formatting", async () => {
+  const { parseYoutubeUrl, cleanYoutubeMeta, classifyLyricSections } = await import("../js/core/import.js");
   const { validateAudioHeader, formatChordsAsSonata } = await import("../js/core/audio-chords.js");
+  const { analyzePcmToChords } = await import("../js/core/audio-chords-dsp.js");
 
   assert.deepEqual(parseYoutubeUrl("https://youtu.be/dQw4w9WgXcQ"), {
     videoId: "dQw4w9WgXcQ",
@@ -1338,24 +1339,85 @@ test("v7.9.0 YouTube URL parsing, metadata cleaning, audio header validation & S
     title: "What A Beautiful Name",
     artist: "Hillsong Worship"
   });
+  assert.deepEqual(cleanYoutubeMeta("Wala Kang Katulad - Musikatha (4K Remaster)", "Musikatha Official"), {
+    title: "Wala Kang Katulad",
+    artist: "Musikatha"
+  });
+
+  // Unlabeled lyrics -> accurate Verse / Pre-Chorus / Chorus / Bridge / Outro without timestamps
+  const rawLyrics = [
+    "[00:10.00] We're no strangers to love\nYou know the rules and so do I\nA full commitment's what I'm thinking of\nYou wouldn't get this from any other guy",
+    "I just wanna tell you how I'm feeling\nGotta make you understand",
+    "Never gonna give you up\nNever gonna let you down\nNever gonna run around and desert you\nNever gonna make you cry",
+    "We've known each other for so long\nYour heart's been aching, but you're too shy to say it\nInside, we both know what's been going on\nWe know the game and we're gonna play it",
+    "And if you ask me how I'm feeling\nDon't tell me you're too blind to see",
+    "Never gonna give you up\nNever gonna let you down\nNever gonna run around and desert you\nNever gonna make you cry",
+    "Never gonna give you up\nNever gonna let you down\nNever gonna run around and desert you\nNever gonna make you cry",
+    "Something brand new in the middle\nTurning the whole song around\nRising higher than before\nHolding onto every sound",
+    "Never gonna give you up\nNever gonna let you down\nNever gonna run around and desert you\nNever gonna make you cry",
+    "(Ooh, give you up)"
+  ].join("\n\n");
+  const sectioned = classifyLyricSections(rawLyrics, "Never Gonna Give You Up");
+  assert.ok(sectioned.includes("## Verse 1"), "detects Verse 1");
+  assert.ok(sectioned.includes("## Pre-Chorus"), "detects Pre-Chorus");
+  assert.ok(sectioned.includes("## Chorus"), "detects Chorus");
+  assert.ok(sectioned.includes("## Verse 2"), "detects Verse 2");
+  assert.ok(sectioned.includes("## Bridge"), "detects Bridge");
+  assert.ok(sectioned.includes("## Outro"), "detects Outro");
+  assert.ok(!/\[\d+:\d+/.test(sectioned) && !/\(\d+:\d+\)/.test(sectioned), "strips all timestamps from lyrics");
 
   // Magic-byte validation: accept ID3/WAV, reject HTML/EXE disguised as .mp3
   assert.equal(validateAudioHeader(new Uint8Array([0x49, 0x44, 0x33, 0x03, 0, 0, 0, 0, 0, 0, 0, 0]), "song.mp3", "audio/mpeg").ok, true);
   assert.equal(validateAudioHeader(new Uint8Array([0x3c, 0x68, 0x74, 0x6d, 0x6c, 0x3e, 0, 0, 0, 0, 0, 0]), "evil.mp3", "audio/mpeg").ok, false);
 
-  const chart = formatChordsAsSonata({
-    keyName: "G:major",
-    bpm: 120,
-    events: [
-      { chord: "G", time: 0, beats: 4 },
-      { chord: "D", time: 2, beats: 4 },
-      { chord: "Em", time: 4, beats: 4 },
-      { chord: "C", time: 6, beats: 4 }
-    ]
-  });
-  assert.ok(chart.includes("## Intro (0:00)"));
-  assert.ok(chart.includes("G///   D///   Em///   C///"));
-  assert.ok(!chart.includes("|"), "Sonata rhythm-slash format must not use vertical bar pipes");
+  // Synthesize 16 bars of G - D - Em - C in G major at 120 BPM (2s per 4/4 bar = 32s @ 11025 Hz)
+  const sr = 11025;
+  const beatSec = 0.5; // 120 BPM
+  const barProg = [
+    // G (G2 bass + G3 B3 D4)
+    { bass: 43, notes: [55, 59, 62] },
+    // D (D2 bass + D3 F#3 A3)
+    { bass: 38, notes: [50, 54, 57] },
+    // Em (E2 bass + E3 G3 B3)
+    { bass: 40, notes: [52, 55, 59] },
+    // C (C2 bass + C3 E3 G3)
+    { bass: 36, notes: [48, 52, 55] }
+  ];
+  // 4 phrases x 4 bars = 16 bars (Intro quiet, Verse mid, Chorus loud, Outro quiet)
+  const phraseGains = [0.45, 0.72, 1.0, 0.50];
+  const totalBars = 16;
+  const totalSamples = Math.round(totalBars * 4 * beatSec * sr);
+  const pcm = new Float32Array(totalSamples);
+  const midiFreq = (m) => 440 * Math.pow(2, (m - 69) / 12);
+
+  for (let bar = 0; bar < totalBars; bar++) {
+    const ch = barProg[bar % 4];
+    const gain = phraseGains[Math.floor(bar / 4)];
+    for (let beat = 0; beat < 4; beat++) {
+      const startSample = Math.round((bar * 4 + beat) * beatSec * sr);
+      const lenSamples = Math.round(beatSec * sr);
+      for (let n = 0; n < lenSamples && startSample + n < totalSamples; n++) {
+        const t = n / sr;
+        const env = Math.min(1, n / (0.015 * sr)) * Math.exp(-2.2 * (t / beatSec));
+        let sample = 0.45 * Math.sin(2 * Math.PI * midiFreq(ch.bass) * t);
+        for (const m of ch.notes) {
+          const f = midiFreq(m);
+          sample += 0.24 * Math.sin(2 * Math.PI * f * t) + 0.06 * Math.sin(2 * Math.PI * 2 * f * t);
+        }
+        pcm[startSample + n] = gain * env * sample;
+      }
+    }
+  }
+
+  const dsp = analyzePcmToChords(pcm, sr);
+  assert.equal(dsp.keyName, "G:major", "accurately detects G:major key");
+  assert.ok(Math.abs(dsp.bpm - 120) <= 4, `accurately detects 120 BPM (got ${dsp.bpm})`);
+  const chart = formatChordsAsSonata(dsp);
+  assert.ok(chart.includes("G   D   Em   C"), `produces clean G   D   Em   C progression:\n${chart}`);
+  assert.ok(chart.includes("## Intro") || chart.includes("## Verse 1"), "includes clean musical sections");
+  assert.ok(!chart.includes("|"), "must not contain vertical bar pipes");
+  assert.ok(!/\(\d+:\d+\)/.test(chart), "must not contain section timestamps");
+  assert.ok(!chart.startsWith(">"), "must not inject noisy top note banner");
 });
 
 test("v7.9.0 extractSectionMarkers parses section timestamps from charts", async () => {

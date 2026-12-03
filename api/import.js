@@ -3,7 +3,10 @@
 // no cookies, a size cap and a time limit, and it follows at most three redirects, checking
 // each one. Only this site may call it.
 import { lookup } from "node:dns/promises";
-import { extractChart, publicUrl, privateAddress, parseYoutubeUrl, cleanYoutubeMeta } from "../js/core/import.js";
+import {
+  extractChart, chartWindow, publicUrl, privateAddress,
+  parseYoutubeUrl, cleanYoutubeMeta, extractUgSearchChordUrls, classifyLyricSections
+} from "../js/core/import.js";
 
 const MAX_PAGE = 1.5 * 1024 * 1024;
 const SITE = "sonata.jethrofrane.xyz";
@@ -45,31 +48,90 @@ async function capped(r) {
   return out;
 }
 
+const BROWSER_HEADERS = {
+  "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+  Accept: "text/html,application/xhtml+xml,text/plain;q=0.9,*/*;q=0.8",
+  "Accept-Language": "en-US,en;q=0.9,fil;q=0.8"
+};
+
 /**
- * Format plain or synced lyrics into clean Sonata sections.
- * @param {string} rawLyrics
+ * Try finding a full verified chord + lyric chart for a song title & artist.
+ * @param {string} title
+ * @param {string} artist
+ * @param {typeof fetch} get
+ * @returns {Promise<{ title: string, artist: string, text: string, chordSourceUrl: string } | null>}
  */
-function formatLyricsToSonata(rawLyrics) {
-  const cleaned = String(rawLyrics || "")
-    .replace(/^\[\d{1,2}:\d{2}(?:\.\d{1,3})?\]\s*/gm, "")
-    .replace(/\r\n?/g, "\n")
-    .trim();
-  if (!cleaned) return "";
-  const stanzas = cleaned.split(/\n{2,}/).map((s) => s.trim()).filter(Boolean);
-  if (stanzas.length <= 1) {
-    const lines = cleaned.split("\n").map((l) => l.trim()).filter(Boolean);
-    const chunks = [];
-    for (let i = 0; i < lines.length; i += 4) chunks.push(lines.slice(i, i + 4).join("\n"));
-    return chunks.map((c, idx) => `## Section ${idx + 1}\n${c}`).join("\n\n");
+async function lookupYoutubeChordChart(title, artist, get) {
+  const queries = artist ? [`${title} ${artist}`, title] : [title];
+  /** @type {string[]} */
+  let candidateUrls = [];
+  for (const q of queries) {
+    const searchUrl = `https://www.ultimate-guitar.com/search.php?search_type=title&value=${encodeURIComponent(q)}`;
+    const sr = await get(searchUrl, {
+      signal: AbortSignal.timeout(4500),
+      credentials: "omit",
+      headers: BROWSER_HEADERS
+    }).catch(() => null);
+    if (!sr || !sr.ok) continue;
+    try {
+      const html = new TextDecoder().decode(await capped(sr));
+      candidateUrls = extractUgSearchChordUrls(html, title, artist);
+      if (candidateUrls.length) break;
+    } catch { /* ignore search parse error */ }
   }
-  return stanzas.map((s, idx) => (/^##\s/.test(s) ? s : `## Verse ${idx + 1}\n${s}`)).join("\n\n");
+
+  for (const tabUrl of candidateUrls) {
+    const cr = await get(tabUrl, {
+      signal: AbortSignal.timeout(4500),
+      credentials: "omit",
+      headers: BROWSER_HEADERS
+    }).catch(() => null);
+    if (!cr || !cr.ok) continue;
+    try {
+      const html = new TextDecoder().decode(await capped(cr));
+      const chart = extractChart(html, "text/html");
+      if (chart && chart.text) {
+        return {
+          title: chart.title || title,
+          artist: chart.artist || artist,
+          text: chart.text,
+          chordSourceUrl: tabUrl
+        };
+      }
+    } catch { /* try next candidate */ }
+  }
+  return null;
 }
 
 /**
- * Fetch YouTube oEmbed metadata and optional LRCLIB lyrics.
+ * Extract chords embedded directly inside a YouTube video's description (common on guitar tutorials & worship covers).
+ * @param {string} canonicalUrl
+ * @param {typeof fetch} get
+ * @returns {Promise<string | null>}
+ */
+async function extractYoutubeDescriptionChords(canonicalUrl, get) {
+  const wr = await get(canonicalUrl, {
+    signal: AbortSignal.timeout(4500),
+    credentials: "omit",
+    headers: BROWSER_HEADERS
+  }).catch(() => null);
+  if (!wr || !wr.ok) return null;
+  try {
+    const html = new TextDecoder().decode(await capped(wr));
+    const m = html.match(/"shortDescription":"((?:\\.|[^"\\])*)"/);
+    if (!m) return null;
+    const desc = JSON.parse(`"${m[1]}"`);
+    return chartWindow(desc);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Fetch YouTube metadata, discover full chord charts first, then fall back to structured lyrics or a clean shell.
  * @param {{ videoId: string, canonicalUrl: string }} yt
  * @param {typeof fetch} get
- * @returns {Promise<{ status: number, error?: string, kind?: string, title?: string, artist?: string, text?: string, source?: string, youtubeUrl?: string, hasLyrics?: boolean }>}
+ * @returns {Promise<{ status: number, error?: string, kind?: string, title?: string, artist?: string, text?: string, source?: string, youtubeUrl?: string, chordSourceUrl?: string, hasChords?: boolean, hasLyrics?: boolean }>}
  */
 async function importYoutube(yt, get) {
   const oembedUrl = `https://www.youtube.com/oembed?url=${encodeURIComponent(yt.canonicalUrl)}&format=json`;
@@ -83,37 +145,88 @@ async function importYoutube(yt, get) {
   try { meta = JSON.parse(new TextDecoder().decode(await capped(r))); } catch { return { status: 502, error: "blocked" }; }
   const { title, artist } = cleanYoutubeMeta(meta?.title || "", meta?.author_name || "");
 
-  // Tier 2: Try LRCLIB for clean lyrics
+  // Tier 1: Look up a verified, community-voted chord + lyric chart matching the song
+  const foundChart = await lookupYoutubeChordChart(title, artist, get);
+  if (foundChart) {
+    return {
+      status: 200,
+      kind: "youtube-chords",
+      title: foundChart.title,
+      artist: foundChart.artist,
+      text: foundChart.text,
+      source: yt.canonicalUrl,
+      youtubeUrl: yt.canonicalUrl,
+      chordSourceUrl: foundChart.chordSourceUrl,
+      hasChords: true,
+      hasLyrics: true
+    };
+  }
+
+  // Tier 2: Check if the YouTube video's own description contains a chord chart
+  const descChords = await extractYoutubeDescriptionChords(yt.canonicalUrl, get);
+  if (descChords) {
+    return {
+      status: 200,
+      kind: "youtube-chords",
+      title,
+      artist,
+      text: descChords,
+      source: yt.canonicalUrl,
+      youtubeUrl: yt.canonicalUrl,
+      hasChords: true,
+      hasLyrics: true
+    };
+  }
+
+  // Tier 3: Try LRCLIB for clean, musically sectioned lyrics (Verse / Pre-Chorus / Chorus / Bridge / Outro)
   let lyrics = "";
-  const lrcQuery = artist
-    ? `https://lrclib.net/api/search?track_name=${encodeURIComponent(title)}&artist_name=${encodeURIComponent(artist)}`
-    : `https://lrclib.net/api/search?q=${encodeURIComponent(title)}`;
-  const lr = await get(lrcQuery, {
-    signal: AbortSignal.timeout(5000),
-    credentials: "omit",
-    headers: { Accept: "application/json" }
-  }).catch(() => null);
-  if (lr && lr.ok) {
+  const lrcQueries = artist
+    ? [
+        `https://lrclib.net/api/search?track_name=${encodeURIComponent(title)}&artist_name=${encodeURIComponent(artist)}`,
+        `https://lrclib.net/api/search?q=${encodeURIComponent(`${title} ${artist}`)}`
+      ]
+    : [`https://lrclib.net/api/search?q=${encodeURIComponent(title)}`];
+
+  for (const lrcQuery of lrcQueries) {
+    const lr = await get(lrcQuery, {
+      signal: AbortSignal.timeout(4500),
+      credentials: "omit",
+      headers: { Accept: "application/json" }
+    }).catch(() => null);
+    if (!lr || !lr.ok) continue;
     try {
       const list = JSON.parse(new TextDecoder().decode(await capped(lr)));
       if (Array.isArray(list) && list.length) {
         const hit = list.find((item) => item?.plainLyrics || item?.syncedLyrics);
-        if (hit) lyrics = formatLyricsToSonata(hit.plainLyrics || hit.syncedLyrics || "");
+        if (hit) {
+          lyrics = classifyLyricSections(hit.plainLyrics || hit.syncedLyrics || "", title);
+          if (lyrics) break;
+        }
       }
     } catch { /* ignore malformed lyrics payload */ }
   }
 
   const hasLyrics = Boolean(lyrics);
   const text = hasLyrics
-    ? `> Imported from YouTube · Add chords above the lyrics\n\n${lyrics}`
-    : `> Imported from YouTube · Tap "From Audio" if you have the audio file, or type chords below\n\n## Intro\n\n\n## Verse 1\n\n\n## Chorus\n`;
-  return { status: 200, kind: "youtube", title, artist, text, source: yt.canonicalUrl, youtubeUrl: yt.canonicalUrl, hasLyrics };
+    ? lyrics
+    : `## Intro\n\n## Verse 1\n\n## Chorus`;
+  return {
+    status: 200,
+    kind: "youtube",
+    title,
+    artist,
+    text,
+    source: yt.canonicalUrl,
+    youtubeUrl: yt.canonicalUrl,
+    hasChords: false,
+    hasLyrics
+  };
 }
 
 /**
  * @param {string} raw the pasted link
  * @param {{ fetch?: typeof fetch, resolve?: (host: string) => Promise<string[]> }} [io] replaced in tests
- * @returns {Promise<{ status: number, error?: string, kind?: string, title?: string, artist?: string, text?: string, source?: string, youtubeUrl?: string, hasLyrics?: boolean }>}
+ * @returns {Promise<{ status: number, error?: string, kind?: string, title?: string, artist?: string, text?: string, source?: string, youtubeUrl?: string, chordSourceUrl?: string, hasChords?: boolean, hasLyrics?: boolean }>}
  */
 export async function importPage(raw, io = {}) {
   const get = io.fetch || fetch;

@@ -598,26 +598,89 @@ test("mcp endpoint: GET/SSE/OPTIONS, initialize, public vs auth tools, SSRF refu
   assert.ok(!drive.content.trash.some((e) => e.id === createdId));
 });
 
-test("importPage handles YouTube oEmbed + LRCLIB lyrics and shell fallback", async () => {
+test("importPage handles YouTube chord lookup, description chords, structured lyrics & shell fallback", async () => {
   const { importPage } = await import("../api/import.js");
-  const mockFetch = async (url) => {
-    if (String(url).includes("youtube.com/oembed")) {
+
+  // Tier 1: YouTube -> community-voted chord chart match
+  const ugSearchJson = JSON.stringify({
+    store: {
+      page: {
+        data: {
+          results: [
+            {
+              song_name: "Gratitude",
+              artist_name: "Elevation Worship",
+              type: "Chords",
+              votes: 2400,
+              rating: 4.9,
+              tab_url: "https://tabs.ultimate-guitar.com/tab/elevation-worship/gratitude-chords-12345"
+            }
+          ]
+        }
+      }
+    }
+  }).replace(/"/g, "&quot;");
+  const ugTabJson = JSON.stringify({
+    store: {
+      page: {
+        data: {
+          tab: { song_name: "Gratitude", artist_name: "Elevation Worship", tonality_name: "B" },
+          tab_view: {
+            meta: { capo: 4 },
+            wiki_tab: {
+              content: "[Verse 1]\n[tab][ch]G[/ch]                   [ch]Em[/ch]\nAll my words fall short\n[ch]D[/ch]                  [ch]C[/ch]\nI got nothing new[/tab]\n\n[Chorus]\n[tab][ch]G[/ch]                       [ch]D[/ch]\nSo I throw up my hands[/tab]"
+            }
+          }
+        }
+      }
+    }
+  }).replace(/"/g, "&quot;");
+
+  const mockChordsFetch = async (url) => {
+    const u = String(url);
+    if (u.includes("youtube.com/oembed")) {
       return new Response(JSON.stringify({ title: "Elevation Worship - Gratitude (Official Music Video)", author_name: "Elevation Worship" }), { status: 200 });
     }
-    if (String(url).includes("lrclib.net/api/search")) {
-      return new Response(JSON.stringify([{ plainLyrics: "All my words fall short\nI got nothing new\n\nSo I throw up my hands\nAnd praise You again and again" }]), { status: 200 });
+    if (u.includes("ultimate-guitar.com/search.php")) {
+      return new Response(`<div class="js-store" data-content="${ugSearchJson}"></div>`, { status: 200 });
+    }
+    if (u.includes("tabs.ultimate-guitar.com/tab/")) {
+      return new Response(`<div class="js-store" data-content="${ugTabJson}"></div>`, { status: 200 });
     }
     return new Response("not found", { status: 404 });
   };
-  const res = await importPage("https://youtu.be/dQw4w9WgXcQ", { fetch: mockFetch });
+
+  const resChords = await importPage("https://youtu.be/dQw4w9WgXcQ", { fetch: mockChordsFetch });
+  assert.equal(resChords.status, 200);
+  assert.equal(resChords.kind, "youtube-chords");
+  assert.equal(resChords.hasChords, true);
+  assert.equal(resChords.title, "Gratitude");
+  assert.equal(resChords.artist, "Elevation Worship");
+  assert.ok(resChords.text?.includes("All my words fall short"));
+  assert.ok(resChords.text?.includes("Capo 4"));
+
+  // Tier 3: YouTube -> LRCLIB structured lyrics fallback (no timestamps, no top banner)
+  const mockLyricsFetch = async (url) => {
+    const u = String(url);
+    if (u.includes("youtube.com/oembed")) {
+      return new Response(JSON.stringify({ title: "Elevation Worship - Gratitude (Official Music Video)", author_name: "Elevation Worship" }), { status: 200 });
+    }
+    if (u.includes("lrclib.net/api/search")) {
+      return new Response(JSON.stringify([{ plainLyrics: "All my words fall short\nI got nothing new\n\nSo I throw up my hands\nAnd praise You again and again\n\nSo I throw up my hands\nAnd praise You again and again" }]), { status: 200 });
+    }
+    return new Response("not found", { status: 404 });
+  };
+  const res = await importPage("https://youtu.be/dQw4w9WgXcQ", { fetch: mockLyricsFetch });
   assert.equal(res.status, 200);
   assert.equal(res.kind, "youtube");
   assert.equal(res.title, "Gratitude");
   assert.equal(res.artist, "Elevation Worship");
   assert.equal(res.hasLyrics, true);
   assert.ok(res.text?.includes("## Verse 1"));
-  assert.ok(res.text?.includes("All my words fall short"));
+  assert.ok(res.text?.includes("## Chorus"));
+  assert.ok(!res.text?.startsWith(">"), "clean lyrics body has no banner comment");
 
+  // Tier 4: Clean song shell
   const mockNoLyrics = async (url) => {
     if (String(url).includes("youtube.com/oembed")) {
       return new Response(JSON.stringify({ title: "Original Acoustic Demo", author_name: "Jethro" }), { status: 200 });
@@ -629,4 +692,5 @@ test("importPage handles YouTube oEmbed + LRCLIB lyrics and shell fallback", asy
   assert.equal(res2.kind, "youtube");
   assert.equal(res2.hasLyrics, false);
   assert.ok(res2.text?.includes("## Intro"));
+  assert.ok(!res2.text?.startsWith(">"));
 });

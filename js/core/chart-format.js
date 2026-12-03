@@ -241,6 +241,7 @@ export function autoFormatChart(raw, opts = {}) {
     const l = rawLines[i].replace(/\s+$/, "");
     if (!l.trim()) {
       const prev = compacted[compacted.length - 1];
+      if (prev && prev.startsWith("## ")) continue;
       const next = rawLines[i + 1];
       if (prev && next && lineKind(prev) === "chords" && lineKind(next) === "lyrics" && !next.trim().startsWith("##")) {
         continue;

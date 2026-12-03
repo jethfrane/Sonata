@@ -1,6 +1,9 @@
 // @ts-check
 // Client-side Audio-to-Chords: validates audio files (magic bytes, 25 MB, 10 min),
-// decodes in-memory via AudioContext, analyzes in a Web Worker, and formats as Sonata rhythm-slash charts.
+// decodes in-memory via AudioContext with anti-aliased downsampling, analyzes in a Web Worker
+// (with automatic main-thread fallback), and formats into clean, timestamp-free Sonata charts.
+
+import { segmentBarsIntoSections, analyzePcmToChords } from "./audio-chords-dsp.js";
 
 export const MAX_AUDIO_BYTES = 25 * 1024 * 1024; // 25 MB
 export const MAX_AUDIO_SECONDS = 600; // 10 minutes
@@ -42,62 +45,100 @@ export function validateAudioHeader(bytes, filename = "", mime = "") {
   return { ok: true };
 }
 
-/** @param {number} sec */
-function fmtTime(sec) {
-  const s = Math.max(0, Math.round(sec));
-  const m = Math.floor(s / 60);
-  const r = s % 60;
-  return `${m}:${r < 10 ? "0" : ""}${r}`;
-}
-
 /**
- * Format detected chord events into Sonata rhythm-slash style (no vertical bar pipes).
- * @param {{ events: Array<{ chord: string, time: number, beats?: number }>, keyName: string, bpm: number }} data
+ * Format detected sections or chord events into clean, timestamp-free Sonata chart syntax
+ * (`## Intro`, `## Verse 1`, `## Chorus`, `## Bridge`, `## Outro` with space-separated chords).
+ * @param {{ sections?: Array<{ section: string, lines: string[] }>, events?: Array<{ chord: string, beats?: number, rms?: number }>, keyName?: string, bpm?: number }} data
  * @returns {string}
  */
-export function formatChordsAsSonata({ events, keyName, bpm }) {
-  if (!events || !events.length) return "";
-  const cleanKey = keyName.replace(":major", "").replace(":minor", "m");
-  const header = `> Auto-detected from audio · Key of ${cleanKey} · ${bpm} BPM (review & adjust as needed)`;
-  const tokens = events.map((e) => {
-    const slashes = Math.max(1, Math.min(4, Math.round(e.beats || 4)));
-    return `${e.chord}${"/".repeat(Math.max(1, slashes - 1))}`;
-  });
-  const lines = [];
-  for (let i = 0; i < tokens.length; i += 4) {
-    lines.push({ time: events[i].time, text: tokens.slice(i, i + 4).join("   ") });
+export function formatChordsAsSonata(data) {
+  let sections = data?.sections;
+  if ((!sections || !sections.length) && Array.isArray(data?.events) && data.events.length) {
+    /** @type {Array<{ token: string, primary: string, rms: number }>} */
+    const bars = [];
+    let i = 0;
+    while (i < data.events.length) {
+      const cur = data.events[i];
+      const beats = Math.max(1, Math.min(4, Math.round(cur.beats || 4)));
+      if (beats <= 2 && i + 1 < data.events.length && Math.round(data.events[i + 1].beats || 4) <= 2) {
+        const nxt = data.events[i + 1];
+        bars.push({
+          token: cur.chord === nxt.chord ? cur.chord : `${cur.chord} - ${nxt.chord}`,
+          primary: cur.chord,
+          rms: ((cur.rms ?? 0.5) + (nxt.rms ?? 0.5)) * 0.5
+        });
+        i += 2;
+      } else {
+        bars.push({ token: cur.chord, primary: cur.chord, rms: cur.rms ?? 0.5 });
+        i += 1;
+      }
+    }
+    sections = segmentBarsIntoSections(bars);
   }
-  const sections = [];
-  for (let i = 0; i < lines.length; i += 4) {
-    const chunk = lines.slice(i, i + 4);
-    const label = i === 0 ? `## Intro (${fmtTime(chunk[0].time)})` : `## Section ${Math.floor(i / 4)} (${fmtTime(chunk[0].time)})`;
-    sections.push(`${label}\n${chunk.map((l) => l.text).join("\n")}`);
-  }
-  return `${header}\n\n${sections.join("\n\n")}`;
+  if (!sections || !sections.length) return "";
+  return sections
+    .map((s) => `## ${s.section}\n${s.lines.join("\n")}`)
+    .join("\n\n");
 }
 
 /**
- * Downsample an AudioBuffer to mono TARGET_SAMPLE_RATE Float32Array.
+ * Anti-aliased downsampling of an AudioBuffer to mono TARGET_SAMPLE_RATE Float32Array.
+ * Box-averaging across each decimation window prevents high-frequency cymbal/sibilance aliasing.
  * @param {AudioBuffer} buf
  */
 function downsampleMono(buf) {
   const ch0 = buf.getChannelData(0);
   const ch1 = buf.numberOfChannels > 1 ? buf.getChannelData(1) : null;
   const ratio = buf.sampleRate / TARGET_SAMPLE_RATE;
-  const outLen = Math.floor(buf.length / ratio);
+  const outLen = Math.max(1, Math.floor(buf.length / ratio));
   const out = new Float32Array(outLen);
+  const srcLen = buf.length;
   for (let i = 0; i < outLen; i++) {
-    const idx = Math.floor(i * ratio);
-    out[i] = ch1 ? (ch0[idx] + ch1[idx]) * 0.5 : ch0[idx];
+    const start = Math.floor(i * ratio);
+    const end = Math.min(srcLen, Math.max(start + 1, Math.floor((i + 1) * ratio)));
+    let sum = 0;
+    if (ch1) {
+      for (let j = start; j < end; j++) sum += (ch0[j] + ch1[j]) * 0.5;
+    } else {
+      for (let j = start; j < end; j++) sum += ch0[j];
+    }
+    out[i] = sum / (end - start);
   }
   return out;
 }
 
 /**
- * Analyze a local audio File 100% client-side in a Web Worker.
+ * Run DSP in a Web Worker, falling back to direct execution if Worker creation/loading fails.
+ * @param {Float32Array} pcm
+ * @param {(pct: number, label: string) => void} report
+ */
+async function runDspWithFallback(pcm, report) {
+  if (typeof Worker === "function") {
+    try {
+      const pcmCopy = new Float32Array(pcm);
+      return await new Promise((resolve, reject) => {
+        const worker = new Worker(new URL("./audio-chords.worker.js", import.meta.url), { type: "module" });
+        worker.onmessage = (e) => {
+          const msg = e.data;
+          if (msg?.type === "progress") report(msg.pct, msg.label || "Analyzing…");
+          else if (msg?.type === "done") { worker.terminate(); resolve(msg); }
+          else if (msg?.type === "error") { worker.terminate(); reject(new Error(msg.error || "analysis-failed")); }
+        };
+        worker.onerror = () => { worker.terminate(); reject(new Error("worker-failed")); };
+        worker.postMessage({ pcm: pcmCopy, sampleRate: TARGET_SAMPLE_RATE }, [pcmCopy.buffer]);
+      });
+    } catch (err) {
+      if (err instanceof Error && err.message !== "worker-failed") throw err;
+    }
+  }
+  return analyzePcmToChords(pcm, TARGET_SAMPLE_RATE, report);
+}
+
+/**
+ * Analyze a local audio File 100% client-side.
  * @param {File} file
  * @param {{ onProgress?: (pct: number, label: string) => void }} [opts]
- * @returns {Promise<{ title: string, manualKey: string, keyName: string, bpm: number, durationSec: number, body: string }>}
+ * @returns {Promise<{ title: string, manualKey: string, keyName: string, bpm: number, durationSec: number, chords: string[], body: string }>}
  */
 export async function analyzeAudioFile(file, opts = {}) {
   const report = opts.onProgress || (() => {});
@@ -113,6 +154,7 @@ export async function analyzeAudioFile(file, opts = {}) {
   const AudioCtx = window.AudioContext || /** @type {any} */ (window).webkitAudioContext;
   if (!AudioCtx) throw new Error("audio-unsupported");
   const ctx = new AudioCtx();
+  /** @type {Float32Array} */
   let pcm;
   let durationSec = 0;
   try {
@@ -125,33 +167,31 @@ export async function analyzeAudioFile(file, opts = {}) {
     await ctx.close().catch(() => {});
   }
 
-  report(35, "Detecting chords & tempo…");
-  const result = await new Promise((resolve, reject) => {
-    const worker = new Worker(new URL("./audio-chords.worker.js", import.meta.url), { type: "module" });
-    worker.onmessage = (e) => {
-      const msg = e.data;
-      if (msg?.type === "progress") report(msg.pct, msg.label || "Analyzing…");
-      else if (msg?.type === "done") { worker.terminate(); resolve(msg); }
-      else if (msg?.type === "error") { worker.terminate(); reject(new Error(msg.error || "analysis-failed")); }
-    };
-    worker.onerror = () => { worker.terminate(); reject(new Error("analysis-failed")); };
-    worker.postMessage({ pcm, sampleRate: TARGET_SAMPLE_RATE, durationSec }, [pcm.buffer]);
-  });
+  report(35, "Detecting key, tempo & chords…");
+  const result = await runDspWithFallback(pcm, report);
 
-  const title = file.name.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ").trim() || "Audio Import";
+  const title = file.name.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ").replace(/\s{2,}/g, " ").trim() || "Audio Import";
   const body = formatChordsAsSonata(result);
+  if (!body) throw new Error("analysis-failed");
+
+  const shortKey = String(result.keyName || "C:major")
+    .replace(":major", "")
+    .replace(":minor", "m");
+
   return {
     title,
     manualKey: result.keyName,
-    keyName: result.keyName,
+    keyName: shortKey,
     bpm: result.bpm,
     durationSec: Math.round(durationSec),
+    chords: result.chords || [],
     body
   };
 }
 
 /**
- * Extract section headings with timestamps (e.g. `## Intro (0:00)`, `## Verse 1 [0:16]`, `## Chorus 1:05`).
+ * Extract section headings with explicit timestamps if a user manually wrote them (e.g. `## Chorus (1:05)`).
+ * Generated Sonata charts never add timestamps to headings.
  * @param {string} body
  * @returns {Array<{ label: string, time: number, clock: string }>}
  */

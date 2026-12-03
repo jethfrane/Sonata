@@ -393,19 +393,272 @@ export function parseYoutubeUrl(raw) {
  * @returns {{ title: string, artist: string }}
  */
 export function cleanYoutubeMeta(rawTitle, rawAuthor = "") {
-  let title = String(rawTitle || "")
-    .replace(/\s*[\(\[](?:official\s*(?:music\s*)?(?:video|audio|lyric\s*video|lyrics|visualizer|hd|4k)|lyrics?|lyric\s*video|live(?:\s+at\s+[^\)\]]+)?|acoustic|cover|chord\s*chart|chords?|with\s+lyrics|ft\.?[^\)\]]*|feat\.?[^\)\]]*)[\)\]]/gi, "")
-    .replace(/\s*\|\s*[^|]+$/, "")
-    .replace(/\s{2,}/g, " ")
-    .trim();
   let artist = String(rawAuthor || "")
     .replace(/\s*-\s*Topic$/i, "")
-    .replace(/\s*(?:Official|VEVO|Music)$/i, "")
+    .replace(/\s*(?:Official(?:\s+Channel|\s+Artist\s+Channel)?|VEVO|Music\s+Channel|Channel|TV)$/i, "")
     .trim();
-  const dash = title.match(/^(.{2,60}?)\s+[-–—]\s+(.{2,100})$/);
+
+  const NOISE_PAREN = /\s*[\(\[](?:[^)\]]*\b(?:official|lyric(?:s|\s+video)?|music\s+video|audio|visualizer|remaster(?:ed)?|4k|hd|hq|live(?:\s+at|\s+from|\s+worship|\s+performance|\s+session)?|acoustic(?:\s+version|\s+session)?|cover|chord(?:s|\s+chart)?|tutorial|playthrough|karaoke|instrumental|spontaneous|performance\s+video|with\s+lyrics|tagalog|english|feat\.?|ft\.?)\b[^)\]]*)[\)\]]/gi;
+
+  let title = String(rawTitle || "")
+    .replace(NOISE_PAREN, "")
+    .replace(/\s*(?:\||•|\/\/)\s*[^|•]+$/, "")
+    .replace(/\s+\b(?:ft\.?|feat\.?)\s+[^-–—(|[\]]+$/i, "")
+    .replace(/\s{2,}/g, " ")
+    .trim();
+
+  const dash = title.match(/^(.{2,70}?)\s+[-–—]\s+(.{2,100})$/);
   if (dash) {
-    artist = dash[1].trim();
-    title = dash[2].trim();
+    const left = dash[1].trim();
+    const right = dash[2].trim();
+    const norm = (/** @type {string} */ s) => s.toLowerCase().replace(/[^a-z0-9]+/g, "");
+    const aNorm = norm(artist);
+    const lNorm = norm(left);
+    const rNorm = norm(right);
+    const leftMatchesAuthor = Boolean(aNorm && lNorm && (aNorm.includes(lNorm) || lNorm.includes(aNorm)));
+    const rightMatchesAuthor = Boolean(aNorm && rNorm && (aNorm.includes(rNorm) || rNorm.includes(aNorm)));
+    if (rightMatchesAuthor && !leftMatchesAuthor) {
+      title = left;
+      artist = right;
+    } else {
+      artist = left;
+      title = right;
+    }
   }
+
+  // Strip any leftover noise parens after dash-splitting and surrounding quotes
+  title = title
+    .replace(NOISE_PAREN, "")
+    .replace(/^["“'‘]+|["”'’]+$/g, "")
+    .replace(/\s{2,}/g, " ")
+    .trim();
+  artist = artist.replace(/^["“'‘]+|["”'’]+$/g, "").trim();
+
   return { title: title || "Untitled", artist };
+}
+
+/**
+ * Score and pick the most accurate Ultimate-Guitar Chords URLs from a search `.js-store` HTML page.
+ * @param {string} searchHtml
+ * @param {string} targetTitle
+ * @param {string} [targetArtist]
+ * @returns {string[]}
+ */
+export function extractUgSearchChordUrls(searchHtml, targetTitle, targetArtist = "") {
+  const m = String(searchHtml || "").match(/class=["']js-store["'][^>]+data-content=["']([^"']+)["']/i)
+    || String(searchHtml || "").match(/data-content=["']([^"']+)["'][^>]+class=["']js-store["']/i);
+  if (!m) return [];
+  /** @type {any[]} */
+  let results = [];
+  try {
+    const json = JSON.parse(decodeEntities(m[1]));
+    results = json?.store?.page?.data?.results || [];
+  } catch { return []; }
+  if (!Array.isArray(results)) return [];
+
+  const words = (/** @type {string} */ s) => String(s || "").toLowerCase().replace(/[^a-z0-9\s]/g, " ").split(/\s+/).filter(Boolean);
+  const tWords = words(targetTitle);
+  const aWords = words(targetArtist);
+  if (!tWords.length) return [];
+
+  const overlap = (/** @type {string[]} */ a, /** @type {string[]} */ b) => {
+    if (!a.length || !b.length) return 0;
+    const setB = new Set(b);
+    const hits = a.filter((w) => setB.has(w)).length;
+    return hits / Math.max(a.length, b.length);
+  };
+
+  const scored = [];
+  for (const r of results) {
+    if (!r || r.type !== "Chords" || r.marketing_type || typeof r.tab_url !== "string") continue;
+    if (!/^https:\/\/tabs\.ultimate-guitar\.com\/tab\//i.test(r.tab_url)) continue;
+    const sWords = words(r.song_name || "");
+    const titleSim = overlap(tWords, sWords);
+    const subMatch = sWords.join(" ").includes(tWords.join(" ")) || tWords.join(" ").includes(sWords.join(" "));
+    if (titleSim < 0.5 && !subMatch) continue;
+    const artSim = aWords.length ? overlap(aWords, words(r.artist_name || "")) : 0.5;
+    if (aWords.length && artSim === 0 && titleSim < 0.85) continue;
+    const votes = Math.max(0, Number(r.votes) || 0);
+    const rating = Math.max(0, Math.min(5, Number(r.rating) || 3.8));
+    const popScore = Math.log10(votes + 2) * (rating / 5) * 1.6;
+    const score = titleSim * 4 + artSim * 3 + popScore;
+    scored.push({ url: r.tab_url, score });
+  }
+  scored.sort((a, b) => b.score - a.score);
+  return [...new Set(scored.map((x) => x.url))].slice(0, 2);
+}
+
+/**
+ * Classify and format raw or LRC lyrics into clean, timestamp-free Sonata sections
+ * (`## Intro`, `## Verse 1`, `## Pre-Chorus`, `## Chorus`, `## Bridge`, `## Outro`).
+ * @param {string} rawLyrics
+ * @param {string} [songTitle]
+ * @returns {string}
+ */
+export function classifyLyricSections(rawLyrics, songTitle = "") {
+  const stripped = String(rawLyrics || "")
+    .replace(/\r\n?/g, "\n")
+    .replace(/^\s*\[\d{1,2}:\d{2}(?:[.:]\d{1,3})?\][ \t]*/gm, "")
+    .replace(/<\d{1,2}:\d{2}(?:[.:]\d{1,3})?>/g, "")
+    .replace(/[ \t]+$/gm, "")
+    .trim();
+  if (!stripped) return "";
+
+  const rawLines = stripped.split("\n");
+  const SEC_RE = /^\s*(?:#+\s*|[\[(]\s*)?(intro|verse|verso|stanza|pre[- ]?chorus|post[- ]?chorus|chorus|koro|coro|refrain|bridge|tulalay|interlude|instrumental|solo|outro|tag|ending|coda|hook|vamp)(?:\s+(\d+|[ivx]+))?(?:\s*[\(\[]\d{1,2}:\d{2}[\)\]])?\s*[\])]?\s*:?\s*$/i;
+
+  const titleCap = (/** @type {string} */ s) => s.replace(/\b(pre|post)\s+(chorus)\b/gi, "$1-$2")
+    .split(" ").map((w) => w.split("-").map((p) => (p ? p[0].toUpperCase() + p.slice(1).toLowerCase() : p)).join("-")).join(" ");
+
+  // Case 1: Lyrics already include explicit section headers
+  const explicitHits = rawLines.filter((l) => SEC_RE.test(l.trim())).length;
+  if (explicitHits >= 2) {
+    const out = [];
+    for (const line of rawLines) {
+      const m = line.trim().match(SEC_RE);
+      if (m) {
+        const lbl = titleCap(`${m[1]}${m[2] ? ` ${m[2]}` : ""}`);
+        if (out.length && out[out.length - 1] !== "") out.push("");
+        out.push(`## ${lbl}`);
+      } else if (!line.trim()) {
+        if (out.length && out[out.length - 1] !== "" && !out[out.length - 1].startsWith("## ")) out.push("");
+      } else {
+        out.push(line.trim());
+      }
+    }
+    return out.join("\n").replace(/\n{3,}/g, "\n\n").trim();
+  }
+
+  // Case 2: Unlabeled stanzas — infer musical form from repetition, hook/title density & position
+  let stanzas = stripped.split(/\n{2,}/).map((s) => s.split("\n").map((l) => l.trim()).filter(Boolean)).filter((s) => s.length > 0);
+  if (stanzas.length === 1 && stanzas[0].length >= 8) {
+    const all = stanzas[0];
+    stanzas = [];
+    for (let i = 0; i < all.length; i += 4) stanzas.push(all.slice(i, i + 4));
+  }
+
+  const normLine = (/** @type {string} */ l) => l.toLowerCase().replace(/\([^)]*\)/g, "").replace(/[^a-z0-9\s]/g, "").replace(/\s+/g, " ").trim();
+  const normTitle = normLine(songTitle);
+
+  const stanzaSim = (/** @type {string[]} */ a, /** @type {string[]} */ b) => {
+    const wa = new Set(a.map(normLine).join(" ").split(" ").filter((w) => w.length > 1));
+    const wb = new Set(b.map(normLine).join(" ").split(" ").filter((w) => w.length > 1));
+    if (!wa.size || !wb.size) return 0;
+    let inter = 0;
+    for (const w of wa) if (wb.has(w)) inter++;
+    return inter / Math.min(wa.size, wb.size);
+  };
+
+  // Group similar stanzas into clusters
+  /** @type {number[]} */
+  const clusterOf = new Array(stanzas.length).fill(-1);
+  /** @type {number[][]} */
+  const clusters = [];
+  for (let i = 0; i < stanzas.length; i++) {
+    if (clusterOf[i] >= 0) continue;
+    const cid = clusters.length;
+    clusterOf[i] = cid;
+    const members = [i];
+    for (let j = i + 1; j < stanzas.length; j++) {
+      if (clusterOf[j] < 0 && stanzaSim(stanzas[i], stanzas[j]) >= 0.68) {
+        clusterOf[j] = cid;
+        members.push(j);
+      }
+    }
+    clusters.push(members);
+  }
+
+  // Pick the primary Chorus cluster (repeats >= 2 times, or strong title hook)
+  let chorusCluster = -1;
+  let bestChorusScore = 0;
+  for (let cid = 0; cid < clusters.length; cid++) {
+    const idxs = clusters[cid];
+    const sample = stanzas[idxs[0]];
+    const normLines = sample.map(normLine).filter(Boolean);
+    const uniqueLines = new Set(normLines).size;
+    const internalRep = normLines.length > uniqueLines ? (normLines.length - uniqueLines) * 0.8 : 0;
+    const titleHits = normTitle && normTitle.length >= 4
+      ? normLines.filter((l) => l.includes(normTitle)).length
+      : 0;
+    if (idxs.length >= 2 || titleHits >= 2) {
+      const score = idxs.length * 3 + titleHits * 1.5 + internalRep + (sample.length >= 3 ? 1 : 0);
+      if (score > bestChorusScore) {
+        bestChorusScore = score;
+        chorusCluster = cid;
+      }
+    }
+  }
+
+  // Detect Pre-Chorus cluster: short (2-3 line) stanza appearing right before Chorus
+  const preChorusClusters = new Set();
+  if (chorusCluster >= 0) {
+    /** @type {Map<number, number>} */
+    const beforeCounts = new Map();
+    for (const cIdx of clusters[chorusCluster]) {
+      if (cIdx > 0) {
+        const prevCid = clusterOf[cIdx - 1];
+        if (prevCid !== chorusCluster && stanzas[cIdx - 1].length <= 3) {
+          beforeCounts.set(prevCid, (beforeCounts.get(prevCid) || 0) + 1);
+        }
+      }
+    }
+    for (const [cid, cnt] of beforeCounts) {
+      if (cnt >= 2 || (clusters[cid].length === 1 && stanzas[clusters[cid][0]].length === 2 && clusters[cid][0] >= 1 && stanzas[clusters[cid][0] - 1]?.length >= 4)) {
+        preChorusClusters.add(cid);
+      }
+    }
+    // Also catch a 2-line setup stanza right before Chorus even if words differ slightly (e.g. Verse -> 2-line Pre-Chorus -> Chorus)
+    for (const cIdx of clusters[chorusCluster]) {
+      if (cIdx >= 2 && stanzas[cIdx - 1].length === 2 && stanzas[cIdx - 2].length >= 4 && clusterOf[cIdx - 2] !== chorusCluster) {
+        preChorusClusters.add(clusterOf[cIdx - 1]);
+      }
+    }
+  }
+
+  const isVocalise = (/** @type {string[]} */ s) => s.length <= 4 && s.every((l) => /^[\(\[]?(?:ooh+|oh+|ah+|la+|na+|yeah+|mm+|whoa+|instrumental|music)\b/i.test(l) || /^\(.*\)$/.test(l));
+  const firstChorusAt = chorusCluster >= 0 ? clusters[chorusCluster][0] : -1;
+  const lastChorusAt = chorusCluster >= 0 ? clusters[chorusCluster][clusters[chorusCluster].length - 1] : -1;
+
+  /** @type {Array<{ label: string, lines: string[], cid: number }>} */
+  const labeled = [];
+  let verseNum = 0;
+  let seenChoruses = 0;
+  let bridgeUsed = false;
+
+  for (let i = 0; i < stanzas.length; i++) {
+    const cid = clusterOf[i];
+    const s = stanzas[i];
+    let label = "";
+
+    if (i === 0 && isVocalise(s)) {
+      label = "Intro";
+    } else if (cid === chorusCluster) {
+      seenChoruses++;
+      // Collapse consecutive identical Chorus stanzas so stage charts don't bloat
+      if (labeled.length && labeled[labeled.length - 1].label === "Chorus") {
+        continue;
+      }
+      label = "Chorus";
+    } else if (preChorusClusters.has(cid) && i + 1 < stanzas.length && clusterOf[i + 1] === chorusCluster) {
+      label = "Pre-Chorus";
+    } else if (i === stanzas.length - 1 && seenChoruses >= 1 && (s.length <= 3 || isVocalise(s))) {
+      label = "Outro";
+    } else if (
+      !bridgeUsed &&
+      seenChoruses >= 2 &&
+      i > firstChorusAt &&
+      i < lastChorusAt &&
+      clusters[cid].length === 1
+    ) {
+      bridgeUsed = true;
+      label = "Bridge";
+    } else {
+      verseNum++;
+      label = `Verse ${verseNum}`;
+    }
+    labeled.push({ label, lines: s, cid });
+  }
+
+  // If there's only 1 Verse total, still call it "Verse 1" (or "Verse" if no Chorus)
+  return labeled.map((sec) => `## ${sec.label}\n${sec.lines.join("\n")}`).join("\n\n");
 }

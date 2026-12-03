@@ -72,13 +72,17 @@ export function openLinksImport(text = "", initialTab = "link") {
       const detKey = detectKey(analyzed.body);
       const effKey = parseKey(analyzed.manualKey) || detKey || parseKey(analyzed.keyName);
       const statusKey = effKey ? effKey.name : analyzed.keyName;
-      const ytBanner = ytNote === "yt-lyrics"
-        ? `<p class="card-hint">${esc(t("ytLyricsNote", "YouTube link attached & lyrics loaded. Add chords above the lyrics after importing."))}</p>`
-        : ytNote === "yt-shell"
-          ? `<div class="import-fallback"><p class="card-hint" style="margin:0;flex:1">${esc(t("ytShellNote", "No online lyrics found. You can add chords manually or detect them from an audio file."))}</p><button class="btn small ghost" type="button" id="lkSwitchAudioBtn">${esc(t("tryFromAudio", "Try From Audio"))}</button></div>`
-          : "";
+      const ytBanner = ytNote === "yt-chords"
+        ? `<p class="card-hint">${esc(t("ytChordsNote", "YouTube video attached · Chords, sections & lyrics auto-formatted."))}</p>`
+        : ytNote === "yt-lyrics"
+          ? `<div class="import-fallback"><p class="card-hint" style="margin:0;flex:1">${esc(t("ytLyricsNote", "YouTube attached & sections organized. Add chords above lyrics, or detect chords from an audio file."))}</p><button class="btn small ghost" type="button" id="lkSwitchAudioBtn">${esc(t("tryFromAudio", "Try From Audio"))}</button></div>`
+          : ytNote === "yt-shell"
+            ? `<div class="import-fallback"><p class="card-hint" style="margin:0;flex:1">${esc(t("ytShellNote", "No online chart found. Add chords manually or detect them from an audio file."))}</p><button class="btn small ghost" type="button" id="lkSwitchAudioBtn">${esc(t("tryFromAudio", "Try From Audio"))}</button></div>`
+            : "";
+      const hasChords = analyzed.chords && analyzed.chords.length > 0;
+      const keyBadge = hasChords || analyzed.manualKey !== "auto" ? ` · <strong>${esc(pretty(statusKey))}</strong>` : "";
       return `<div class="analyzed-chart">
-        <p class="status-line synced">${esc(t("chartReady", "Chart ready"))} · <strong>${esc(pretty(statusKey))}</strong>${analyzed.capo ? ` · Capo ${analyzed.capo}` : ""}${analyzed.bpm ? ` · ${analyzed.bpm} BPM` : ""}</p>
+        <p class="status-line synced">${esc(t("chartReady", "Chart ready"))}${keyBadge}${analyzed.capo ? ` · Capo ${analyzed.capo}` : ""}${analyzed.bpm ? ` · ${analyzed.bpm} BPM` : ""}</p>
         ${ytBanner}
         <div class="import-fallback">
           <p class="import-title" style="flex:1;min-width:0;margin:0"><strong>${esc(analyzed.title)}</strong>${analyzed.artist ? ` <span class="muted">· ${esc(analyzed.artist)}</span>` : ""}</p>
@@ -103,7 +107,7 @@ export function openLinksImport(text = "", initialTab = "link") {
       </div>
       <div id="lkLinkPane"${activeTab === "link" ? "" : " hidden"}>
         <label class="field"><span>${esc(t("importPaste", "Paste a YouTube link, chord page URL, chords, or Sonata links"))}</span><textarea class="input" id="lkText" rows="5" placeholder="${esc(t("importPh", "https://youtube.com/watch?v=…  or  G   D/F#   Em   C"))}">${esc(text)}</textarea></label>
-        <p class="card-hint">${esc(t("importLinkTip", "Tip: Paste a YouTube link to auto-fetch title & lyrics, or paste any chord link/text."))}</p>
+        <p class="card-hint">${esc(t("importLinkTip", "Tip: Paste a YouTube link or chord page URL to auto-generate a formatted Sonata chart."))}</p>
         <label class="btn small ghost import-file"><span data-icon="file"></span><span>${esc(t("importFile", "Choose a file (.txt, ChordPro)"))}</span><input type="file" id="lkFile" accept=".txt,.cho,.chopro,.chordpro,.pro,.crd,text/plain" hidden></label>
       </div>
       <div id="lkAudioPane"${activeTab === "audio" ? "" : " hidden"}>
@@ -218,10 +222,24 @@ export function openLinksImport(text = "", initialTab = "link") {
         romanSummary: ""
       };
       ytNote = page.hasLyrics ? "yt-lyrics" : "yt-shell";
+    } else if (page && typeof page.text === "string") {
+      const fmt = autoFormatChart(page.text);
+      const formattedBody = fmt.body.trim() || page.text;
+      const metaHeader = [
+        srcUrl,
+        page.chordSourceUrl || "",
+        `Title: ${page.title || fmt.title || ""}`,
+        page.artist || fmt.artist ? `Artist: ${page.artist || fmt.artist}` : "",
+        fmt.manualKey && fmt.manualKey !== "auto" ? `Key: ${keyFromFmt(fmt.manualKey)}` : "",
+        fmt.capo ? `Capo ${fmt.capo}` : "",
+        fmt.bpm ? `BPM: ${fmt.bpm}` : ""
+      ].filter(Boolean).join("\n");
+      analyzed = analyzeRawChart(`${metaHeader}\n\n${formattedBody}`);
+      if (analyzed && page.kind === "youtube-chords") {
+        ytNote = "yt-chords";
+      }
     } else {
-      analyzed = page && typeof page.text === "string"
-        ? analyzeRawChart([srcUrl, page.title ? `Title: ${page.title}` : "", page.artist ? `Artist: ${page.artist}` : "", page.text].filter(Boolean).join("\n"))
-        : null;
+      analyzed = null;
     }
     if (analyzed) blockedUrl = "";
     web = analyzed ? "" : String(page?.error || "no-chords");
@@ -262,6 +280,7 @@ export function openLinksImport(text = "", initialTab = "link") {
   });
   const takeAudioFile = async (/** @type {File|undefined} */ f) => {
     if (!f || audioBusy) return;
+    const prevMeta = analyzed && ytNote ? { title: analyzed.title, artist: analyzed.artist, links: analyzed.links } : null;
     audioBusy = true; audioPct = 5; audioLabel = t("audioStarting", "Starting…"); audioError = "";
     ytNote = ""; web = "";
     paintAudioStatus();
@@ -271,15 +290,15 @@ export function openLinksImport(text = "", initialTab = "link") {
         onProgress: (pct, label) => { audioPct = pct; audioLabel = label; paintAudioStatus(); }
       });
       analyzed = {
-        title: res.title,
-        artist: "",
+        title: (prevMeta?.title && prevMeta.title !== "Untitled") ? prevMeta.title : res.title,
+        artist: prevMeta?.artist || "",
         manualKey: res.manualKey,
         keyName: res.keyName,
         capo: 0,
         bpm: res.bpm,
         body: res.body,
-        links: [],
-        chords: [],
+        links: prevMeta?.links ? [...prevMeta.links] : [],
+        chords: res.chords || [],
         romanSummary: ""
       };
       audioBusy = false;
