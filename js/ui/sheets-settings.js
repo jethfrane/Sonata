@@ -86,7 +86,7 @@ export function openSettings() {
     if (k === "previewFontSize") /** @type {HTMLElement} */ (body.querySelector("#fsOut")).textContent = `${v}px`;
     if (k === "editorLineHeight") /** @type {HTMLElement} */ (body.querySelector("#lhOut")).textContent = Number(v).toFixed(2);
     // Filipino words load on first use; repaint once they are here.
-    if (k === "language") { setLang(String(v)).then(() => { applyI18n(); store.changed("settings"); }); return; }
+    if (k === "language") { setLang(String(v)).then(() => { applyI18n(); store.changed("settings"); openSettings(); }); return; }
     store.changed("settings");
   });
   body.addEventListener("click", async (e) => {

@@ -552,12 +552,13 @@ export function renderLibrary() {
     return;
   }
 
-  /** Map songId -> setlist titles so rows can display live setlist membership badges. @type {Map<string, string[]>} */
+  /** Map songId -> setlist titles so rows can display live setlist membership badges. @type {Map<string, Set<string>>} */
   const setsBySong = new Map();
   for (const sl of store.setlists) {
     for (const it of sl.items) {
-      if (!setsBySong.has(it.songId)) setsBySong.set(it.songId, []);
-      setsBySong.get(it.songId)?.push(sl.title);
+      let s = setsBySong.get(it.songId);
+      if (!s) setsBySong.set(it.songId, (s = new Set()));
+      s.add(sl.title);
     }
   }
 
@@ -580,7 +581,7 @@ export function renderLibrary() {
 
   list.innerHTML = syncNudge + bankCard + favSetsHtml + favSongsHead + shown.map((s) => {
     const k = !s.body.trim() && s.manualKey === "auto" ? "–" : pretty(keyShort(soundingKey(s)));
-    const sets = setsBySong.get(s.id) || [];
+    const sets = [...(setsBySong.get(s.id) || [])];
     const badges = [
       s.pinned ? `<span class="meta-pill pill-pin">${icon("pin")}${esc(t("pinned", "Pinned"))}</span>` : "",
       s.inBank ? `<span class="meta-pill pill-live">${esc(store.bank.fileId ? t("statusLiveBank", "Live") : t("statusInBank", "Bank"))}</span>` : "",
