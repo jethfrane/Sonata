@@ -118,7 +118,7 @@ export function openLinksImport(text = "", initialTab = "link") {
         <pre class="import-preview" tabindex="0" aria-label="${esc(t("preview", "Preview"))}">${esc(pretty(previewBody.split("\n").slice(0, 12).join("\n")))}</pre>
       </div>`;
     }
-    return `<p class="muted">${esc(t("importNone", "Paste a link or chords to see what will be added."))}</p>`;
+    return `<p class="muted">${esc(activeTab === "image" ? t("importImageEmpty", "Paste or choose an image to scan it.") : t("importNone", "Paste a link or chords to see what will be added."))}</p>`;
   };
   const body = openSheet({
     title: t("importSongs", "Import"), wide: true, focus: !text && activeTab === "link",
@@ -335,6 +335,7 @@ export function openLinksImport(text = "", initialTab = "link") {
       btn.classList.toggle("active", on);
       btn.setAttribute("aria-selected", String(on));
     });
+    paint();
   };
   body.addEventListener("click", (e) => {
     const tabBtn = /** @type {HTMLElement|null} */ (e.target)?.closest("[data-import-tab]");

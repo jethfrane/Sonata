@@ -725,6 +725,7 @@ const FIL = {
   mpUnmute: "I-unmute",
   mpMarkersLabel: "Mga bahagi ng kanta",
   importTabImage: "Mula sa Larawan / QR",
+  importImageEmpty: "Mag-paste o pumili ng larawan para suriin ito.",
   importImageTip: "I-paste (Ctrl/Cmd+V) o pumili ng hanggang 10 screenshot/larawan ng chord chart o Sonata QR code. 100% libre sa device.",
   chooseImages: "Pumili ng larawan (max 10)",
   imageLimitNote: "Gagamitin ang unang 10 larawan (max 10 bawat import).",

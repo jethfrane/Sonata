@@ -378,7 +378,7 @@ async function renderChordPng(name, inst = "all", bgStyle = "light", sourceRoot)
  */
 function openChordPackSheet(initialInst = "guitar", initialBg = "light", initialChords = "") {
   const s = store.active();
-  const fromSong = s ? (s.body.match(/\b[A-G](?:#|b)?(?:m|maj|min|dim|aug|sus|add|\d)*(?:\/[A-G](?:#|b)?)?\b/g) || []).filter((v, i, a) => a.indexOf(v) === i).slice(0, 30).join(", ") : "";
+  const fromSong = s ? uniqueChords(s.body, renderOptions(s)).slice(0, 30).join(", ") : "";
   const seed = initialChords || fromSong || "G, C, D, Em";
   let inst = initialInst;
   let bg = initialBg;
@@ -471,13 +471,13 @@ async function copyChordImage(name, rootEl) {
     title: `${pretty(d.name)} · ${t("chordImagePreview", "Chord image")}`,
     body: `
     <div class="cp-bar" style="margin-bottom:8px" role="group" aria-label="${esc(t("instrument", "Instrument"))}">
-      ${[["all", t("allInstruments", "All")], ["guitar", t("guitar", "Guitar")], ["piano", t("piano", "Piano")], ["ukulele", t("ukulele", "Ukulele")], ["bass", t("bass", "Bass")]].map(([v, l]) => `<button type="button" class="chip${inst === v ? " on" : ""}" data-ci-inst="${v}">${esc(l)}</button>`).join("")}
+      ${[["all", t("allInstruments", "All")], ["guitar", t("guitar", "Guitar")], ["piano", t("piano", "Piano")], ["ukulele", t("ukulele", "Ukulele")], ["bass", t("bass", "Bass")]].map(([v, l]) => `<button type="button" class="chip${inst === v ? " on" : ""}" aria-pressed="${inst === v}" data-ci-inst="${v}">${esc(l)}</button>`).join("")}
     </div>
     <div class="cp-bar" style="margin-bottom:10px" role="group" aria-label="${esc(t("background", "Background"))}">
-      ${[["light", t("themeLight", "Light")], ["dark", t("themeDark", "Dark")], ["transparent", t("bgTransparent", "Transparent")]].map(([v, l]) => `<button type="button" class="chip${bg === v ? " on" : ""}" data-ci-bg="${v}">${esc(l)}</button>`).join("")}
+      ${[["light", t("themeLight", "Light")], ["dark", t("themeDark", "Dark")], ["transparent", t("bgTransparent", "Transparent")]].map(([v, l]) => `<button type="button" class="chip${bg === v ? " on" : ""}" aria-pressed="${bg === v}" data-ci-bg="${v}">${esc(l)}</button>`).join("")}
     </div>
-    <div class="png-page" style="margin-bottom:12px"><img id="cpChordImgEl" src="${url}" alt="${esc(pretty(d.name))}"></div>
-    <div class="btn-row">
+    <div class="png-page" style="margin-bottom:12px"><img id="cpChordImgEl" src="${url}" alt="${esc(pretty(d.name))}" style="max-height:52vh;object-fit:contain"></div>
+    <div class="btn-row" style="padding-bottom:8px">
       ${canCopy ? `<button class="btn primary" type="button" id="cpChordImgCopy">${icon("copy")}${esc(t("copyImage", "Copy image"))}</button>` : ""}
       ${canShare ? `<button class="btn${canCopy ? "" : " primary"}" type="button" id="cpChordImgShare">${icon("share")}${esc(t("share", "Share"))}</button>` : ""}
       <button class="btn${canCopy || canShare ? "" : " primary"}" type="button" id="cpChordImgDl">${icon("download")}${esc(t("downloadPng", "Download PNG"))}</button>
@@ -500,14 +500,14 @@ async function copyChordImage(name, rootEl) {
     const ib = el.closest("[data-ci-inst]");
     if (ib) {
       inst = /** @type {any} */ (ib.getAttribute("data-ci-inst"));
-      sb.querySelectorAll("[data-ci-inst]").forEach((b) => b.classList.toggle("on", b === ib));
+      sb.querySelectorAll("[data-ci-inst]").forEach((b) => { b.classList.toggle("on", b === ib); b.setAttribute("aria-pressed", String(b === ib)); });
       refreshPreview();
       return;
     }
     const bb = el.closest("[data-ci-bg]");
     if (bb) {
       bg = /** @type {any} */ (bb.getAttribute("data-ci-bg"));
-      sb.querySelectorAll("[data-ci-bg]").forEach((b) => b.classList.toggle("on", b === bb));
+      sb.querySelectorAll("[data-ci-bg]").forEach((b) => { b.classList.toggle("on", b === bb); b.setAttribute("aria-pressed", String(b === bb)); });
       refreshPreview();
     }
   });

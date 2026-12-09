@@ -202,7 +202,7 @@ html[data-theme="dark"] .toast-action { color: var(--accent-strong); }
 .sw-text small { font-size: var(--fs-xs); color: var(--muted); font-weight: 450; }
 
 /* Import tabs & Audio-to-Chords progress */
-.import-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 4px; background: var(--surface-2, rgba(0,0,0,.05)); border-radius: 10px; }
+.import-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; padding: 4px; background: var(--surface-2, rgba(0,0,0,.05)); border-radius: 10px; }
 .import-tab { min-height: 44px; border: 0; border-radius: 8px; background: transparent; color: var(--muted); font: inherit; font-weight: 600; cursor: pointer; }
 .import-tab.active { background: var(--surface, #fff); color: var(--ink); box-shadow: 0 1px 3px rgba(0,0,0,.1); }
 .import-audio-btn { width: 100%; min-height: 48px; justify-content: center; margin-top: 6px; }
