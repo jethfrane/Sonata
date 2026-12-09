@@ -364,5 +364,6 @@ html[data-theme="dark"] .key-pill { background: var(--surface-3); box-shadow: no
 [dir="rtl"] .chord-bar, [dir="rtl"] .cp-bar, [dir="rtl"] .cp-chips, [dir="rtl"] .quickstart-chips { -webkit-mask-image: linear-gradient(to left, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to left, #000 calc(100% - 28px), transparent); }
 @media (max-width: 640px) {
   .cp-bar, .quickstart-chips { flex-wrap: wrap; overflow-x: visible; padding-inline-end: 0; -webkit-mask-image: none; mask-image: none; }
+  .tools-grid .tool-card:last-child:nth-child(odd) { grid-column: 1 / -1; }
 }
 .pane-edit.more-right::after { content: ""; position: absolute; top: 0; right: 0; bottom: 0; width: 30px; pointer-events: none; border-radius: 0 var(--radius-lg) var(--radius-lg) 0; background: linear-gradient(to right, transparent, var(--surface)); }

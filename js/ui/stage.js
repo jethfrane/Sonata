@@ -52,8 +52,11 @@ export function initStage() {
     store.settings.presTheme = THEMES[i];
     stage().dataset.theme = THEMES[i];
     const lbl = THEME_LBL[THEMES[i]] || THEME_LBL.stage;
+    const name = t(lbl[0], lbl[1]);
     const el = document.getElementById("stageThemeLbl");
-    if (el) el.textContent = t(lbl[0], lbl[1]);
+    if (el) el.textContent = name;
+    const btn = document.getElementById("stageThemeBtn");
+    if (btn) { const a = `${t("stageColors", "Stage colors")}: ${name}`; btn.setAttribute("aria-label", a); btn.title = a; }
     store.changed("settings");
   });
   // Tap the chart to show or hide the controls; scrolling by hand pauses auto-scroll.
@@ -233,8 +236,11 @@ function renderStage() {
   $("stageMeta").textContent = meta;
   $("stageKey").textContent = pretty(keyShort(k));
   const lbl = THEME_LBL[store.settings.presTheme] || THEME_LBL.stage;
+  const themeName = t(lbl[0], lbl[1]);
   const themeLbl = document.getElementById("stageThemeLbl");
-  if (themeLbl) themeLbl.textContent = t(lbl[0], lbl[1]);
+  if (themeLbl) themeLbl.textContent = themeName;
+  const themeBtn = document.getElementById("stageThemeBtn");
+  if (themeBtn) { const a = `${t("stageColors", "Stage colors")}: ${themeName}`; themeBtn.setAttribute("aria-label", a); themeBtn.title = a; }
   $("stageBpm").textContent = String(metronome.bpm);
   const cur = store.currentSetlist();
   const canStep = Boolean(cur) || (!s.readonly && store.songs.length > 1);
