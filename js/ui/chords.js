@@ -8,6 +8,7 @@ import { store, app, tick, renderOptions } from "./ctx.js";
 import { pretty, noteName, NOTE_TO_PC } from "../core/music.js";
 import { uniqueChords } from "../core/chart.js";
 import { QUALITIES, QUALITY_GROUPS, describeChord, voicings, bassMap, pianoVoicing, inversions, TUNINGS, ROOTS } from "../core/chords.js";
+import { buildZip } from "../lib/zip.js";
 import { chordBox, neckMap, pianoKeys } from "./diagrams.js";
 import { playChord, pluck, piano, preloadSamples } from "../audio.js";
 
@@ -229,17 +230,41 @@ export const isChord = (name) => Boolean(describeChord(name));
  * @param {string} name
  * @param {HTMLElement} rootEl
  */
-async function copyChordImage(name, rootEl) {
+/**
+ * Render a chord diagram PNG Blob for a specific instrument (or "all") and background ("light"|"dark"|"transparent").
+ * @param {string} name
+ * @param {"all"|"guitar"|"piano"|"ukulele"|"bass"} inst
+ * @param {"light"|"dark"|"transparent"} bgStyle
+ * @param {HTMLElement} [sourceRoot]
+ * @returns {Promise<Blob|null>}
+ */
+async function renderChordPng(name, inst = "all", bgStyle = "light", sourceRoot) {
   const d = describeChord(name);
-  if (!d) return;
-  const cards = [...rootEl.querySelectorAll(".dg-card")];
-  const W = 1200;
-  const pad = 48;
-  const colW = (W - pad * 2 - 24) / 2;
-  const cardH = 340;
-  const headH = 160;
-  const footH = 52;
-  const rows = Math.max(1, Math.ceil(cards.length / 2));
+  if (!d) return null;
+  let tempRoot = null;
+  let rootEl = sourceRoot;
+  if (!rootEl || inst !== "all") {
+    tempRoot = document.createElement("div");
+    tempRoot.innerHTML = diagramsHtml(d.name, { compact: false });
+    rootEl = tempRoot;
+  }
+  const allCards = [...rootEl.querySelectorAll(".dg-card")];
+  const cards = inst === "all"
+    ? allCards
+    : allCards.filter((c) => {
+        const h = (c.querySelector(".dg-head h3")?.textContent || "").toLowerCase();
+        return h.includes(inst);
+      }).slice(0, 1);
+  if (!cards.length) return null;
+
+  const single = cards.length === 1;
+  const W = single ? 680 : 1200;
+  const pad = single ? 40 : 48;
+  const colW = single ? (W - pad * 2) : (W - pad * 2 - 24) / 2;
+  const cardH = single ? 400 : 340;
+  const headH = 148;
+  const footH = 44;
+  const rows = single ? 1 : Math.max(1, Math.ceil(cards.length / 2));
   const H = headH + rows * cardH + Math.max(0, rows - 1) * 20 + footH;
   const scale = 2;
   const canvas = document.createElement("canvas");
@@ -248,63 +273,65 @@ async function copyChordImage(name, rootEl) {
   const ctx = /** @type {CanvasRenderingContext2D} */ (canvas.getContext("2d"));
   ctx.scale(scale, scale);
 
-  // Light-mode background
-  ctx.fillStyle = "#f4f5f7";
-  ctx.fillRect(0, 0, W, H);
-  ctx.fillStyle = "#2f49b3";
-  ctx.fillRect(0, 0, W, 8);
+  const isDark = bgStyle === "dark";
+  const isTrans = bgStyle === "transparent";
+  if (!isTrans) {
+    ctx.fillStyle = isDark ? "#12151c" : "#f4f5f7";
+    ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = isDark ? "#7c9bff" : "#2f49b3";
+    ctx.fillRect(0, 0, W, 8);
+  }
 
-  // Header
   const ui = "'Inter Variable', Inter, system-ui, sans-serif";
   const mono = "'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, Menlo, monospace";
-  ctx.fillStyle = "#2f49b3";
-  ctx.font = `800 54px ${ui}`;
+  ctx.fillStyle = isDark || isTrans ? "#7c9bff" : "#2f49b3";
+  ctx.font = `800 ${single ? 48 : 54}px ${ui}`;
   ctx.textBaseline = "alphabetic";
-  ctx.fillText(pretty(d.name), pad, 76);
+  ctx.fillText(pretty(d.name), pad, 72);
 
   const full = `${pretty(d.root)} ${d.label === "Major" ? t("major", "major") : d.label === "Minor" ? t("minor", "minor") : pretty(d.label)}${d.bass ? ` ${t("over", "over")} ${pretty(d.bassNote)}` : ""}`;
-  ctx.fillStyle = "#5a6170";
-  ctx.font = `600 22px ${ui}`;
-  ctx.fillText(full, pad, 112);
+  ctx.fillStyle = isDark ? "#9aa3b2" : "#5a6170";
+  ctx.font = `600 20px ${ui}`;
+  ctx.fillText(full, pad, 106);
 
-  // Notes & formula pills on the right of the header
   const notesText = d.notes.map((n, i) => `${pretty(n)} (${d.formula[i]})`).join("  ·  ");
   ctx.textAlign = "right";
-  ctx.fillStyle = "#1c2027";
-  ctx.font = `700 22px ${mono}`;
-  ctx.fillText(notesText, W - pad, 76);
+  ctx.fillStyle = isDark ? "#e5e9f0" : "#1c2027";
+  ctx.font = `700 ${single ? 18 : 22}px ${mono}`;
+  ctx.fillText(notesText, W - pad, 72);
   ctx.textAlign = "left";
 
   const svgStyle = `<style>
-    .cb-nut{fill:#1c2027}.cb-nut-line{stroke:#1c2027;stroke-width:4}.cb-fret{stroke:#cdd2db;stroke-width:1.5}
-    .cb-string{stroke:#5a6170;stroke-width:1.3}.cb-fr{font:700 12px sans-serif;fill:#5a6170}
-    .cb-mute{font:700 15px sans-serif;fill:#5a6170}.cb-open{fill:none;stroke:#3a404c;stroke-width:2}
-    .cb-open.root{stroke:#3b5bdb;stroke-width:2.6}.cb-dot{fill:#3a404c}.cb-dot.root{fill:#3b5bdb}
-    .cb-dot.bass{fill:#9e5105}.cb-dot.tone{fill:#e6e9ee;stroke:#cdd2db}.cb-barre{fill:#3a404c}
-    .cb-note{font:700 11.5px monospace;fill:#3a404c}.cb-tune{font:600 10.5px sans-serif;fill:#5a6170}
-    .cb-in{font:700 8.5px sans-serif;fill:#fff}.cb-dot.tone+.cb-in{fill:#1c2027}
+    .cb-nut{fill:${isDark ? "#e5e9f0" : "#1c2027"}}.cb-nut-line{stroke:${isDark ? "#e5e9f0" : "#1c2027"};stroke-width:4}.cb-fret{stroke:${isDark ? "#2d3340" : "#cdd2db"};stroke-width:1.5}
+    .cb-string{stroke:${isDark ? "#7d8799" : "#5a6170"};stroke-width:1.3}.cb-fr{font:700 12px sans-serif;fill:${isDark ? "#9aa3b2" : "#5a6170"}}
+    .cb-mute{font:700 15px sans-serif;fill:${isDark ? "#9aa3b2" : "#5a6170"}}.cb-open{fill:none;stroke:${isDark ? "#cdd2db" : "#3a404c"};stroke-width:2}
+    .cb-open.root{stroke:${isDark ? "#7c9bff" : "#3b5bdb"};stroke-width:2.6}.cb-dot{fill:${isDark ? "#cdd2db" : "#3a404c"}}.cb-dot.root{fill:${isDark ? "#7c9bff" : "#3b5bdb"}}
+    .cb-dot.bass{fill:#e08e36}.cb-dot.tone{fill:${isDark ? "#232834" : "#e6e9ee"};stroke:${isDark ? "#3c4456" : "#cdd2db"}}.cb-barre{fill:${isDark ? "#cdd2db" : "#3a404c"}}
+    .cb-note{font:700 11.5px monospace;fill:${isDark ? "#cdd2db" : "#3a404c"}}.cb-tune{font:600 10.5px sans-serif;fill:${isDark ? "#9aa3b2" : "#5a6170"}}
+    .cb-in{font:700 8.5px sans-serif;fill:${isDark ? "#12151c" : "#fff"}}.cb-dot.tone+.cb-in{fill:${isDark ? "#e5e9f0" : "#1c2027"}}
     .pk-w{fill:#fff;stroke:#cdd2db}.pk-b{fill:#222228}.pk-w.on{fill:#9bb0f0}.pk-b.on{fill:#3b5bdb}
     .pk-w.bass,.pk-b.bass{fill:#9e5105}.pk-l{font:700 10px sans-serif;fill:#1b1b1f}.pk-l.bass,.pk-l.on-b{fill:#fff}
   </style>`;
 
   for (let idx = 0; idx < cards.length; idx++) {
     const card = cards[idx];
-    const col = idx % 2;
-    const row = Math.floor(idx / 2);
+    const col = single ? 0 : idx % 2;
+    const row = single ? 0 : Math.floor(idx / 2);
     const x = pad + col * (colW + 24);
     const y = headH + row * (cardH + 20);
 
-    // Card background
-    ctx.fillStyle = "#ffffff";
-    ctx.beginPath();
-    ctx.roundRect(x, y, colW, cardH, 16);
-    ctx.fill();
-    ctx.strokeStyle = "#e1e4ea";
-    ctx.lineWidth = 1;
-    ctx.stroke();
+    if (!isTrans) {
+      ctx.fillStyle = isDark ? "#1b202b" : "#ffffff";
+      ctx.beginPath();
+      ctx.roundRect(x, y, colW, cardH, 16);
+      ctx.fill();
+      ctx.strokeStyle = isDark ? "#2d3340" : "#e1e4ea";
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    }
 
     const title = card.querySelector(".dg-head h3")?.textContent?.trim() || "";
-    ctx.fillStyle = "#1c2027";
+    ctx.fillStyle = isDark ? "#e5e9f0" : "#1c2027";
     ctx.font = `700 20px ${ui}`;
     ctx.fillText(title, x + 22, y + 36);
 
@@ -332,7 +359,7 @@ async function copyChordImage(name, rootEl) {
 
     const cap = card.querySelector(".dg-cap, .dg-nav span")?.textContent?.trim() || "";
     if (cap) {
-      ctx.fillStyle = "#5a6170";
+      ctx.fillStyle = isDark ? "#9aa3b2" : "#5a6170";
       ctx.font = `550 14px ${ui}`;
       ctx.textAlign = "center";
       ctx.fillText(cap, x + colW / 2, y + cardH - 16, colW - 32);
@@ -340,38 +367,168 @@ async function copyChordImage(name, rootEl) {
     }
   }
 
-  const blob = await new Promise((res, rej) => canvas.toBlob((b) => (b ? res(b) : rej(new Error("png"))), "image/png"));
-  const fileName = `${slug(d.name)}-chord.png`;
-  const url = URL.createObjectURL(blob);
-  const canShare = Boolean(navigator.canShare && (() => { try { return navigator.canShare({ files: [new File([blob], fileName, { type: "image/png" })] }); } catch { return false; } })());
+  return new Promise((res, rej) => canvas.toBlob((b) => (b ? res(b) : rej(new Error("png"))), "image/png"));
+}
+
+/**
+ * Batch-export multiple chord PNGs for a chosen instrument & background as a ZIP pack.
+ * @param {"all"|"guitar"|"piano"|"ukulele"|"bass"} initialInst
+ * @param {"light"|"dark"|"transparent"} initialBg
+ * @param {string} [initialChords]
+ */
+function openChordPackSheet(initialInst = "guitar", initialBg = "light", initialChords = "") {
+  const s = store.active();
+  const fromSong = s ? (s.body.match(/\b[A-G](?:#|b)?(?:m|maj|min|dim|aug|sus|add|\d)*(?:\/[A-G](?:#|b)?)?\b/g) || []).filter((v, i, a) => a.indexOf(v) === i).slice(0, 30).join(", ") : "";
+  const seed = initialChords || fromSong || "G, C, D, Em";
+  let inst = initialInst;
+  let bg = initialBg;
+  let busy = false;
+  const sb = openSheet({
+    title: t("chordPackTitle", "Download chord pack (ZIP)"),
+    wide: true,
+    body: `<div class="form">
+      <p class="card-hint">${esc(t("chordPackHint", "Export multiple chord PNGs at once for lessons, slides, or video editing (max 30 chords)."))}</p>
+      <div class="field-row">
+        <label class="field"><span>${esc(t("instrument", "Instrument"))}</span>
+          <select class="select" id="cpPackInst">
+            <option value="guitar"${inst === "guitar" ? " selected" : ""}>${esc(t("guitar", "Guitar"))}</option>
+            <option value="piano"${inst === "piano" ? " selected" : ""}>${esc(t("piano", "Piano"))}</option>
+            <option value="ukulele"${inst === "ukulele" ? " selected" : ""}>${esc(t("ukulele", "Ukulele"))}</option>
+            <option value="bass"${inst === "bass" ? " selected" : ""}>${esc(t("bass", "Bass"))}</option>
+            <option value="all"${inst === "all" ? " selected" : ""}>${esc(t("allInstruments", "All"))}</option>
+          </select>
+        </label>
+        <label class="field"><span>${esc(t("background", "Background"))}</span>
+          <select class="select" id="cpPackBg">
+            <option value="light"${bg === "light" ? " selected" : ""}>${esc(t("themeLight", "Light"))}</option>
+            <option value="dark"${bg === "dark" ? " selected" : ""}>${esc(t("themeDark", "Dark"))}</option>
+            <option value="transparent"${bg === "transparent" ? " selected" : ""}>${esc(t("bgTransparent", "Transparent"))}</option>
+          </select>
+        </label>
+      </div>
+      <label class="field"><span>${esc(t("chordsList", "Chords (comma or space separated)"))}</span>
+        <textarea class="input" id="cpPackList" rows="3" placeholder="G, C, D, Em, Am7">${esc(seed)}</textarea>
+      </label>
+      <div id="cpPackStatus" aria-live="polite"></div>
+    </div>`,
+    actions: [
+      { label: t("cancel", "Cancel"), kind: "ghost" },
+      { label: t("downloadZip", "Download ZIP"), kind: "primary", onClick: async () => {
+        if (busy) return false;
+        const raw = /** @type {HTMLTextAreaElement} */ (sb.querySelector("#cpPackList")).value;
+        const names = [...new Set(raw.split(/[\s,]+/).map((x) => x.trim()).filter(Boolean))].slice(0, 30);
+        if (!names.length) { toast(t("enterChords", "Enter at least one chord."), "error"); return false; }
+        inst = /** @type {any} */ (/** @type {HTMLSelectElement} */ (sb.querySelector("#cpPackInst")).value);
+        bg = /** @type {any} */ (/** @type {HTMLSelectElement} */ (sb.querySelector("#cpPackBg")).value);
+        const statusEl = /** @type {HTMLElement} */ (sb.querySelector("#cpPackStatus"));
+        busy = true;
+        try {
+          /** @type {Array<{ name: string, data: Uint8Array }>} */
+          const files = [];
+          for (let i = 0; i < names.length; i++) {
+            statusEl.innerHTML = `<p class="status-line">${esc(t("renderingChordN", "Rendering {i} of {n}…", { i: i + 1, n: names.length }))}</p>`;
+            const blob = await renderChordPng(names[i], inst, bg);
+            if (!blob) continue;
+            const buf = new Uint8Array(await blob.arrayBuffer());
+            files.push({ name: `${slug(names[i])}-${inst}.png`, data: buf });
+          }
+          if (!files.length) {
+            toast(t("noValidChords", "No valid chords found."), "error");
+            busy = false;
+            return false;
+          }
+          const zipBlob = buildZip(files);
+          download(`sonata-chords-${inst}.zip`, zipBlob);
+          toast(t("packDownloaded", "Downloaded {n} chord images.", { n: files.length }), "success");
+          busy = false;
+        } catch {
+          busy = false;
+          toast(t("packFailed", "Could not build chord pack."), "error");
+          return false;
+        }
+      } }
+    ]
+  });
+}
+
+/**
+ * Render a clean, shareable PNG card of the chord diagrams (with instrument & background picker) and preview it.
+ * @param {string} name
+ * @param {HTMLElement} rootEl
+ */
+async function copyChordImage(name, rootEl) {
+  const d = describeChord(name);
+  if (!d) return;
+  let inst = /** @type {"all"|"guitar"|"piano"|"ukulele"|"bass"} */ ("all");
+  let bg = /** @type {"light"|"dark"|"transparent"} */ ("light");
+  let blob = await renderChordPng(d.name, inst, bg, rootEl);
+  if (!blob) return;
+  let url = URL.createObjectURL(blob);
+  const fileName = () => `${slug(d.name)}-${inst}.png`;
+  const canShare = Boolean(navigator.canShare && (() => { try { return navigator.canShare({ files: [new File([/** @type {Blob} */ (blob)], fileName(), { type: "image/png" })] }); } catch { return false; } })());
   const canCopy = typeof navigator.clipboard?.write === "function" && typeof ClipboardItem !== "undefined";
   const sb = openSheet({
     title: `${pretty(d.name)} · ${t("chordImagePreview", "Chord image")}`,
     body: `
-    <div class="png-page" style="margin-bottom:12px"><img src="${url}" alt="${esc(pretty(d.name))}"></div>
+    <div class="cp-bar" style="margin-bottom:8px" role="group" aria-label="${esc(t("instrument", "Instrument"))}">
+      ${[["all", t("allInstruments", "All")], ["guitar", t("guitar", "Guitar")], ["piano", t("piano", "Piano")], ["ukulele", t("ukulele", "Ukulele")], ["bass", t("bass", "Bass")]].map(([v, l]) => `<button type="button" class="chip${inst === v ? " on" : ""}" data-ci-inst="${v}">${esc(l)}</button>`).join("")}
+    </div>
+    <div class="cp-bar" style="margin-bottom:10px" role="group" aria-label="${esc(t("background", "Background"))}">
+      ${[["light", t("themeLight", "Light")], ["dark", t("themeDark", "Dark")], ["transparent", t("bgTransparent", "Transparent")]].map(([v, l]) => `<button type="button" class="chip${bg === v ? " on" : ""}" data-ci-bg="${v}">${esc(l)}</button>`).join("")}
+    </div>
+    <div class="png-page" style="margin-bottom:12px"><img id="cpChordImgEl" src="${url}" alt="${esc(pretty(d.name))}"></div>
     <div class="btn-row">
       ${canCopy ? `<button class="btn primary" type="button" id="cpChordImgCopy">${icon("copy")}${esc(t("copyImage", "Copy image"))}</button>` : ""}
       ${canShare ? `<button class="btn${canCopy ? "" : " primary"}" type="button" id="cpChordImgShare">${icon("share")}${esc(t("share", "Share"))}</button>` : ""}
       <button class="btn${canCopy || canShare ? "" : " primary"}" type="button" id="cpChordImgDl">${icon("download")}${esc(t("downloadPng", "Download PNG"))}</button>
+      <button class="btn ghost" type="button" id="cpChordPackBtn">${icon("download")}${esc(t("chordPackBtn", "Chord pack (ZIP)"))}</button>
     </div>`,
     wide: true,
     onClose: () => URL.revokeObjectURL(url)
   });
+  const refreshPreview = async () => {
+    const next = await renderChordPng(d.name, inst, bg, inst === "all" ? rootEl : undefined);
+    if (!next) return;
+    blob = next;
+    URL.revokeObjectURL(url);
+    url = URL.createObjectURL(blob);
+    const img = /** @type {HTMLImageElement|null} */ (sb.querySelector("#cpChordImgEl"));
+    if (img) img.src = url;
+  };
+  sb.addEventListener("click", (e) => {
+    const el = /** @type {HTMLElement} */ (e.target);
+    const ib = el.closest("[data-ci-inst]");
+    if (ib) {
+      inst = /** @type {any} */ (ib.getAttribute("data-ci-inst"));
+      sb.querySelectorAll("[data-ci-inst]").forEach((b) => b.classList.toggle("on", b === ib));
+      refreshPreview();
+      return;
+    }
+    const bb = el.closest("[data-ci-bg]");
+    if (bb) {
+      bg = /** @type {any} */ (bb.getAttribute("data-ci-bg"));
+      sb.querySelectorAll("[data-ci-bg]").forEach((b) => b.classList.toggle("on", b === bb));
+      refreshPreview();
+    }
+  });
   sb.querySelector("#cpChordImgCopy")?.addEventListener("click", async () => {
     try {
-      await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
+      await navigator.clipboard.write([new ClipboardItem({ "image/png": /** @type {Blob} */ (blob) })]);
       toast(t("imageCopied", "Image copied. Paste it anywhere."), "success", { ms: 3000 });
       closeSheet();
     } catch {
-      download(fileName, blob);
+      download(fileName(), /** @type {Blob} */ (blob));
       toast(t("downloaded", "Downloaded"), "success");
     }
   });
   sb.querySelector("#cpChordImgShare")?.addEventListener("click", async () => {
-    try { await navigator.share({ title: `${pretty(d.name)} chord`, files: [new File([blob], fileName, { type: "image/png" })] }); } catch { /* cancelled */ }
+    try { await navigator.share({ title: `${pretty(d.name)} chord`, files: [new File([/** @type {Blob} */ (blob)], fileName(), { type: "image/png" })] }); } catch { /* cancelled */ }
   });
   sb.querySelector("#cpChordImgDl")?.addEventListener("click", () => {
-    download(fileName, blob);
+    download(fileName(), /** @type {Blob} */ (blob));
     toast(t("downloaded", "Downloaded"), "success");
+  });
+  sb.querySelector("#cpChordPackBtn")?.addEventListener("click", () => {
+    openChordPackSheet(inst === "all" ? "guitar" : inst, bg);
   });
 }

@@ -28,6 +28,13 @@ export function openLinksImport(text = "", initialTab = "link") {
   let audioPct = 0;
   let audioLabel = "";
   let audioError = "";
+  /** @type {Array<{ name: string, text: string }>} */
+  let imageCharts = [];
+  let imageMode = /** @type {"setlist"|"combine"} */ ("setlist");
+  let imageBusy = false;
+  let imagePct = 0;
+  let imageLabel = "";
+  let imageError = "";
   let blockedUrl = "";
   let pendingSourceUrl = "";
   let pendingAutoFormat = false;
@@ -67,6 +74,21 @@ export function openLinksImport(text = "", initialTab = "link") {
         ${found.songs.length > 1 ? `<label class="switch-row"><span>${esc(t("linksMakeSet", "Also make a setlist"))}</span><input type="checkbox" class="toggle" id="lkMakeSet" checked></label>
           <label class="field"><span>${esc(t("setTitle", "Title"))}</span><input class="input" id="lkSetTitle" value="${esc(found.title || t("importedSetlist", "Imported setlist"))}" maxlength="80"></label>` : ""}`;
     }
+    if (imageCharts.length > 1) {
+      return `<div class="analyzed-chart">
+        <p class="status-line synced">${esc(t("imagesScanned", "Scanned {n} chord chart images", { n: imageCharts.length }))}</p>
+        <div class="field-row">
+          <label class="field"><span>${esc(t("multiPhotoMode", "Import as"))}</span>
+            <select class="select" id="lkImageMode">
+              <option value="setlist"${imageMode === "setlist" ? " selected" : ""}>${esc(t("importAsSetlist", "Setlist (1 song per photo)"))}</option>
+              <option value="combine"${imageMode === "combine" ? " selected" : ""}>${esc(t("combineOneSong", "Combine into 1 song"))}</option>
+            </select>
+          </label>
+          ${imageMode === "setlist" ? `<label class="field"><span>${esc(t("setTitle", "Title"))}</span><input class="input" id="lkImageSetTitle" value="${esc(t("importedSetlist", "Imported setlist"))}" maxlength="80"></label>` : ""}
+        </div>
+        <ol class="import-list">${imageCharts.map((c, i) => `<li><strong>${esc(analyzeRawChart(c.text)?.title || c.name || `Song ${i + 1}`)}</strong></li>`).join("")}</ol>
+      </div>`;
+    }
     if (analyzed) {
       const previewBody = analyzedBody();
       const detKey = detectKey(analyzed.body);
@@ -103,12 +125,18 @@ export function openLinksImport(text = "", initialTab = "link") {
     body: `<div class="form">
       <div class="import-tabs" role="tablist" aria-label="${esc(t("importMethod", "Import method"))}">
         <button type="button" role="tab" class="import-tab${activeTab === "link" ? " active" : ""}" aria-selected="${activeTab === "link"}" data-import-tab="link">${esc(t("importTabLink", "Link / Text"))}</button>
+        <button type="button" role="tab" class="import-tab${activeTab === "image" ? " active" : ""}" aria-selected="${activeTab === "image"}" data-import-tab="image">${esc(t("importTabImage", "From Image / QR"))}</button>
         <button type="button" role="tab" class="import-tab${activeTab === "audio" ? " active" : ""}" aria-selected="${activeTab === "audio"}" data-import-tab="audio">${esc(t("importTabAudio", "From Audio"))}</button>
       </div>
       <div id="lkLinkPane"${activeTab === "link" ? "" : " hidden"}>
         <label class="field"><span>${esc(t("importPaste", "Paste a YouTube link, chord page URL, chords, or Sonata links"))}</span><textarea class="input" id="lkText" rows="5" placeholder="${esc(t("importPh", "https://youtube.com/watch?v=…  or  G   D/F#   Em   C"))}">${esc(text)}</textarea></label>
         <p class="card-hint">${esc(t("importLinkTip", "Tip: Paste a YouTube link or chord page URL to auto-generate a formatted Sonata chart."))}</p>
         <label class="btn small ghost import-file"><span data-icon="file"></span><span>${esc(t("importFile", "Choose a file (.txt, ChordPro)"))}</span><input type="file" id="lkFile" accept=".txt,.cho,.chopro,.chordpro,.pro,.crd,text/plain" hidden></label>
+      </div>
+      <div id="lkImagePane"${activeTab === "image" ? "" : " hidden"}>
+        <p class="card-hint">${esc(t("importImageTip", "Paste (Ctrl/Cmd+V) or choose up to 10 screenshots/photos of chord charts or Sonata QR codes. 100% free on-device OCR."))}</p>
+        <label class="btn primary import-audio-btn"><span data-icon="image"></span><span>${esc(t("chooseImages", "Choose images (max 10)"))}</span><input type="file" id="lkImageFiles" accept="image/*" multiple hidden></label>
+        <div id="lkImageStatus" aria-live="polite"></div>
       </div>
       <div id="lkAudioPane"${activeTab === "audio" ? "" : " hidden"}>
         <p class="card-hint">${esc(t("importAudioTip", "100% on-device · Your audio never leaves this device. Max 25 MB / 10 min (MP3, WAV, M4A, OGG, FLAC)."))}</p>
@@ -120,6 +148,35 @@ export function openLinksImport(text = "", initialTab = "link") {
       { label: t("cancel", "Cancel"), kind: "ghost" },
       { label: t("add", "Add"), kind: "primary", onClick: (b) => {
         const n = found.songs.length + found.sets.length;
+        if (!n && imageCharts.length > 1) {
+          if (imageMode === "combine") {
+            const combined = analyzeRawChart(imageCharts.map((c) => c.text).join("\n\n"));
+            if (combined) {
+              const song = store.createSong({ title: combined.title, artist: combined.artist, manualKey: combined.manualKey, capo: combined.capo, bpm: combined.bpm, body: combined.body, links: combined.links });
+              store.open(song.id);
+              toast(t("chartImported", "Added in {key}. Check it, then edit anything that is off.", { key: pretty(combined.keyName) }), "success", { ms: 4500 });
+              app.show("editor");
+              app.refresh();
+              return;
+            }
+          } else {
+            const ids = [];
+            for (let i = 0; i < imageCharts.length; i++) {
+              const ch = analyzeRawChart(imageCharts[i].text);
+              if (!ch) continue;
+              const song = store.createSong({ title: ch.title || `Song ${i + 1}`, artist: ch.artist, manualKey: ch.manualKey, capo: ch.capo, bpm: ch.bpm, body: ch.body, links: ch.links });
+              ids.push(song.id);
+            }
+            if (ids.length) {
+              const title = /** @type {HTMLInputElement|null} */ (b.querySelector("#lkImageSetTitle"))?.value.trim() || t("importedSetlist", "Imported setlist");
+              store.saveSetlist({ title, description: "", items: ids.map((songId) => ({ songId })) });
+              toast(t("linksAddedSet", "Added {n} songs and the setlist", { n: ids.length }), "success");
+              app.show("songs");
+              app.refresh();
+              return;
+            }
+          }
+        }
         if (!n && analyzed) {
           if (chordsOnlyImport && store.settings.viewMode === "lyrics") {
             store.settings.viewMode = "chords";
@@ -246,7 +303,18 @@ export function openLinksImport(text = "", initialTab = "link") {
     paint();
   };
   const linkPane = /** @type {HTMLElement} */ (body.querySelector("#lkLinkPane"));
+  const imagePane = /** @type {HTMLElement} */ (body.querySelector("#lkImagePane"));
+  const imageStatusEl = /** @type {HTMLElement} */ (body.querySelector("#lkImageStatus"));
   const audioPane = /** @type {HTMLElement} */ (body.querySelector("#lkAudioPane"));
+  const paintImageStatus = () => {
+    if (imageBusy) {
+      imageStatusEl.innerHTML = `<div class="audio-progress"><div class="audio-progress-bar" style="width:${imagePct}%"></div></div><p class="status-line" role="status">${esc(imageLabel)} (${imagePct}%)</p>`;
+    } else if (imageError) {
+      imageStatusEl.innerHTML = `<p class="status-line error" role="alert">${esc(imageError)}</p>`;
+    } else {
+      imageStatusEl.innerHTML = "";
+    }
+  };
   const audioStatusEl = /** @type {HTMLElement} */ (body.querySelector("#lkAudioStatus"));
   const paintAudioStatus = () => {
     if (audioBusy) {
@@ -257,9 +325,10 @@ export function openLinksImport(text = "", initialTab = "link") {
       audioStatusEl.innerHTML = "";
     }
   };
-  const switchTab = (/** @type {"link"|"audio"} */ next) => {
+  const switchTab = (/** @type {"link"|"image"|"audio"} */ next) => {
     activeTab = next;
     linkPane.hidden = next !== "link";
+    imagePane.hidden = next !== "image";
     audioPane.hidden = next !== "audio";
     body.querySelectorAll("[data-import-tab]").forEach((btn) => {
       const on = btn.getAttribute("data-import-tab") === next;
@@ -269,7 +338,58 @@ export function openLinksImport(text = "", initialTab = "link") {
   };
   body.addEventListener("click", (e) => {
     const tabBtn = /** @type {HTMLElement|null} */ (e.target)?.closest("[data-import-tab]");
-    if (tabBtn) switchTab(tabBtn.getAttribute("data-import-tab") === "audio" ? "audio" : "link");
+    if (tabBtn) {
+      const v = tabBtn.getAttribute("data-import-tab");
+      switchTab(v === "audio" ? "audio" : v === "image" ? "image" : "link");
+    }
+  });
+  const imageInput = /** @type {HTMLInputElement} */ (body.querySelector("#lkImageFiles"));
+  const takeImageFiles = async (/** @type {FileList|File[]} */ fileList) => {
+    const files = [...fileList].filter((f) => f && f.type.startsWith("image/"));
+    if (!files.length || imageBusy) return;
+    if (files.length > 10) toast(t("imageLimitNote", "Using the first 10 images (max 10 per import)."), "info");
+    imageBusy = true; imagePct = 0; imageError = ""; imageCharts = []; analyzed = null; found = { title: "", songs: [], sets: [] };
+    imageLabel = t("scanningImages", "Scanning images…");
+    paintImageStatus();
+    paint();
+    try {
+      const { processImportImages } = await import("../core/image-import.js");
+      const results = await processImportImages(files, ({ index, total, pct }) => {
+        imageLabel = t("scanningImageN", "Scanning image {i} of {n}…", { i: index, n: total });
+        imagePct = pct;
+        paintImageStatus();
+      });
+      imageBusy = false;
+      const qrs = results.filter((r) => r.kind === "qr").map((r) => r.text);
+      const charts = results.filter((r) => r.kind === "chart");
+      if (qrs.length) {
+        found = await parseLinks(qrs.join("\n"));
+      }
+      if (charts.length === 1 && !qrs.length) {
+        analyzed = analyzeRawChart(charts[0].text);
+      } else if (charts.length > 1) {
+        imageCharts = charts;
+      }
+      if (!qrs.length && !charts.length) {
+        imageError = t("imageNoText", "Could not detect any QR code or chord text in those images.");
+      }
+      paintImageStatus();
+      paint();
+    } catch {
+      imageBusy = false;
+      imageError = t("imageFailed", "Could not scan those images.");
+      paintImageStatus();
+    }
+  };
+  imageInput.addEventListener("change", () => { if (imageInput.files?.length) takeImageFiles(imageInput.files); imageInput.value = ""; });
+  body.addEventListener("paste", (e) => {
+    const items = [...(e.clipboardData?.items || [])];
+    const imgs = items.filter((it) => it.type.startsWith("image/")).map((it) => it.getAsFile()).filter(/** @type {(f: File|null) => f is File} */ ((f) => Boolean(f)));
+    if (imgs.length) {
+      e.preventDefault();
+      switchTab("image");
+      takeImageFiles(imgs);
+    }
   });
   const audioInput = /** @type {HTMLInputElement} */ (body.querySelector("#lkAudioFile"));
   const AUDIO_ERR = /** @type {Record<string, string>} */ ({
@@ -351,6 +471,11 @@ export function openLinksImport(text = "", initialTab = "link") {
   });
   body.addEventListener("change", (e) => {
     const el = /** @type {HTMLInputElement|HTMLSelectElement} */ (e.target);
+    if (el.id === "lkImageMode") {
+      imageMode = el.value === "combine" ? "combine" : "setlist";
+      paint();
+      return;
+    }
     if (el.id === "lkChordsOnly") {
       chordsOnlyImport = /** @type {HTMLInputElement} */ (el).checked;
       const pre = /** @type {HTMLElement|null} */ (body.querySelector(".import-preview"));
@@ -368,7 +493,7 @@ export function openLinksImport(text = "", initialTab = "link") {
     }
   });
   body.addEventListener("dragover", (e) => { if (e.dataTransfer?.types.includes("Files")) e.preventDefault(); });
-  body.addEventListener("drop", (e) => { const f = e.dataTransfer?.files?.[0]; if (f) { e.preventDefault(); if (activeTab === "audio" || /^audio\//i.test(f.type) || /\.(mp3|wav|m4a|ogg|flac|aac)$/i.test(f.name)) { switchTab("audio"); takeAudioFile(f); } else takeFile(f); } });
+  body.addEventListener("drop", (e) => { const fl = e.dataTransfer?.files; const f = fl?.[0]; if (f) { e.preventDefault(); if (activeTab === "image" || /^image\//i.test(f.type)) { switchTab("image"); takeImageFiles(fl); } else if (activeTab === "audio" || /^audio\//i.test(f.type) || /\.(mp3|wav|m4a|ogg|flac|aac)$/i.test(f.name)) { switchTab("audio"); takeAudioFile(f); } else takeFile(f); } });
   area.addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(read, 200); });
   if (text) read();
 }

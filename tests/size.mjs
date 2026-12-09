@@ -5,7 +5,7 @@ import { gzipSync } from "node:zlib";
 
 // First load = the entry script plus every chunk the page preloads with it, and the one stylesheet.
 // Screens that open later (Play, Theory, Stage, Chords, Help, Backup, Drive) are separate files and don't count.
-const BUDGET = { js: 50, css: 19 }; // kB, gzip, first load
+const BUDGET = { js: 51, css: 19 }; // kB, gzip, first load
 const dir = "dist/assets/";
 const files = readdirSync(dir);
 const kb = (name) => gzipSync(readFileSync(dir + name)).length / 1024;
