@@ -120,6 +120,25 @@ function redirect(res, target) {
  * Create a testable Vercel OAuth handler with optional dependency injection.
  * @param {{ fetch?: typeof fetch, secret?: string, googleClientId?: string, googleClientSecret?: string, site?: string, now?: () => number }} [io]
  */
+const RATE = { max: 30, windowMs: 60_000 };
+/** @type {Map<string, number[]>} */
+const hits = new Map();
+function defaultTooMany(who, now = Date.now()) {
+  const recent = (hits.get(who) || []).filter((t) => now - t < RATE.windowMs);
+  recent.push(now);
+  hits.set(who, recent);
+  if (hits.size > 500) {
+    for (const [k, v] of hits) if (!v.length || now - v[v.length - 1] >= RATE.windowMs) hits.delete(k);
+  }
+  return recent.length > RATE.max;
+}
+
+function isAllowedResource(resource, origin) {
+  if (!resource) return true;
+  const norm = String(resource).replace(/\/+$/, "");
+  return norm === origin || norm === `${origin}/api/mcp`;
+}
+
 export function createOAuthHandler(io = {}) {
   return async function oauthHandler(req, res) {
     setCors(res);
@@ -157,6 +176,12 @@ export function createOAuthHandler(io = {}) {
 
     if (action === "register") {
       if (method !== "POST") return sendJson(res, 405, { error: "invalid_request", error_description: "POST required" });
+      const who = String(req.headers?.["x-real-ip"] || String(req.headers?.["x-forwarded-for"] || "").split(",")[0] || "unknown").trim();
+      const tooMany = io.tooMany || defaultTooMany;
+      if (tooMany(who, nowMs)) {
+        res.setHeader("Retry-After", "60");
+        return sendJson(res, 429, { error: "slow_down", error_description: "Too many requests." });
+      }
       if (!secret || !String(secret).trim()) {
         return sendJson(res, 503, { error: "temporarily_unavailable", error_description: "Sonata MCP OAuth is not configured." });
       }
@@ -168,10 +193,8 @@ export function createOAuthHandler(io = {}) {
       }
 
       const redirectUris = body.redirect_uris;
-      if (redirectUris !== undefined) {
-        if (!Array.isArray(redirectUris) || !redirectUris.length || redirectUris.some((u) => !isAllowedRedirectUri(u))) {
-          return sendJson(res, 400, { error: "invalid_redirect_uri", error_description: "All redirect_uris must be valid https, localhost, or safe native URIs." });
-        }
+      if (!Array.isArray(redirectUris) || !redirectUris.length || redirectUris.length > 10 || redirectUris.some((u) => !isAllowedRedirectUri(u))) {
+        return sendJson(res, 400, { error: "invalid_redirect_uri", error_description: "redirect_uris must be a non-empty array (1-10) of valid https, localhost, or safe native URIs." });
       }
       const authMethod = body.token_endpoint_auth_method ? String(body.token_endpoint_auth_method) : "none";
       if (!ALLOWED_AUTH_METHODS.has(authMethod)) {
@@ -221,8 +244,11 @@ export function createOAuthHandler(io = {}) {
       if (!client) {
         return sendJson(res, 400, { error: "invalid_client", error_description: "Invalid or unrecognized client_id." });
       }
-      if (!isAllowedRedirectUri(redirectUri) || (Array.isArray(client.r) && client.r.length > 0 && !client.r.includes(redirectUri))) {
+      if (!isAllowedRedirectUri(redirectUri) || !Array.isArray(client.r) || !client.r.length || !client.r.includes(redirectUri)) {
         return sendJson(res, 400, { error: "invalid_request", error_description: "Invalid or unregistered redirect_uri." });
+      }
+      if (!isAllowedResource(resource, origin)) {
+        return sendJson(res, 400, { error: "invalid_target", error_description: "Invalid resource parameter." });
       }
       if (responseType !== "code") {
         return sendJson(res, 400, { error: "unsupported_response_type", error_description: "Only response_type=code is supported." });
@@ -335,6 +361,12 @@ export function createOAuthHandler(io = {}) {
 
     if (action === "token") {
       if (method !== "POST") return sendJson(res, 405, { error: "invalid_request", error_description: "POST required" });
+      const who = String(req.headers?.["x-real-ip"] || String(req.headers?.["x-forwarded-for"] || "").split(",")[0] || "unknown").trim();
+      const tooMany = io.tooMany || defaultTooMany;
+      if (tooMany(who, nowMs)) {
+        res.setHeader("Retry-After", "60");
+        return sendJson(res, 429, { error: "slow_down", error_description: "Too many requests." });
+      }
       if (!configured) {
         return sendJson(res, 503, { error: "temporarily_unavailable", error_description: "Google OAuth server credentials are not configured." });
       }
@@ -343,6 +375,9 @@ export function createOAuthHandler(io = {}) {
         body = await parsePostBody(req);
       } catch (e) {
         return sendJson(res, /** @type {any} */ (e)?.status || 400, { error: "invalid_request", error_description: /** @type {Error} */ (e).message });
+      }
+      if (!isAllowedResource(String(body.resource || ""), origin)) {
+        return sendJson(res, 400, { error: "invalid_target", error_description: "Invalid resource parameter." });
       }
       const basic = parseBasicAuth(req);
       if (basic?.client_id && body.client_id && basic.client_id !== String(body.client_id)) {

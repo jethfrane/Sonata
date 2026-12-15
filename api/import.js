@@ -3,6 +3,8 @@
 // no cookies, a size cap and a time limit, and it follows at most three redirects, checking
 // each one. Only this site may call it.
 import { lookup } from "node:dns/promises";
+import http from "node:http";
+import https from "node:https";
 import {
   extractChart, chartWindow, publicUrl, privateAddress,
   parseYoutubeUrl, cleanYoutubeMeta, extractUgSearchChordUrls, classifyLyricSections
@@ -224,6 +226,63 @@ async function importYoutube(yt, get) {
 }
 
 /**
+ * Fetch a URL pinned to a pre-resolved, validated IP address to prevent DNS-rebinding TOCTOU.
+ * @param {URL} url
+ * @param {string} addr
+ * @param {Record<string, string>} headers
+ * @returns {Promise<{ status: number, ok: boolean, headers: { get: (k: string) => string | null }, arrayBuffer: () => Promise<ArrayBuffer> }>}
+ */
+function pinnedFetch(url, addr, headers) {
+  const mod = url.protocol === "https:" ? https : http;
+  const family = addr.includes(":") ? 6 : 4;
+  return new Promise((resolve, reject) => {
+    const req = mod.request(url, {
+      method: "GET",
+      headers,
+      timeout: 6000,
+      lookup: (_host, opts, cb) => {
+        if (opts && opts.all) cb(null, [{ address: addr, family }]);
+        else cb(null, addr, family);
+      }
+    }, (res) => {
+      const status = res.statusCode || 502;
+      const chunks = [];
+      let total = 0;
+      let settled = false;
+      res.on("data", (c) => {
+        total += c.length;
+        if (total > MAX_PAGE) {
+          settled = true;
+          res.destroy();
+          reject(new Error("too-large"));
+          return;
+        }
+        chunks.push(c);
+      });
+      res.on("end", () => {
+        if (settled) return;
+        const buf = Buffer.concat(chunks);
+        resolve({
+          status,
+          ok: status >= 200 && status < 300,
+          headers: {
+            get(k) {
+              const v = res.headers[k.toLowerCase()];
+              return Array.isArray(v) ? v[0] ?? null : (v ?? null);
+            }
+          },
+          arrayBuffer: async () => buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength)
+        });
+      });
+      res.on("error", (err) => { if (!settled) reject(err); });
+    });
+    req.on("timeout", () => { req.destroy(new Error("timeout")); });
+    req.on("error", reject);
+    req.end();
+  });
+}
+
+/**
  * @param {string} raw the pasted link
  * @param {{ fetch?: typeof fetch, resolve?: (host: string) => Promise<string[]> }} [io] replaced in tests
  * @returns {Promise<{ status: number, error?: string, kind?: string, title?: string, artist?: string, text?: string, source?: string, youtubeUrl?: string, chordSourceUrl?: string, hasChords?: boolean, hasLyrics?: boolean }>}
@@ -235,19 +294,22 @@ export async function importPage(raw, io = {}) {
   if (!url) return { status: 400, error: "bad-url" };
   const yt = parseYoutubeUrl(url.href);
   if (yt) return importYoutube(yt, get);
+  const reqHeaders = {
+    "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+    Accept: "text/html,application/xhtml+xml,text/plain;q=0.9,*/*;q=0.8",
+    "Accept-Language": "en-US,en;q=0.9,fil;q=0.8"
+  };
   try {
     for (let hop = 0; hop < 4; hop++) {
       const addresses = await resolve(url.hostname).catch(() => []);
       if (!addresses.length) return { status: 404, error: "not-found" };
       if (addresses.some(privateAddress)) return { status: 400, error: "bad-url" };
-      const r = await get(url.href, {
-        redirect: "manual", signal: AbortSignal.timeout(6000), credentials: "omit",
-        headers: {
-          "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
-          Accept: "text/html,application/xhtml+xml,text/plain;q=0.9,*/*;q=0.8",
-          "Accept-Language": "en-US,en;q=0.9,fil;q=0.8"
-        }
-      });
+      const r = io.fetch
+        ? await io.fetch(url.href, {
+          redirect: "manual", signal: AbortSignal.timeout(6000), credentials: "omit",
+          headers: reqHeaders
+        })
+        : await pinnedFetch(url, addresses[0], reqHeaders);
       if (r.status >= 300 && r.status < 400) {
         const next = publicUrl(new URL(r.headers.get("location") || "", url).href);
         if (!next) return { status: 400, error: "bad-url" };
@@ -277,6 +339,11 @@ export default async function handler(req, res) {
   res.setHeader("Content-Type", "application/json; charset=utf-8");
   res.setHeader("X-Robots-Tag", "noindex");
   res.setHeader("Cache-Control", "no-store");
+  if (req.method && req.method !== "GET" && req.method !== "HEAD") {
+    res.setHeader("Allow", "GET, HEAD");
+    res.status(405).send(JSON.stringify({ error: "method-not-allowed" }));
+    return;
+  }
   // Only Sonata's own pages may use this; it is not a general page reader for other sites.
   const site = String(req.headers?.["sec-fetch-site"] || "");
   const origin = String(req.headers?.origin || "");

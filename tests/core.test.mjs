@@ -1490,3 +1490,20 @@ test("v7.9.1 NNLS Chroma DSP full-band stress test (rich overtones, loud lead vo
   const chart = formatChordsAsSonata(dsp);
   assert.ok(chart.includes("C   G   Am   F"), `accurately detects C   G   Am   F despite vocals, drums & overtones:\n${chart}`);
 });
+
+test("privateAddress catches IPv6 normalization, hex IPv4-mapped, reserved IPv6/IPv4, and allows public IPs", async () => {
+  const { privateAddress } = await import("../js/core/import.js");
+  // Private / reserved IPv6 & IPv4-mapped
+  for (const ip of [
+    "::", "::1", "0:0:0:0:0:0:0:1", "[::1]", "fe80::1%eth0",
+    "::ffff:7f00:1", "0:0:0:0:0:ffff:127.0.0.1", "::ffff:127.0.0.1",
+    "fc00::1", "fd12:3456::1", "fe80::1", "ff02::1", "64:ff9b::1", "2001:db8::1", "100::1",
+    "192.0.0.1", "192.0.2.1", "198.51.100.1", "203.0.113.1"
+  ]) {
+    assert.equal(privateAddress(ip), true, `expected private: ${ip}`);
+  }
+  // Public IPs (including 192.0.1.1 which was previously over-blocked)
+  for (const ip of ["8.8.8.8", "192.0.1.1", "2606:4700:4700::1111", "2001:4860:4860::8888"]) {
+    assert.equal(privateAddress(ip), false, `expected public: ${ip}`);
+  }
+});

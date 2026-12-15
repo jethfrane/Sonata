@@ -733,6 +733,7 @@ const FIL = {
   scanningImageN: "Sinusuri ang larawan {i} ng {n}…",
   imageNoText: "Walang nakitang QR code o chord text sa mga larawang iyon.",
   imageFailed: "Hindi masuri ang mga larawang iyon.",
+  imageTooLarge: "Mas malaki sa 15 MB ang larawan. Gumamit ng mas maliit na larawan.",
   imagesScanned: "Nasuri ang {n} larawan ng chord chart",
   multiPhotoMode: "I-import bilang",
   importAsSetlist: "Setlist (1 kanta bawat larawan)",

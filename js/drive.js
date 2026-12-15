@@ -77,10 +77,14 @@ export class Drive {
     try {
       const sTok = sessionStorage.getItem(TOKEN_KEY);
       const sExp = Number(sessionStorage.getItem(EXPIRY_KEY) || 0);
-      if (sTok) return { token: sTok, exp: sExp };
+      if (sTok) {
+        if (sExp > 0 && Date.now() >= sExp) { this.clearToken(); return { token: null, exp: 0 }; }
+        return { token: sTok, exp: sExp };
+      }
       const lTok = localStorage.getItem(TOKEN_KEY);
       const lExp = Number(localStorage.getItem(EXPIRY_KEY) || 0);
       if (lTok) {
+        if (lExp > 0 && Date.now() >= lExp) { this.clearToken(); return { token: null, exp: 0 }; }
         sessionStorage.setItem(TOKEN_KEY, lTok);
         if (lExp) sessionStorage.setItem(EXPIRY_KEY, String(lExp));
         return { token: lTok, exp: lExp };

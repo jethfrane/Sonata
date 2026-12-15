@@ -694,3 +694,77 @@ test("importPage handles YouTube chord lookup, description chords, structured ly
   assert.ok(res2.text?.includes("## Intro"));
   assert.ok(!res2.text?.startsWith(">"));
 });
+
+test("security hardening: 405 methods, OAuth DCR/resource/rate-limit, MCP batch cap", async () => {
+  const { default: importHandler } = await import("../api/import.js");
+  const { default: bankHandler } = await import("../api/bank.js");
+  const { default: setHandler } = await import("../api/set.js");
+  const { default: pageHandler } = await import("../api/page.js");
+  const { createOAuthHandler } = await import("../api/oauth.js");
+  const { createMcpHandler } = await import("../api/mcp.js");
+
+  const makeRes = () => {
+    const headers = {};
+    let statusCode = 200;
+    let body = "";
+    return {
+      headers,
+      get statusCode() { return statusCode; },
+      get body() { return body; },
+      setHeader(k, v) { headers[k.toLowerCase()] = v; },
+      status(c) { statusCode = c; return this; },
+      send(b) { body = b; return this; },
+      end(b) { if (b) body = b; return this; }
+    };
+  };
+
+  for (const h of [importHandler, bankHandler, setHandler, pageHandler]) {
+    const r = makeRes();
+    await h({ method: "POST", url: "/", headers: {} }, r);
+    assert.equal(r.statusCode, 405);
+  }
+
+  const oauth = createOAuthHandler({
+    secret: "test-secret-32-bytes-long-enough!",
+    googleClientId: "gid",
+    googleClientSecret: "gsec",
+    tooMany: () => false
+  });
+  const regBad = makeRes();
+  await oauth({
+    method: "POST",
+    url: "/api/oauth/register",
+    headers: { host: "sonata.jethrofrane.xyz", "content-type": "application/json" },
+    body: {}
+  }, regBad);
+  assert.equal(regBad.statusCode, 400);
+  assert.equal(JSON.parse(regBad.body).error, "invalid_redirect_uri");
+
+  const oauthLimited = createOAuthHandler({
+    secret: "test-secret-32-bytes-long-enough!",
+    googleClientId: "gid",
+    googleClientSecret: "gsec",
+    tooMany: () => true
+  });
+  const reg429 = makeRes();
+  await oauthLimited({
+    method: "POST",
+    url: "/api/oauth/register",
+    headers: { host: "sonata.jethrofrane.xyz", "content-type": "application/json" },
+    body: { redirect_uris: ["https://example.com/cb"] }
+  }, reg429);
+  assert.equal(reg429.statusCode, 429);
+  assert.equal(reg429.headers["retry-after"], "60");
+
+  const mcp = createMcpHandler({});
+  const batch21 = Array.from({ length: 21 }, (_, i) => ({ jsonrpc: "2.0", id: i + 1, method: "ping" }));
+  const mcpRes = makeRes();
+  await mcp({
+    method: "POST",
+    url: "/api/mcp",
+    headers: { host: "sonata.jethrofrane.xyz", "content-type": "application/json" },
+    body: batch21
+  }, mcpRes);
+  assert.equal(mcpRes.statusCode, 400);
+  assert.equal(JSON.parse(mcpRes.body).error.code, -32600);
+});

@@ -148,9 +148,13 @@ async function readTemplate(req) {
 
 export default async function handler(req, res) {
   try {
+    if (req.method && req.method !== "GET" && req.method !== "HEAD") {
+      res.setHeader("Allow", "GET, HEAD");
+      return res.status(405).send("Method Not Allowed");
+    }
     const rawHost = String(req.headers?.["x-forwarded-host"] || req.headers?.host || "").split(",")[0].trim().split(":")[0].toLowerCase();
     const url = new URL(req.url, ORIGIN);
-    const route = "/" + (url.searchParams.get("p") || "").replace(/^\/+/, "");
+    const route = "/" + (url.searchParams.get("p") || "").replace(/[\u0000-\u001f\u007f\\]/g, "").replace(/^\/+/, "");
     const query = { s: url.searchParams.get("s") || "" };
     if (/(?:^|\.)(?:vercel\.app|github\.io)$/.test(rawHost)) {
       const dest = ORIGIN + route + (query.s ? `?s=${encodeURIComponent(query.s)}` : "");

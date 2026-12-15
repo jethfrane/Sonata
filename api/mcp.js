@@ -212,11 +212,12 @@ export function createMcpHandler(io = {}) {
       });
     }
 
-    if (!payload || typeof payload !== "object" || (Array.isArray(payload) && !payload.length)) {
+    const MAX_BATCH = 20;
+    if (!payload || typeof payload !== "object" || (Array.isArray(payload) && (!payload.length || payload.length > MAX_BATCH))) {
       return sendJson(res, 400, {
         jsonrpc: "2.0",
         id: null,
-        error: { code: -32600, message: "Invalid Request" }
+        error: { code: -32600, message: Array.isArray(payload) && payload.length > MAX_BATCH ? "Batch too large" : "Invalid Request" }
       });
     }
 

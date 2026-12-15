@@ -22,5 +22,5 @@ ok(["privacy.html", "robots.txt", "sitemap.xml"].every((f) => existsSync("dist/"
 ok(css <= BUDGET.css, `first-load styles ${css.toFixed(1)} kB gzip (budget ${BUDGET.css})`);
 const sw = readFileSync("dist/sw.js", "utf8");
 ok(sw.includes("sonata-samples") && !/registerRoute\(\/\^\\\/samples/.test(sw) && /url\.pathname|\.pathname\)/.test(sw), "the service worker keeps instrument samples, matched on the path");
-ok(!files.some((f) => /jsQR/i.test(f)), "no QR reader library in the build");
+ok(!first.some((f) => /jsQR/i.test(f)), "QR reader library is lazy-loaded, not in first-load");
 process.exit(fail ? 1 : 0);

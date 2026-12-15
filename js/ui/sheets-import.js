@@ -376,9 +376,11 @@ export function openLinksImport(text = "", initialTab = "link") {
       }
       paintImageStatus();
       paint();
-    } catch {
+    } catch (err) {
       imageBusy = false;
-      imageError = t("imageFailed", "Could not scan those images.");
+      imageError = /** @type {any} */ (err)?.message === "image-too-large"
+        ? t("imageTooLarge", "Image is larger than 15 MB. Please use a smaller image.")
+        : t("imageFailed", "Could not scan those images.");
       paintImageStatus();
     }
   };
