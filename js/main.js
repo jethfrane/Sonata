@@ -134,6 +134,19 @@ function syncUrl(how, stage = isStageOpen()) {
   setTitle();
 }
 
+function syncViewHeadings(activeView) {
+  document.querySelectorAll("section[data-view-panel]").forEach((panel) => {
+    const h = panel.querySelector("h1, h2[id$='Heading']");
+    if (!h) return;
+    const want = panel.getAttribute("data-view-panel") === activeView ? "H1" : "H2";
+    if (h.tagName === want) return;
+    const next = document.createElement(want.toLowerCase());
+    for (const a of h.attributes) next.setAttribute(a.name, a.value);
+    next.append(...h.childNodes);
+    h.replaceWith(next);
+  });
+}
+
 /**
  * @param {View} view
  * @param {{ sub?: string, replace?: boolean }} [opts]
@@ -147,6 +160,7 @@ function show(view, opts = {}) {
   if (view === "editor" && !store.active()) store.createSong({}, profileName());
   app.view = view;
   $("app").dataset.view = view;
+  syncViewHeadings(view);
   if (view === "songs" && changed && !first) afterFirstSong();
   $("app").dataset.ready = "1";
   const navView = ["tools", "chords", "theory", "play"].includes(view) ? "tools" : view;
