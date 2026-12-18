@@ -126,3 +126,28 @@ BASE=http://127.0.0.1:5391 node tests/screenshots.mjs       # refresh the screen
 Release notes live in `CHANGELOG.md` and `public/update_log.json` (shown inside the app under Settings → About). Bump `package.json` and `public/version.json` with each release. Pushes to `main` deploy to Vercel, and the only public address is https://sonata.jethrofrane.xyz (no GitHub Pages, no `*.vercel.app` alias).
 
 Data formats are stable: songs, setlists, 30-day trash and settings stay under the `sonata:v12:*` storage keys, and `?s=` share links keep the v1/v4 format, so older libraries and links keep working.
+
+
+---
+
+## 🛠️ Template Setup & Rebranding Guide
+
+This repository is packaged as a standalone, offline-first, rebrand-ready template. You can customize and deploy it using any AI coding assistant (Claude, Codex, Cursor, Antigravity, etc.) or manually.
+
+### 1. Quick Start (Zero Env Vars Required)
+```bash
+npm install
+npm run dev
+```
+Sonata works offline-first out of the box. If you want optional Google Drive sync or remote MCP authentication, copy `.env.example` to `.env.local` and fill in your credentials.
+
+### 2. Rebranding Checklist
+- **Brand & Theme Config**: Update `js/core/brand.js` (app name, tagline, logo paths, theme colors, and default copy).
+- **Design Tokens**: Adjust CSS custom properties in `css/tokens.css`.
+- **HTML & Manifest**: Update title/meta tags in `index.html` and PWA icons in `public/`.
+
+### 3. Verification & Deployment
+```bash
+npm run check   # Runs unit/API tests, TypeScript check, Vite build, and bundle-size checks
+```
+Deploy to Vercel or any static/Node host (`dist/` output from `npm run build`).
