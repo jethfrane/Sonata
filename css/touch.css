@@ -33,6 +33,7 @@
   .btn, label.btn, .select, .input, .search input { min-height: 36px; }
   .select { height: 36px; padding: 6px 30px 6px 11px; font-size: 14px; }
   .btn.small { min-height: 30px; }
+  .welcome-foot .btn.small { min-height: 44px; padding: 0 12px; }
   .icon-btn, .icon-btn.small, .editor-toolbar .icon-btn, .key-control .icon-btn { width: 32px; height: 32px; }
   .row .icon-btn { width: 30px; height: 30px; }
   .row .icon-btn .icon { width: 16px; height: 16px; }

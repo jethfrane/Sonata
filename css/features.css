@@ -113,11 +113,11 @@ html[data-theme="dark"] .pk-w:not(.on):not(.bass) { fill: #e8e8ec; }
   #view-songs .page-head > div:first-child { width: 100%; flex: 1 1 100%; min-width: 0; justify-content: flex-start; align-items: baseline; gap: 8px; }
   #libraryCount { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .page-actions { width: 100%; flex: 1 1 100%; gap: 6px; flex-wrap: nowrap; }
-  .page-actions .btn { flex: 1 1 0; justify-content: center; min-height: 36px; padding: 0 10px; font-size: 13px; border-radius: 10px; gap: 6px; }
-  .page-actions .btn .icon { width: 16px; height: 16px; }
-  .page-actions #addLinksBtn span:last-child { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-  .page-actions #addLinksBtn { flex: none; width: 40px; padding: 0; }
-  .page-actions #newSongBtn { flex: 1.2 1 0; }
+  .page-actions .btn { flex: 1 1 0; justify-content: center; min-height: 36px; padding: 0 8px; font-size: 12.5px; border-radius: 10px; gap: 5px; }
+  .page-actions .btn .icon { width: 15px; height: 15px; }
+  .page-actions #addLinksBtn { flex: .9 1 0; }
+  .page-actions #newSetlistBtn { flex: 1.15 1 0; }
+  .page-actions #newSongBtn { flex: 1.1 1 0; }
   .library-toolbar { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "search sort" "filter filter"; gap: 5px; margin-bottom: 8px; }
   .library-toolbar .search { grid-column: auto; grid-area: search; }
   .library-toolbar .search [data-icon] { left: 9px; }
@@ -133,7 +133,7 @@ html[data-theme="dark"] .pk-w:not(.on):not(.bass) { fill: #e8e8ec; }
 }
 @media (max-width: 359px) {
   .page-actions .btn .icon { display: none; }
-  .page-actions #addLinksBtn .icon { display: block; }
+  .page-actions .btn { padding: 0 6px; font-size: 12px; }
   .dg-grid { grid-template-columns: 1fr; }
 }
 
