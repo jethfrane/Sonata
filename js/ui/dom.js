@@ -138,28 +138,32 @@ export function toast(message, kind = "info", o = {}) {
   const el = document.createElement("div");
   el.className = `toast toast-${kind}`;
   el.innerHTML = `${icon(kind === "error" ? "info" : kind === "success" ? "check" : "info")}<span>${esc(message)}</span>`;
+  const ttl = o.ms || 2600;
+  let leaveTimer = /** @type {ReturnType<typeof setTimeout>|undefined} */ (undefined);
+  let dropTimer = /** @type {ReturnType<typeof setTimeout>|undefined} */ (undefined);
+  const dismiss = () => { clearTimeout(leaveTimer); clearTimeout(dropTimer); el.remove(); };
   if (o.action && o.onAction) {
     const b = document.createElement("button");
     b.type = "button";
     b.className = "toast-action";
     b.textContent = o.action;
-    b.addEventListener("click", () => { o.onAction?.(); el.remove(); });
+    b.addEventListener("click", () => { o.onAction?.(); dismiss(); });
     el.appendChild(b);
   }
   // A long message can be closed right away instead of covering the screen until it times out.
-  if ((o.ms || 2600) > 4000) {
+  if (ttl > 4000) {
     const x = document.createElement("button");
     x.type = "button";
     x.className = "toast-close";
     x.setAttribute("aria-label", t("close", "Close"));
     x.innerHTML = icon("x");
-    x.addEventListener("click", () => el.remove());
+    x.addEventListener("click", dismiss);
     el.appendChild(x);
   }
   host.appendChild(el);
   while (host.children.length > 3) host.firstElementChild?.remove();
-  setTimeout(() => el.classList.add("leaving"), (o.ms || 2600) - 250);
-  setTimeout(() => el.remove(), o.ms || 2600);
+  leaveTimer = setTimeout(() => el.classList.add("leaving"), Math.max(0, ttl - 250));
+  dropTimer = setTimeout(dismiss, ttl);
 }
 
 /**
@@ -279,12 +283,16 @@ export async function copyText(text) {
 /** @param {string} s */
 export const slug = (s) => (String(s || "song").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "song");
 
+/** Cached Intl.RelativeTimeFormat instances per locale (creating one per song row is costly). @type {Map<string, Intl.RelativeTimeFormat>} */
+const rtfCache = new Map();
 /** @param {string|number} iso @param {string} [lang] */
 export function relativeTime(iso, lang = "en") {
   const t = new Date(iso).getTime();
   if (!t) return "";
+  const loc = lang === "fil" ? "fil" : "en";
+  let rtf = rtfCache.get(loc);
+  if (!rtf) { rtf = new Intl.RelativeTimeFormat(loc, { numeric: "auto" }); rtfCache.set(loc, rtf); }
   const diff = Math.max(0, (Date.now() - t) / 1000);
-  const rtf = new Intl.RelativeTimeFormat(lang === "fil" ? "fil" : "en", { numeric: "auto" });
   if (diff < 60) return rtf.format(0, "second");
   if (diff < 3600) return rtf.format(-Math.round(diff / 60), "minute");
   if (diff < 86400) return rtf.format(-Math.round(diff / 3600), "hour");

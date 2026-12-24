@@ -137,23 +137,34 @@ export function audio() {
     } catch {
       reverbIn = null;
     }
+    // Drop the temporary OfflineAudioContext once the live AudioContext is ready so GC can free it.
+    if (decoder) decoder = null;
   }
   if (ctx.state !== "running" && ctx.state !== "closed") ctx.resume().catch(() => {});
   return ctx;
 }
 
 /**
- * Find the onset of a decoded sample (skipping MP3 priming / pre-roll silence)
- * and smooth the tail so trimmed buffers never click.
+ * Max duration (s) each instrument sample can actually play before its envelope finishes.
+ * Trimming unused long tails (e.g. 16 s stereo piano recordings) cuts decoded RAM by ~85%.
+ * @type {Record<InstrumentKind, number>}
+ */
+const MAX_SAMPLE_SECONDS = { piano: 2.75, guitar: 2.45, uke: 1.85, bass: 1.65 };
+
+/**
+ * Find the onset of a decoded sample (skipping MP3 priming / pre-roll silence),
+ * trim unused trailing audio to save RAM, and smooth the tail so buffers never click.
  * @param {AudioBuffer} buf
+ * @param {InstrumentKind} [kind]
+ * @param {BaseAudioContext|null} [dec]
  * @returns {SampleEntry}
  */
-function prepareBuffer(buf) {
+function prepareBuffer(buf, kind = "piano", dec = null) {
   const sr = buf.sampleRate;
-  const len = buf.length;
+  const origLen = buf.length;
   const ch0 = buf.getChannelData(0);
   let peak = 0;
-  const scanLen = Math.min(len, sr * 2);
+  const scanLen = Math.min(origLen, sr * 2);
   for (let i = 0; i < scanLen; i++) {
     const a = Math.abs(ch0[i]);
     if (a > peak) peak = a;
@@ -167,15 +178,29 @@ function prepareBuffer(buf) {
       break;
     }
   }
+  const keepFrames = Math.floor((MAX_SAMPLE_SECONDS[kind] || 2.75) * sr);
+  const maxUseful = Math.min(origLen, onset + keepFrames);
+  let outBuf = buf;
+  let outOffset = onset / sr;
+  if (dec && typeof dec.createBuffer === "function" && maxUseful < origLen - Math.floor(sr * 0.25)) {
+    const trimLen = Math.max(1, maxUseful - onset);
+    const trimmed = dec.createBuffer(buf.numberOfChannels, trimLen, sr);
+    for (let c = 0; c < buf.numberOfChannels; c++) {
+      trimmed.getChannelData(c).set(buf.getChannelData(c).subarray(onset, onset + trimLen));
+    }
+    outBuf = trimmed;
+    outOffset = 0;
+  }
   // Smooth the last 120ms of every channel so sample tails never click
+  const len = outBuf.length;
   const fade = Math.min(Math.floor(sr * 0.12), Math.floor(len * 0.25));
-  for (let c = 0; c < buf.numberOfChannels; c++) {
-    const data = buf.getChannelData(c);
+  for (let c = 0; c < outBuf.numberOfChannels; c++) {
+    const data = outBuf.getChannelData(c);
     for (let i = 0; i < fade; i++) {
       data[len - 1 - i] *= i / fade;
     }
   }
-  return { buffer: buf, offset: onset / sr };
+  return { buffer: outBuf, offset: outOffset };
 }
 
 /**
@@ -195,7 +220,7 @@ function loadAnchor(kind, anchorMidi, file) {
     .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status)))))
     .then((ab) => dec.decodeAudioData(ab))
     .then((buf) => {
-      const entry = prepareBuffer(buf);
+      const entry = prepareBuffer(buf, kind, dec);
       sampleCache.set(key, entry);
       inflight.delete(key);
       return entry;
@@ -300,11 +325,18 @@ function routeToStudioBus(ac, input, pan, reverbSend) {
     } catch { /* ignore */ }
   }
   last.connect(master);
+  /** @type {AudioNode|null} */
+  let send = null;
   if (reverbIn && reverbSend > 0) {
-    const send = ac.createGain();
-    send.gain.value = reverbSend;
+    send = ac.createGain();
+    /** @type {GainNode} */ (send).gain.value = reverbSend;
     last.connect(send).connect(reverbIn);
   }
+  return () => {
+    try { input.disconnect(); } catch { /* ignore */ }
+    if (last !== input) { try { last.disconnect(); } catch { /* ignore */ } }
+    if (send) { try { send.disconnect(); } catch { /* ignore */ } }
+  };
 }
 
 /**
@@ -365,7 +397,10 @@ function playSampleVoice(ac, kind, midi, sample, vel, t) {
   out.gain.setValueAtTime(peakGain * 0.44, t + holdDur);
   out.gain.exponentialRampToValueAtTime(0.0001, t + maxDur);
 
+  /** @type {AudioNode[]} */
+  const cleanup = [src, body, lp, out];
   if (presence && air) {
+    cleanup.push(presence, air);
     src.connect(body).connect(presence).connect(air).connect(lp).connect(out);
     if (kind === "piano") {
       // Soft felt hammer-strike transient for natural piano definition
@@ -379,15 +414,23 @@ function playSampleVoice(ac, kind, midi, sample, vel, t) {
       cg.gain.exponentialRampToValueAtTime(0.0001, t + 0.016);
       click.connect(bp).connect(cg).connect(out);
       click.start(t);
+      try { click.stop(t + 0.02); } catch { /* already stopped */ }
+      cleanup.push(click, bp, cg);
     }
   } else if (presence) {
+    cleanup.push(presence);
     src.connect(body).connect(presence).connect(lp).connect(out);
   } else {
     src.connect(body).connect(lp).connect(out);
   }
   const pan = kind === "piano" ? (midi - 60) * 0.012 : kind === "bass" ? 0 : (midi - 58) * 0.008;
   const rev = kind === "piano" ? 0.14 : kind === "bass" ? 0.04 : kind === "uke" ? 0.12 : 0.14;
-  routeToStudioBus(ac, out, pan, rev);
+  const disconnectBus = routeToStudioBus(ac, out, pan, rev);
+  src.onended = () => {
+    src.onended = null;
+    for (const node of cleanup) { try { node.disconnect(); } catch { /* ignore */ } }
+    disconnectBus?.();
+  };
 
   src.start(t, sample.entry.offset);
   try { src.stop(t + maxDur + 0.06); } catch { /* already stopped */ }
@@ -411,18 +454,31 @@ function playSampleVoice(ac, kind, midi, sample, vel, t) {
  * Keep sound alive when the phone locks or the user switches apps and comes back.
  * iOS suspends or "interrupts" audio; we resume on every sign of the page returning.
  */
+let keepAliveWired = false;
+/** @type {ReturnType<typeof setInterval>|null} */
+let wakeTimer = null;
 export function keepAlive() {
+  if (keepAliveWired) return;
+  keepAliveWired = true;
   // Play through the silent switch and keep the session alive (Safari 16.4+).
   try { const as = /** @type {any} */ (navigator).audioSession; if (as) as.type = "playback"; } catch { /* unsupported */ }
   const wake = () => {
     if (ctx && ctx.state !== "running" && ctx.state !== "closed") ctx.resume().catch(() => {});
   };
-  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") wake(); });
-  window.addEventListener("pageshow", wake);
-  window.addEventListener("focus", wake);
-  document.addEventListener("pointerdown", wake, { passive: true });
-  document.addEventListener("touchend", wake, { passive: true });
-  setInterval(() => { if (document.visibilityState === "visible") wake(); }, 4000);
+  const syncTimer = () => {
+    if (document.visibilityState === "visible") {
+      wake();
+      if (!wakeTimer && ctx) wakeTimer = setInterval(() => { if (ctx && ctx.state !== "running" && ctx.state !== "closed") wake(); }, 4000);
+    } else if (wakeTimer) {
+      clearInterval(wakeTimer);
+      wakeTimer = null;
+    }
+  };
+  document.addEventListener("visibilitychange", syncTimer);
+  window.addEventListener("pageshow", syncTimer);
+  window.addEventListener("focus", syncTimer);
+  document.addEventListener("pointerdown", syncTimer, { passive: true });
+  document.addEventListener("touchend", syncTimer, { passive: true });
 }
 
 /**

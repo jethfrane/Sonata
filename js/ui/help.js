@@ -2,7 +2,7 @@
 // Help and the guided tour. Loaded when someone opens Help (the "?" button or the ? key) or on a
 // first visit; none of it is part of the first load. Its words live here, in both languages.
 import "../../css/help.css";
-import { $, esc, icon, openSheet, closeSheet } from "./dom.js";
+import { $, esc, icon, openSheet, closeSheet, toast } from "./dom.js";
 import { getLang } from "./i18n.js";
 import { store, app } from "./ctx.js";
 import { addDemoSong } from "./editor.js";
@@ -259,12 +259,17 @@ export function startTour() {
   function go(d) {
     const next = i + d;
     if (next < 0) return;
-    if (next >= TARGETS.length) { end(); return; }
+    if (next >= TARGETS.length) {
+      end();
+      toast(getLang() === "fil" ? "Handa ka na! Pindutin ang ? anytime para sa tulong." : "You're all set! Press ? anytime for help.", "success", { ms: 3500 });
+      return;
+    }
     i = next;
     show();
   }
 
   layer.addEventListener("click", (e) => {
+    if (e.target === layer) { end(); return; }
     const b = /** @type {HTMLElement|null} */ (/** @type {HTMLElement} */ (e.target).closest("[data-tour]"));
     if (!b) return;
     if (b.dataset.tour === "skip") end();

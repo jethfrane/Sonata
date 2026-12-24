@@ -5,6 +5,13 @@ export const MAX_IMPORT_IMAGES = 10;
 export const MAX_IMAGE_BYTES = 15 * 1024 * 1024;
 export const MAX_OCR_DIM = 2400;
 
+/** Zero out a temporary canvas backing store so large image buffers are freed immediately. @param {HTMLCanvasElement|null} canvas */
+function releaseCanvas(canvas) {
+  if (!canvas) return;
+  canvas.width = 0;
+  canvas.height = 0;
+}
+
 /**
  * Decode a QR code from an image file using BarcodeDetector, falling back to jsQR.
  * @param {File|Blob} file
@@ -30,13 +37,17 @@ export async function decodeQrFromImage(file) {
     const canvas = document.createElement("canvas");
     canvas.width = w;
     canvas.height = h;
-    const ctx = /** @type {CanvasRenderingContext2D} */ (canvas.getContext("2d"));
-    ctx.drawImage(bmp, 0, 0, w, h);
-    const imgData = ctx.getImageData(0, 0, w, h);
-    const mod = await import("jsqr");
-    const jsQR = /** @type {any} */ (mod.default || mod);
-    const code = jsQR(imgData.data, w, h);
-    return String(code?.data || "").trim();
+    try {
+      const ctx = /** @type {CanvasRenderingContext2D} */ (canvas.getContext("2d"));
+      ctx.drawImage(bmp, 0, 0, w, h);
+      const imgData = ctx.getImageData(0, 0, w, h);
+      const mod = await import("jsqr");
+      const jsQR = /** @type {any} */ (mod.default || mod);
+      const code = jsQR(imgData.data, w, h);
+      return String(code?.data || "").trim();
+    } finally {
+      releaseCanvas(canvas);
+    }
   } catch {
     return "";
   } finally {
@@ -100,6 +111,7 @@ export async function ocrChordImage(file, onProgress) {
     const res = await worker.recognize(canvas);
     return String(res?.data?.text || "").trim();
   } finally {
+    releaseCanvas(canvas);
     await worker.terminate();
   }
 }
@@ -128,19 +140,23 @@ export async function processImportImages(files, onProgress) {
         continue;
       }
       const canvas = await preprocessImageForOcr(f);
-      if (!worker) {
-        const { createWorker } = await import("tesseract.js");
-        worker = await createWorker("eng", 1, {
-          logger: (m) => {
-            if (onProgress && m.status === "recognizing text" && typeof m.progress === "number") {
-              onProgress({ index: currentIndex, total: list.length, pct: Math.round(m.progress * 100) });
+      try {
+        if (!worker) {
+          const { createWorker } = await import("tesseract.js");
+          worker = await createWorker("eng", 1, {
+            logger: (m) => {
+              if (onProgress && m.status === "recognizing text" && typeof m.progress === "number") {
+                onProgress({ index: currentIndex, total: list.length, pct: Math.round(m.progress * 100) });
+              }
             }
-          }
-        });
+          });
+        }
+        const res = await worker.recognize(canvas);
+        const text = String(res?.data?.text || "").trim();
+        if (text) out.push({ kind: "chart", name: f.name || `image-${i + 1}`, text });
+      } finally {
+        releaseCanvas(canvas);
       }
-      const res = await worker.recognize(canvas);
-      const text = String(res?.data?.text || "").trim();
-      if (text) out.push({ kind: "chart", name: f.name || `image-${i + 1}`, text });
     }
     return out;
   } finally {

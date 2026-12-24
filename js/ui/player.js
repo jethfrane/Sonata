@@ -273,7 +273,9 @@ export function closePlayer() {
   clearInterval(hello);
   window.removeEventListener("message", onMessage);
   sizer?.disconnect(); sizer = null;
+  if (frame) { try { frame.src = "about:blank"; } catch { /* ignore */ } }
   box.remove(); box = null; frame = null; ui = {};
+  markers = []; activeMarkerIdx = -1; loopA = null; loopB = null;
   Object.assign(now, { id: "", name: "", playing: false });
   document.documentElement.classList.remove("mp-open");
   document.documentElement.style.removeProperty("--mp-h");

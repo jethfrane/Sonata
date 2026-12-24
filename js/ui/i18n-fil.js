@@ -132,6 +132,8 @@ const FIL = {
   welcomeImportSub: "I-paste ang link ng chord page, o ang chords mismo.",
   welcomeWriteSub: "Magsimula sa blangkong chart.",
   welcomeDemoSub: "Tingnan ang tapos na chart at ang stage view.",
+  welcomeTour: "Mag-tour nang 1 minuto",
+  welcomeTools: "Tingnan ang mga music tool",
   installOffer: "I-install ang Sonata para mabuksan na parang app, kahit offline.",
   storageLocal: "Naka-save ang mga kanta mo sa device na ito.",
   storageKept: "Naka-save ang mga kanta mo sa device na ito, at hindi ito buburahin ng browser nang kusa.",

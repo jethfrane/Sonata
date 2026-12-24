@@ -5,7 +5,7 @@ import { store, app, soundingKey, tick, renderOptions, profileName } from "./ctx
 import { keyShort, pretty } from "../core/music.js";
 import { TRASH_TTL_MS } from "../core/store.js";
 import { buildLines, linesToHtml } from "../core/chart.js";
-import { openShare, openSetlistEditor, printSetlist, openBankManager, openLinksImport } from "./sheets-lazy.js";
+import { openShare, openSetlistEditor, printSetlist, openBankManager, openLinksImport, startTour } from "./sheets-lazy.js";
 import { addDemoSong } from "./editor.js";
 
 /** @type {"all"|"favorites"|"setlists"|"bank"|"trash"} */
@@ -26,6 +26,18 @@ let searchTimer;
 
 /** Accent- and case-insensitive text for search. @param {string} s */
 const fold = (s) => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+/** Cache folded search strings per song so typing never re-normalizes unchanged charts. @type {Map<string, { sig: string, text: string }>} */
+const songFoldCache = new Map();
+/** @param {import("../core/store.js").Song} s */
+function songSearchText(s) {
+  const sig = `${s.updatedAt}|${s.title.length}|${s.body.length}`;
+  const hit = songFoldCache.get(s.id);
+  if (hit && hit.sig === sig) return hit.text;
+  const text = fold(`${s.title} ${s.artist} ${s.creator} ${s.genre} ${s.mood || ""} ${s.body}`);
+  if (songFoldCache.size > 500) songFoldCache.clear();
+  songFoldCache.set(s.id, { sig, text });
+  return text;
+}
 const ctxMenu = () => import("./contextmenu.js");
 const menuDeps = () => ({ openShare, openSetlistEditor, printSetlist, openSetlistsFilter });
 
@@ -287,6 +299,8 @@ async function onListClick(e) {
   else if (act === "create") newSong();
   else if (act === "demo") { addDemoSong(); app.show("editor"); }
   else if (act === "import") openLinksImport();
+  else if (act === "tour") startTour();
+  else if (act === "tools") app.show("tools");
   else if (act === "create-set") openSetlistEditor();
   else if (act === "all") { filter = "all"; page = 1; showAllRows = false; renderLibrary(); }
   else if (act === "bank") openBankManager();
@@ -526,7 +540,7 @@ export function renderLibrary() {
     favSetlists = sortSetlists(sort, store.setlists.filter((s) => s.isFavorite && (!q || fold(`${s.title} ${(s.tags || []).join(" ")}`).includes(q))));
   }
   if (filter === "bank") songs = songs.filter((s) => s.inBank);
-  if (q) songs = songs.filter((s) => fold(`${s.title} ${s.artist} ${s.creator} ${s.genre} ${s.mood || ""} ${s.body}`).includes(q));
+  if (q) songs = songs.filter((s) => songSearchText(s).includes(q));
 
   if (!store.songs.length && !(filter === "favorites" && favSetlists.length)) {
     const choice = (/** @type {string} */ act, /** @type {string} */ ic, /** @type {[string, string]} */ title, /** @type {[string, string]} */ sub) =>
@@ -538,6 +552,10 @@ export function renderLibrary() {
         ${choice("import", "download", ["welcomeImport", "Import a song"], ["welcomeImportSub", "Paste a link to a chord page, or the chords."])}
         ${choice("create", "edit", ["createSong", "Write a song"], ["welcomeWriteSub", "Start from a blank chart."])}
         ${choice("demo", "sparkles", ["tryDemo", "Try the demo song"], ["welcomeDemoSub", "See a finished chart and the stage view."])}
+      </div>
+      <div class="welcome-foot">
+        <button type="button" class="btn small ghost" data-act="tour">${icon("help")}${esc(t("welcomeTour", "Take the 1-minute tour"))}</button>
+        <button type="button" class="btn small ghost" data-act="tools">${icon("sliders")}${esc(t("welcomeTools", "Explore music tools"))}</button>
       </div>
     </div>`;
     return;

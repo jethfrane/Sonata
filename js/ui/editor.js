@@ -38,16 +38,26 @@ G  D  G
 `
 };
 
+const MAX_HIST_SONGS = 20;
+const MAX_HIST_STEPS = 60;
 /** @type {Map<string, { undo: string[], redo: string[], last: string }>} */
 const history = new Map();
 /** @type {ReturnType<typeof setTimeout>|undefined} */
 let historyTimer;
 let renderQueued = false;
+let layoutQueued = false;
+let statsSig = "";
 
 /** @param {string} id */
 function hist(id) {
   let h = history.get(id);
-  if (!h) { h = { undo: [], redo: [], last: store.song(id)?.body ?? "" }; history.set(id, h); }
+  if (h) { history.delete(id); history.set(id, h); return h; }
+  h = { undo: [], redo: [], last: store.song(id)?.body ?? "" };
+  history.set(id, h);
+  if (history.size > MAX_HIST_SONGS) {
+    const oldest = history.keys().next().value;
+    if (oldest !== undefined) history.delete(oldest);
+  }
   return h;
 }
 
@@ -140,8 +150,10 @@ export function initEditor() {
     historyTimer = setTimeout(() => pushHistory(s.id, body().value), 500);
     h.redo = [];
     saveBodyText(s, body().value);
-    autosize();
-    followCaret();
+    if (!layoutQueued) {
+      layoutQueued = true;
+      requestAnimationFrame(() => { layoutQueued = false; autosize(); followCaret(); });
+    }
     updateHistoryButtons();
     queueRender(true);
   });
@@ -330,7 +342,7 @@ function pushHistory(id, value) {
   const h = hist(id);
   if (value === h.last) return;
   h.undo.push(h.last);
-  if (h.undo.length > 100) h.undo.shift();
+  if (h.undo.length > MAX_HIST_STEPS) h.undo.shift();
   h.last = value;
   updateHistoryButtons();
 }
@@ -466,12 +478,12 @@ const shown = new WeakMap();
 /** Replace a box's markup only when it changed. @param {HTMLElement} el @param {string} html */
 function setHtml(el, html) { if (shown.get(el) !== html) { el.innerHTML = html; shown.set(el, html); } }
 
-/** Draw the preview, chips and chord bar once per frame. Typing waits a moment, so a burst of keys draws once. @param {boolean} [typing] */
+/** Draw the preview, chips and chord bar once per frame. Short charts update fast; long ones wait a beat. @param {boolean} [typing] */
 function queueRender(typing = false) {
   if (renderQueued) return;
   renderQueued = true;
   const go = () => requestAnimationFrame(() => { renderQueued = false; if (!typing) syncBodyInput(); if (!previewHidden()) renderPreview(); updateMeta(); updateQuickstart(); renderChordBar(); });
-  if (typing) setTimeout(go, 80); else go();
+  if (typing) setTimeout(go, (body().value.length > 5000 ? 80 : 32)); else go();
 }
 
 /** Phones & split-pane tablets: work out the size at which the widest line fits, so chords stay over their words. */
@@ -554,14 +566,18 @@ function updateMeta() {
   requestAnimationFrame(syncTitleFull);
   const stats = $("editStats");
   if (stats) {
-    if (!s.body.trim()) { stats.textContent = ""; }
-    else {
-      const uc = uniqueChords(s.body, renderOptions(s)).length;
-      const sec = (s.body.match(/^##\s+\S/gm) || []).length;
-      stats.textContent = [
-        sec ? t(sec === 1 ? "sectionCount1" : "sectionsCount", sec === 1 ? "1 section" : "{n} sections", { n: sec }) : "",
-        uc ? t(uc === 1 ? "chordCount1" : "chordsCount", uc === 1 ? "1 chord" : "{n} chords", { n: uc }) : ""
-      ].filter(Boolean).join(" · ");
+    const sig = `${s.id}\u0000${s.updatedAt}\u0000${s.manualKey}\u0000${s.transpose}\u0000${s.capo}\u0000${store.settings.enharmonicPref}\u0000${s.body.length}`;
+    if (statsSig !== sig) {
+      statsSig = sig;
+      if (!s.body.trim()) { stats.textContent = ""; }
+      else {
+        const uc = uniqueChords(s.body, renderOptions(s)).length;
+        const sec = (s.body.match(/^##\s+\S/gm) || []).length;
+        stats.textContent = [
+          sec ? t(sec === 1 ? "sectionCount1" : "sectionsCount", sec === 1 ? "1 section" : "{n} sections", { n: sec }) : "",
+          uc ? t(uc === 1 ? "chordCount1" : "chordsCount", uc === 1 ? "1 chord" : "{n} chords", { n: uc }) : ""
+        ].filter(Boolean).join(" · ");
+      }
     }
   }
 }

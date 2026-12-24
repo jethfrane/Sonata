@@ -38,7 +38,7 @@
 .sync-nudge .btn.small { min-height: 30px; padding: 0 10px; font-size: 12px; flex: none; }
 .sync-nudge-close { width: 28px; height: 28px; flex: none; }
 
-.row { position: relative; display: flex; align-items: center; gap: 2px; padding: 8px 10px 8px 12px; border-bottom: 1px solid color-mix(in srgb, var(--line) 82%, transparent); transition: background .14s var(--ease); }
+.row { position: relative; display: flex; align-items: center; gap: 2px; padding: 8px 10px 8px 12px; border-bottom: 1px solid color-mix(in srgb, var(--line) 82%, transparent); transition: background .14s var(--ease); content-visibility: auto; contain-intrinsic-size: auto 72px; }
 .row:last-child { border-bottom: 0; }
 .row:hover { background: var(--surface-2); }
 .row.active { background: var(--accent-soft); }
@@ -107,6 +107,8 @@ html[data-theme="dark"] .meta-pill.pill-live { background: #133223; color: #6ee7
 .welcome-choice .icon { flex: none; width: 22px; height: 22px; margin-top: 1px; color: var(--accent-strong); }
 .welcome-choice b { display: block; font-size: var(--fs-md, 15px); font-weight: 700; }
 .welcome-choice small { display: block; margin-top: 3px; font-size: var(--fs-sm); line-height: 1.4; color: var(--text-2); }
+.welcome-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); }
+.welcome-foot .btn { color: var(--text-2); }
 
 /* ---------- Chart editor ---------- */
 #view-editor { padding: 20px var(--gutter) 28px; max-width: 1520px; margin: 0 auto; }

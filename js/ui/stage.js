@@ -71,7 +71,11 @@ export function initStage() {
   stage().addEventListener("pointermove", (e) => { if (e.pointerType === "mouse") wake(); });
   document.addEventListener("keydown", onKey);
   // Turning the phone changes the width, so the fitted size is worked out again.
-  window.addEventListener("resize", () => { if (open) { measureChrome(); fitWidth(); } });
+  let resizeRaf = 0;
+  window.addEventListener("resize", () => {
+    if (!open || resizeRaf) return;
+    resizeRaf = requestAnimationFrame(() => { resizeRaf = 0; if (open) { measureChrome(); fitWidth(); } });
+  }, { passive: true });
   // Full screen is a choice: a button (and the F key), never forced when the stage opens.
   $("stageFsBtn").addEventListener("click", toggleFullscreen);
   document.addEventListener("fullscreenchange", syncFullscreen);
@@ -79,10 +83,14 @@ export function initStage() {
   document.addEventListener("visibilitychange", () => { if (open && document.visibilityState === "visible") lockScreen(); });
   app.beatListeners.add((b) => {
     const el = $("stageBeat");
-    el.classList.remove("on", "down");
-    void el.offsetWidth;
-    el.classList.add("on");
-    if (b === 0) el.classList.add("down");
+    el.classList.toggle("down", b === 0);
+    if (typeof el.animate === "function") {
+      el.classList.add("on");
+      el.animate([{ opacity: 1, transform: "scale(1.28)" }, { opacity: 0.2, transform: "scale(0.9)" }], { duration: 220, easing: "ease-out" });
+    } else {
+      el.classList.remove("on");
+      requestAnimationFrame(() => el.classList.add("on"));
+    }
   });
   store.on("change", (/** @type {string} */ kind) => { if (open && kind !== "settings") renderStage(); });
   store.on("song-open", () => { if (open) { scroller().scrollTop = 0; renderStage(); } });

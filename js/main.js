@@ -256,7 +256,7 @@ function onDriveStatus(status) {
   if (p.picture && status !== "signed-out") {
     avatar.removeAttribute("data-icon");
     avatar.removeAttribute("data-icon-painted");
-    avatar.innerHTML = `<img src="${esc(p.picture)}" alt="" referrerpolicy="no-referrer">`;
+    avatar.innerHTML = `<img src="${esc(p.picture)}" alt="" decoding="async" referrerpolicy="no-referrer">`;
   } else {
     setIcon(avatar, "gdrive");
   }
@@ -381,14 +381,19 @@ function afterBoot() {
         localStorage.setItem("sonata_backup_nudged", String(Date.now()));
         toast(t("backupNudge", "Your {n} songs are only on this device. Back them up so you never lose them.", { n: real }), "info", { ms: 12000, action: t("backup", "Back up"), onAction: () => openBackup() });
       }
-      // First visit: offer the one-minute tour (never during automated tests, and never twice).
+      // First visit: offer the one-minute tour (never during automated tests, never over a dialog, and never while typing).
       const first = !localStorage.getItem("sonata_tour_seen") && !store.songs.length;
       const forced = new URLSearchParams(location.search).has("tour");
-      if (forced || (first && !navigator.webdriver && !isStageOpen() && !/** @type {HTMLDialogElement} */ ($("sheet")).open)) {
+      const activeTag = document.activeElement?.tagName || "";
+      const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(activeTag);
+      if (forced || (first && app.view === "songs" && !typing && !navigator.webdriver && !isStageOpen() && !/** @type {HTMLDialogElement} */ ($("sheet")).open)) {
         if (forced) history.replaceState(history.state, "", location.pathname);
         startTour();
       }
     } catch { /* storage blocked */ }
+    // Load non-critical global helpers once the first screen is idle.
+    import("./ui/contextmenu.js").then((m) => m.initGlobalMenus()).catch(() => {});
+    import("./agent.js").then((m) => m.initAgent()).catch(() => {});
   }, { timeout: 2500 });
 }
 
@@ -454,8 +459,8 @@ async function boot() {
   document.querySelectorAll("button[data-view]").forEach((b) => {
     const view = /** @type {View} */ (/** @type {HTMLElement} */ (b).dataset.view);
     b.addEventListener("click", () => show(view));
-    // Start fetching a screen as the finger or pointer reaches its tab, so it is there by the tap.
-    const warm = () => { if (view === "play") loadPlay(); else if (view === "theory") loadTheory(); else if (view === "chords" && !lazy.chords) chordsModule(); };
+    // Prefetch the chunk only as the pointer reaches a tab (defer heavy DOM init until click).
+    const warm = () => { if (view === "play") playModule(); else if (view === "theory") theoryModule(); else if (view === "chords" && !lazy.chords) chordsModule(); };
     b.addEventListener("pointerenter", warm, { passive: true });
     b.addEventListener("touchstart", warm, { passive: true });
     b.addEventListener("focus", warm);
@@ -464,8 +469,8 @@ async function boot() {
     const spec = /** @type {HTMLElement} */ (b).dataset.openTool || "";
     const warm = () => {
       if (spec === "chords") { if (!lazy.chords) chordsModule(); }
-      else if (spec === "theory" || spec === "key-finder") loadTheory();
-      else if (spec.startsWith("play:")) loadPlay();
+      else if (spec === "theory" || spec === "key-finder") theoryModule();
+      else if (spec.startsWith("play:")) playModule();
     };
     b.addEventListener("click", () => {
       if (spec === "chords") show("chords");
@@ -490,7 +495,7 @@ async function boot() {
     titleTimer = setTimeout(() => syncUrl("replace"), 700);
   });
   $("presentBtn").addEventListener("click", () => openStage());
-  $("presentBtn").addEventListener("pointerenter", () => { loadStage(); }, { passive: true });
+  $("presentBtn").addEventListener("pointerenter", () => { stageModule(); }, { passive: true });
   $("addLinksBtn").addEventListener("click", () => openLinksImport());
   // Pasting Sonata links into the song search offers to add them.
   $("librarySearch").addEventListener("paste", (e) => {
@@ -536,7 +541,6 @@ async function boot() {
     store.emit("song-open", store.active());
   });
   window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); /** @type {any} */ (app).installPrompt = e; });
-  import("./ui/contextmenu.js").then((m) => m.initGlobalMenus());
 
   onDriveStatus("signed-out");
   // Drive loads now only for someone who has signed in before; everyone else gets it when they open Backup.
@@ -573,7 +577,6 @@ async function boot() {
   watchErrors();
   // Caches from the hand-written service worker (v2 and older) are replaced by Workbox's.
   if ("caches" in window) caches.keys().then((keys) => keys.filter((k) => /^sonata-(cache-|v\d|fonts$)/.test(k)).forEach((k) => caches.delete(k))).catch(() => {});
-  import("./agent.js").then((m) => m.initAgent()).catch(() => {});
 }
 
 /**
