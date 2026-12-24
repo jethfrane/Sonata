@@ -229,7 +229,7 @@ ok((await p.getAttribute("#mediaPlayer iframe", "src") || "").startsWith("https:
   await p.click("#mpSize"); await p.waitForTimeout(250);
   const mini = await p.evaluate(() => { const b = document.getElementById("mediaPlayer"), v = b.querySelector(".mp-video").getBoundingClientRect(), r = b.getBoundingClientRect(); return { mode: b.dataset.mode, vw: v.width, h: r.height, in: r.right <= innerWidth && r.bottom <= innerHeight && r.left >= 0 }; });
   ok(mini.mode === "mini" && mini.vw >= 150 && mini.h < 140 && mini.in && await p.locator('#mediaPlayer iframe[data-same="1"]').count() === 1, `mini player: small, on screen, same video (${Math.round(mini.vw)}px wide, ${Math.round(mini.h)}px tall)`);
-  ok(await p.locator("#mpPlay").isVisible() && await p.locator("#mpClose").isVisible() && await p.locator("#mpSeek").isHidden(), "mini player keeps play, expand and close");
+  ok(await p.locator("#mpPlay").isVisible() && await p.locator("#mpClose").isVisible() && await p.locator("#mpSize").isVisible(), "mini player keeps play, expand and close");
   ok(await p.locator("#mpBack").isVisible() && await p.locator("#mpFwd").isVisible() && /5 seconds/.test(await p.getAttribute("#mpBack", "aria-label") || ""), "mini player has back and forward 5 seconds");
   ok(await p.evaluate(() => { const box = document.getElementById("mediaPlayer").getBoundingClientRect(); return [...document.querySelectorAll("#mediaPlayer .mp-ctrl > *")].filter((b) => b.getBoundingClientRect().width).every((b) => { const r = b.getBoundingClientRect(); return r.left >= box.left && r.right <= box.right + 0.5; }); }), "every mini player button sits inside the player");
   await p.click('.tab[data-view="editor"]'); await p.waitForTimeout(400);

@@ -108,7 +108,7 @@ html[data-theme="dark"] .meta-pill.pill-live { background: #133223; color: #6ee7
 .welcome-choice b { display: block; font-size: var(--fs-md, 15px); font-weight: 700; }
 .welcome-choice small { display: block; margin-top: 3px; font-size: var(--fs-sm); line-height: 1.4; color: var(--text-2); }
 .welcome-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); }
-.welcome-foot .btn { color: var(--text-2); }
+.welcome-foot .btn { color: var(--text-2); min-height: 44px; padding: 0 12px; }
 
 /* ---------- Chart editor ---------- */
 #view-editor { padding: 20px var(--gutter) 28px; max-width: 1520px; margin: 0 auto; }
@@ -183,7 +183,7 @@ html[data-theme="dark"] .key-pill { background: var(--surface-3); box-shadow: no
 .cp-bar { display: flex; gap: 6px; align-items: center; flex-wrap: nowrap; overflow-x: auto; margin-bottom: 8px; padding-bottom: 2px; scrollbar-width: none; }
 .cp-bar::-webkit-scrollbar { display: none; }
 .cp-bar > * { flex: none; }
-.cp-add { width: 186px; min-height: 34px; padding: 0 12px; border-radius: 999px; font-size: max(16px, var(--fs-sm)); font-weight: 550; }
+.cp-add { width: min(244px, 100%); min-height: 34px; padding: 0 12px; border-radius: 999px; font-size: max(16px, var(--fs-sm)); font-weight: 550; }
 .cp-step { font-family: var(--mono); font-weight: 700; padding: 0 10px; }
 .cp-chips { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 8px; scrollbar-width: none; }
 .cp-chips::-webkit-scrollbar { display: none; }
