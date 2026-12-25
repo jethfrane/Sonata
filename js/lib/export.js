@@ -882,13 +882,17 @@ export async function renderCheatSheetPngPages(sheet, o = {}) {
 
     // Footer
     ctx.fillStyle = "#d9dde6";
-    ctx.fillRect(pad, H - 76, cardW, 1.5);
+    ctx.fillRect(pad, H - 86, cardW, 1.5);
     ctx.fillStyle = "#5a6170";
-    ctx.font = `500 18px ${ui}`;
-    const leftFoot = pi === pages.length - 1 && sheet.footerNote ? `* ${sheet.footerNote}` : "sonata.jethrofrane.xyz";
-    ctx.fillText(leftFoot, pad, H - 40);
+    ctx.font = `500 17px ${ui}`;
+    if (pi === pages.length - 1 && sheet.footerNote) {
+      ctx.fillText(`* ${sheet.footerNote}`, pad, H - 56, cardW);
+      ctx.fillText("sonata.jethrofrane.xyz", pad, H - 28);
+    } else {
+      ctx.fillText("sonata.jethrofrane.xyz", pad, H - 40);
+    }
     ctx.textAlign = "right";
-    ctx.fillText(`Page ${pi + 1} of ${pages.length}  ·  Sonata`, W - pad, H - 40);
+    ctx.fillText(`Page ${pi + 1} of ${pages.length}  ·  Sonata`, W - pad, pi === pages.length - 1 && sheet.footerNote ? H - 28 : H - 40);
     ctx.textAlign = "left";
 
     return new Promise((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error("png"))), "image/png"));
