@@ -1259,6 +1259,9 @@ test("v7.4.0 Filipino i18n-fil.js covers all HTML and JS UI translation keys", (
 
 test("compact setlist cheat sheet groups multi-version songs and collapses repeats", async () => {
   const { buildCheatSheet, cheatSheetToText, normalizeBaseTitle } = await import("../js/core/cheatsheet.js");
+  const { buildLines } = await import("../js/core/chart.js");
+  const { parseKey } = await import("../js/core/music.js");
+  const keyG = parseKey("G:major");
   assert.equal(normalizeBaseTitle("O Come Let Us Adore Him (Amanda Cook / Bethel)"), "o come let us adore him");
   assert.equal(normalizeBaseTitle("O Come Let Us Adore Him - Hillsong"), "o come let us adore him");
   const sheet = buildCheatSheet("Line Up Dec 27, 2026 JOYFUL - Imat", [
@@ -1266,41 +1269,29 @@ test("compact setlist cheat sheet groups multi-version songs and collapses repea
       title: "Salamat sa Nagdaang Taon",
       artist: "Rommel & Susan Guevara",
       key: "G",
-      lines: [
-        { kind: "section", text: "Intro" },
-        { kind: "chords", text: "G C" },
-        { kind: "chords", text: "G C" },
-        { kind: "section", text: "Verse" },
-        { kind: "pair", segs: [{ ch: "G" }, { ch: "C" }, { ch: "G" }, { ch: "D" }] }
-      ]
+      lines: buildLines("## Intro\nG C\nG C\n\n## Verse\n[G]Lord I [C]thank you [G]for this [D]year", { mode: "chords", key: keyG, capo: 0, transpose: 0 })
     },
     {
       title: "O Come Let Us Adore Him (Amanda Cook / Bethel)",
       artist: "Amanda Cook / Bethel",
       key: "G",
-      lines: [
-        { kind: "section", text: "Verse 1" },
-        { kind: "chords", text: "G" },
-        { kind: "chords", text: "G D" }
-      ]
+      lines: buildLines("## Verse 1\nG\nG D", { mode: "chords-only", key: keyG, capo: 0, transpose: 0 })
     },
     {
       title: "O Come Let Us Adore Him (Hillsong)",
       artist: "Hillsong",
       key: "G",
-      lines: [
-        { kind: "section", text: "Intro" },
-        { kind: "chords", text: "G C2/G G" },
-        { kind: "chords", text: "G C2/G G" }
-      ]
+      lines: buildLines("## Intro\nG C2/G G\nG C2/G G\n> Order: Refrain > Chorus (x2)", { mode: "chords-only", key: keyG, capo: 0, transpose: 0 })
     }
   ]);
   assert.equal(sheet.variantGroups.length, 1);
   assert.equal(sheet.variantGroups[0].baseTitle, "o come let us adore him");
   assert.equal(sheet.variantGroups[0].count, 2);
   assert.equal(sheet.songs[0].rows[0].chords, "G C (x2)");
+  assert.equal(sheet.songs[0].rows[1].chords, "G C G D");
   assert.equal(sheet.songs[1].isVariant, true);
   assert.equal(sheet.songs[2].isVariant, true);
+  assert.equal(sheet.songs[2].orderNote, "Refrain > Chorus (x2)");
   assert.ok(sheet.subtitle.includes("All songs in Key of G"));
   const txt = cheatSheetToText(sheet);
   assert.ok(txt.includes("LINE UP DEC 27, 2026 JOYFUL - IMAT"));

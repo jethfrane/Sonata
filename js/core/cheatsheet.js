@@ -44,17 +44,24 @@ export function normalizeBaseTitle(title) {
 /** Extract compact chord tokens from a single rendered chart line. @param {any} line */
 function extractLineChords(line) {
   if (!line) return "";
-  if (line.kind === "pair" && Array.isArray(line.segs)) {
-    return line.segs
-      .map((/** @type {any} */ s) => String(s?.ch || "").trim())
-      .filter(Boolean)
-      .join(" ");
+  const kind = line.type || line.kind;
+  if (kind === "pair") {
+    if (typeof line.chords === "string") return line.chords.replace(/\s+/g, " ").trim();
+    if (Array.isArray(line.segs)) {
+      return line.segs
+        .map((/** @type {any} */ s) => String(s?.ch || "").trim())
+        .filter(Boolean)
+        .join(" ");
+    }
+    return "";
   }
-  if (line.kind === "chords" && typeof line.text === "string") {
-    return line.text.replace(/\s+/g, " ").trim();
+  if (kind === "chords") {
+    const raw = typeof line.chords === "string" ? line.chords : (typeof line.text === "string" ? line.text : "");
+    return raw.replace(/\s+/g, " ").trim();
   }
-  if (line.kind === "text" && typeof line.text === "string") {
-    const tokens = line.text.trim().split(/\s+/).filter(Boolean);
+  if (kind === "text" || kind === "lyric") {
+    const raw = typeof line.text === "string" ? line.text : (typeof line.lyrics === "string" ? line.lyrics : "");
+    const tokens = raw.trim().split(/\s+/).filter(Boolean);
     const chordCount = tokens.filter((/** @type {string} */ tk) => CHORD_TOKEN.test(tk)).length;
     if (tokens.length > 0 && chordCount / tokens.length >= 0.6) return tokens.join(" ");
   }
@@ -97,17 +104,18 @@ export function compactSectionRows(lines) {
 
   for (const line of lines || []) {
     if (!line) continue;
-    if (line.kind === "section") {
+    const kind = line.type || line.kind;
+    if (kind === "section") {
       flush();
       label = String(line.text || "Main").replace(/^#+\s*/, "").trim() || "Main";
       continue;
     }
-    if (line.kind === "note") {
+    if (kind === "note") {
       const txt = String(line.text || "").trim();
       if (/^order\s*:/i.test(txt)) orderNote = txt.replace(/^order\s*:\s*/i, "").trim();
       continue;
     }
-    if (line.kind === "blank" || line.kind === "hr") continue;
+    if (kind === "blank" || kind === "empty" || kind === "hr") continue;
     const ch = extractLineChords(line);
     if (ch) phrases.push(ch);
   }
@@ -132,12 +140,13 @@ export function buildCheatSheet(title, docs, opts = {}) {
     const isVariant = (counts.get(baseTitle) || 0) > 1;
     const { rows, orderNote } = compactSectionRows(d.lines);
     const versionLabel = [d.artist, d.creator ? `arr. ${d.creator}` : ""].filter(Boolean).join(" · ");
+    const cleanKey = String(d.key || "").replace(/:major$/i, "").replace(/:minor$/i, "m").trim();
     return {
       title: d.title,
       baseTitle,
       artist: d.artist || "",
       versionLabel,
-      key: d.key || "",
+      key: cleanKey,
       capo: Number(d.capo) || 0,
       bpm: Number(d.bpm) || 0,
       rows,
