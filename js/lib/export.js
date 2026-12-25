@@ -631,3 +631,268 @@ export async function renderPngPages(doc, o = {}) {
 
 /** The first page only (kept for callers that want a single image). @param {ExportDoc} doc @param {PngOptions} [o] */
 export async function renderPng(doc, o = {}) { return (await renderPngPages(doc, o))[0]; }
+
+/**
+ * Render a compact setlist cheat sheet as Messenger-friendly 9:16 PNG pages (1080×1920).
+ * Never splits a song card across pages; automatically starts a new page when needed.
+ * @param {import("../core/cheatsheet.js").CheatSheet} sheet
+ * @param {{ accent?: string }} [o]
+ * @returns {Promise<Blob[]>}
+ */
+export async function renderCheatSheetPngPages(sheet, o = {}) {
+  const ui = "'Inter Variable', Inter, system-ui, -apple-system, sans-serif";
+  const mono = "'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, Menlo, monospace";
+  if (typeof document !== "undefined" && document.fonts) {
+    await Promise.all([
+      document.fonts.load(`700 28px ${mono}`),
+      document.fonts.load(`800 40px ${ui}`),
+      document.fonts.load(`700 28px ${ui}`),
+      document.fonts.load(`600 22px ${ui}`)
+    ]).catch(() => {});
+  }
+  const ink = accentInk(o.accent);
+  const accent = `rgb(${ink.join(",")})`;
+  const tint = `rgba(${ink.join(",")},0.11)`;
+  const W = 1080, H = 1920, pad = 56, cardW = W - pad * 2, innerW = cardW - 56;
+  const probe = /** @type {CanvasRenderingContext2D} */ (document.createElement("canvas").getContext("2d"));
+
+  /** @param {string} text @param {string} font @param {number} maxW */
+  const wrapText = (text, font, maxW) => {
+    probe.font = font;
+    const words = String(text || "").split(/\s+/).filter(Boolean);
+    /** @type {string[]} */
+    const lines = [];
+    let cur = "";
+    for (const w of words) {
+      const next = cur ? `${cur}  ${w}` : w;
+      if (probe.measureText(next).width > maxW && cur) { lines.push(cur); cur = w; } else cur = next;
+    }
+    if (cur) lines.push(cur);
+    return lines.length ? lines : [""];
+  };
+
+  const chordFont = `700 27px ${mono}`;
+  const orderFont = `600 23px ${ui}`;
+
+  /** Measure a song card cleanly before paginating. @param {import("../core/cheatsheet.js").CheatSong} s */
+  const measureCard = (s) => {
+    const headH = s.versionLabel ? 104 : 78;
+    const rows = s.rows.map((r) => {
+      const lines = wrapText(r.chords.replace(/\s*\|\s*/g, " | "), chordFont, innerW);
+      return { label: r.label, lines, isOrder: false, h: 42 + lines.length * 40 + 18 };
+    });
+    if (s.orderNote) {
+      const lines = wrapText(s.orderNote, orderFont, innerW);
+      rows.push({ label: "Order", lines, isOrder: true, h: 42 + lines.length * 34 + 18 });
+    }
+    const h = headH + rows.reduce((a, r) => a + r.h, 0);
+    return { song: s, headH, rows, h };
+  };
+
+  const praise = sheet.songs.filter((s) => s.group === "praise");
+  const worship = sheet.songs.filter((s) => s.group === "worship");
+  const other = sheet.songs.filter((s) => s.group === "main");
+  const grouped = praise.length > 0 && worship.length > 0;
+  /** @type {({ kind: "group", label: string, h: number } | { kind: "card", card: ReturnType<typeof measureCard>, h: number })[]} */
+  const blocks = [];
+  if (grouped) {
+    blocks.push({ kind: "group", label: "PRAISE / FAST", h: 52 });
+    for (const s of [...praise, ...other]) { const c = measureCard(s); blocks.push({ kind: "card", card: c, h: c.h }); }
+    blocks.push({ kind: "group", label: "WORSHIP / SLOW", h: 52 });
+    for (const s of worship) { const c = measureCard(s); blocks.push({ kind: "card", card: c, h: c.h }); }
+  } else {
+    for (const s of sheet.songs) { const c = measureCard(s); blocks.push({ kind: "card", card: c, h: c.h }); }
+  }
+
+  const headFirst = 178, headRest = 114, footH = 104, gap = 24;
+  /** @type {typeof blocks[]} */
+  const pages = [];
+  /** @type {typeof blocks} */
+  let cur = [];
+  let yUsed = 0;
+  const limit = () => H - (pages.length === 0 ? headFirst : headRest) - footH;
+
+  for (let i = 0; i < blocks.length; i++) {
+    const b = blocks[i];
+    const nextNeed = b.kind === "group" && blocks[i + 1] ? b.h + gap + blocks[i + 1].h : b.h;
+    if (cur.length > 0 && yUsed + nextNeed > limit()) {
+      pages.push(cur);
+      cur = [];
+      yUsed = 0;
+    }
+    cur.push(b);
+    yUsed += b.h + gap;
+  }
+  if (cur.length) pages.push(cur);
+
+  /** @param {CanvasRenderingContext2D} ctx @param {number} x @param {number} y @param {number} w @param {number} h @param {number} r */
+  const rrect = (ctx, x, y, w, h, r) => {
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, h, r);
+  };
+
+  /** @param {CanvasRenderingContext2D} ctx @param {string} line @param {number} x @param {number} y */
+  const drawChordLine = (ctx, line, x, y) => {
+    ctx.font = chordFont;
+    let cx = x;
+    const tokens = line.split(/\s+/).filter(Boolean);
+    for (const tk of tokens) {
+      if (tk === "|") {
+        cx += 6;
+        ctx.fillStyle = "#9aa2b1";
+        ctx.fillText("|", cx, y);
+        cx += ctx.measureText("|").width + 18;
+      } else if (/^\(x\d+\)$/.test(tk)) {
+        ctx.font = `700 22px ${ui}`;
+        const tw = ctx.measureText(tk).width;
+        rrect(ctx, cx, y - 22, tw + 16, 28, 7);
+        ctx.fillStyle = tint;
+        ctx.fill();
+        ctx.fillStyle = accent;
+        ctx.fillText(tk, cx + 8, y - 1);
+        cx += tw + 30;
+        ctx.font = chordFont;
+      } else {
+        ctx.fillStyle = "#141820";
+        ctx.fillText(tk, cx, y);
+        cx += ctx.measureText(tk).width + 20;
+      }
+    }
+  };
+
+  /** @type {Promise<Blob>[]} */
+  const blobs = pages.map((pageBlocks, pi) => {
+    const c = document.createElement("canvas");
+    c.width = W;
+    c.height = H;
+    const ctx = /** @type {CanvasRenderingContext2D} */ (c.getContext("2d"));
+    ctx.fillStyle = "#f5f7fb";
+    ctx.fillRect(0, 0, W, H);
+
+    // Top bar
+    ctx.fillStyle = accent;
+    ctx.fillRect(0, 0, W, 10);
+
+    let y = 64;
+    ctx.textBaseline = "alphabetic";
+    ctx.fillStyle = accent;
+    ctx.font = pi === 0 ? `800 38px ${ui}` : `800 28px ${ui}`;
+    ctx.fillText(sheet.title.toUpperCase(), pad, y);
+    if (pi === 0) {
+      ctx.fillStyle = "#5a6170";
+      ctx.font = `500 22px ${ui}`;
+      ctx.fillText(sheet.subtitle, pad, y + 38);
+      ctx.fillStyle = accent;
+      ctx.fillRect(pad, y + 58, cardW, 3);
+      y = headFirst;
+    } else {
+      ctx.fillStyle = "#5a6170";
+      ctx.font = `600 20px ${ui}`;
+      ctx.textAlign = "right";
+      ctx.fillText(`Page ${pi + 1} of ${pages.length}`, W - pad, y);
+      ctx.textAlign = "left";
+      ctx.fillStyle = "#d9dde6";
+      ctx.fillRect(pad, y + 20, cardW, 2);
+      y = headRest;
+    }
+
+    for (const b of pageBlocks) {
+      if (b.kind === "group") {
+        ctx.fillStyle = accent;
+        ctx.font = `800 22px ${ui}`;
+        ctx.fillText(b.label, pad, y + 30);
+        ctx.fillStyle = "#d9dde6";
+        ctx.fillRect(pad, y + 42, cardW, 2);
+        y += b.h + gap - 6;
+        continue;
+      }
+      const { song, headH, rows, h } = b.card;
+      // Card container
+      ctx.save();
+      rrect(ctx, pad, y, cardW, h, 16);
+      ctx.fillStyle = "#ffffff";
+      ctx.fill();
+      ctx.lineWidth = song.isVariant ? 3 : 2;
+      ctx.strokeStyle = song.isVariant ? accent : "#dde1ea";
+      ctx.stroke();
+      ctx.clip();
+
+      // Header bar
+      ctx.fillStyle = accent;
+      ctx.fillRect(pad, y, cardW, headH);
+      ctx.fillStyle = "#ffffff";
+      ctx.font = `800 28px ${ui}`;
+      ctx.fillText(song.title, pad + 24, y + 46);
+      if (song.versionLabel) {
+        ctx.fillStyle = "rgba(255,255,255,0.88)";
+        ctx.font = `500 20px ${ui}`;
+        ctx.fillText(song.versionLabel, pad + 24, y + 80);
+      }
+      if (song.key) {
+        const badge = `KEY: ${song.key}${song.capo ? ` · C${song.capo}` : ""}`;
+        ctx.font = `800 22px ${ui}`;
+        const bw = ctx.measureText(badge).width + 28;
+        const bx = pad + cardW - 24 - bw;
+        const by = y + Math.round((headH - 42) / 2);
+        rrect(ctx, bx, by, bw, 42, 10);
+        ctx.fillStyle = "#ffffff";
+        ctx.fill();
+        ctx.fillStyle = "#141820";
+        ctx.fillText(badge, bx + 14, by + 29);
+      }
+
+      // Section rows
+      let ry = y + headH;
+      rows.forEach((r, ri) => {
+        if (ri % 2 === 1) {
+          ctx.fillStyle = "#f9fafc";
+          ctx.fillRect(pad, ry, cardW, r.h);
+        }
+        if (ri > 0) {
+          ctx.fillStyle = "#e6e9f0";
+          ctx.fillRect(pad, ry, cardW, 1.5);
+        }
+        // Section pill
+        ctx.font = `800 18px ${ui}`;
+        const lbl = r.label.toUpperCase();
+        const lw = ctx.measureText(lbl).width + 20;
+        rrect(ctx, pad + 24, ry + 12, lw, 28, 7);
+        ctx.fillStyle = tint;
+        ctx.fill();
+        ctx.fillStyle = accent;
+        ctx.fillText(lbl, pad + 34, ry + 32);
+
+        let ly = ry + 72;
+        for (const ln of r.lines) {
+          if (r.isOrder) {
+            ctx.font = orderFont;
+            ctx.fillStyle = "#1c2027";
+            ctx.fillText(ln, pad + 24, ly);
+            ly += 34;
+          } else {
+            drawChordLine(ctx, ln, pad + 24, ly);
+            ly += 40;
+          }
+        }
+        ry += r.h;
+      });
+      ctx.restore();
+      y += h + gap;
+    }
+
+    // Footer
+    ctx.fillStyle = "#d9dde6";
+    ctx.fillRect(pad, H - 76, cardW, 1.5);
+    ctx.fillStyle = "#5a6170";
+    ctx.font = `500 18px ${ui}`;
+    const leftFoot = pi === pages.length - 1 && sheet.footerNote ? `* ${sheet.footerNote}` : "sonata.jethrofrane.xyz";
+    ctx.fillText(leftFoot, pad, H - 40);
+    ctx.textAlign = "right";
+    ctx.fillText(`Page ${pi + 1} of ${pages.length}  ·  Sonata`, W - pad, H - 40);
+    ctx.textAlign = "left";
+
+    return new Promise((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error("png"))), "image/png"));
+  });
+
+  return Promise.all(blobs);
+}

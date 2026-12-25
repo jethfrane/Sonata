@@ -277,6 +277,12 @@ export function openCheatSheet(setId) {
         if (await copyText(cheatSheetToText(sheet))) toast(t("copied", "Copied"), "success");
         return false;
       } },
+      { label: t("pngCheat", "9:16 PNG"), onClick: async () => {
+        const { renderCheatSheetPngPages } = await import("../lib/export.js");
+        const pages = await renderCheatSheetPngPages(sheet, { accent: accent() });
+        openPngPreview(sheet.title, pages, setId);
+        return false;
+      } },
       { label: t("printCheat", "Print 1-page sheet"), kind: "primary", onClick: () => { printCheatSheet(setId, unisonKey); } }
     ]
   });

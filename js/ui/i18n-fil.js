@@ -9,6 +9,7 @@ const FIL = {
   unisonKey: "Isang key",
   unisonKeyAll: "Lahat sa {k}",
   unisonKeyOriginal: "Orihinal na mga key",
+  pngCheat: "9:16 PNG",
   copyText: "Kopyahin ang text",
   printCheat: "I-print (1 pahina)",
   help: "Tulong",
