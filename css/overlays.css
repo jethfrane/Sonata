@@ -163,23 +163,27 @@ html[data-theme="dark"] .toast-action { color: var(--accent-strong); }
 }
 
 /* ---------- Compact Setlist Cheat Sheet ---------- */
-.cs-preview { max-height: 70vh; overflow: auto; padding: 4px 2px; }
+.cs-toolbar { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-bottom: 8px; font: 600 12px/1 var(--ui); color: var(--muted); }
+.cs-toolbar .select { width: auto; min-height: 32px; padding: 0 28px 0 10px; font-size: 12px; }
+.cs-preview { max-height: 68vh; overflow: auto; padding: 4px 2px; }
 .cs-sheet { color: var(--ink); font-family: var(--ui); }
-.cs-head { border-bottom: 2px solid var(--ink); padding-bottom: 6px; margin-bottom: 10px; }
-.cs-head h2 { margin: 0; font: 800 18px/1.15 var(--ui); letter-spacing: 0.02em; text-transform: uppercase; }
+.cs-head { border-bottom: 2px solid var(--accent-strong, var(--ink)); padding-bottom: 6px; margin-bottom: 10px; }
+.cs-head h2 { margin: 0; font: 800 18px/1.15 var(--ui); letter-spacing: 0.02em; text-transform: uppercase; color: var(--accent-strong, var(--ink)); }
 .cs-sub { margin: 3px 0 0; font: 500 11px/1.3 var(--ui); color: var(--muted); }
 .cs-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; align-items: start; }
-.cs-card { border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--surface); break-inside: avoid; }
+.cs-col { display: grid; gap: 10px; align-content: start; }
+.cs-col-head { margin: 0 0 -2px; font: 800 11px/1 var(--ui); letter-spacing: 0.06em; color: var(--accent-strong, var(--ink)); border-bottom: 1.5px solid var(--line); padding-bottom: 4px; text-transform: uppercase; }
+.cs-card { border: 1px solid var(--line); border-radius: 6px; overflow: hidden; background: var(--surface); break-inside: avoid; }
 .cs-card.cs-variant { border-color: var(--accent); }
-.cs-card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; padding: 6px 8px; background: var(--ink); color: #fff; }
+.cs-card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; padding: 6px 8px; background: var(--accent-strong, var(--ink)); color: #fff; }
 .cs-card-title { display: grid; min-width: 0; }
 .cs-card-title strong { font: 700 12px/1.2 var(--ui); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.cs-ver { font: 500 10px/1.2 var(--ui); opacity: 0.85; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cs-ver { font: 500 10px/1.2 var(--ui); opacity: 0.88; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cs-key { flex: 0 0 auto; font: 800 10px/1 var(--ui); padding: 3px 6px; border-radius: 4px; background: #fff; color: var(--ink); white-space: nowrap; }
 .cs-rows { margin: 0; padding: 0; }
-.cs-row { display: grid; grid-template-columns: 74px minmax(0, 1fr); gap: 6px; padding: 3px 8px; border-top: 1px solid var(--line); align-items: baseline; }
+.cs-row { display: grid; grid-template-columns: 78px minmax(0, 1fr); gap: 8px; padding: 3px 8px; border-top: 1px solid var(--line); align-items: baseline; }
 .cs-row:first-child { border-top: 0; }
-.cs-row dt { font: 700 10px/1.3 var(--ui); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cs-row dt { font: 700 10px/1.3 var(--ui); color: var(--ink); background: var(--accent-soft, rgba(59, 91, 219, 0.08)); border-radius: 3px; padding: 1px 5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cs-row dd { margin: 0; font: 700 11px/1.35 var(--mono); color: var(--ink); word-break: break-word; }
 .cs-row.cs-order dd { font-family: var(--ui); font-weight: 600; }
 .cs-foot { margin: 10px 0 0; font: 500 10px/1.35 var(--ui); color: var(--muted); border-top: 1px solid var(--line); padding-top: 6px; }

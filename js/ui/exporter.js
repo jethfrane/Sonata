@@ -4,7 +4,7 @@ import { $, esc, icon, download, slug, openSheet, toast, copyText } from "./dom.
 import { t } from "./i18n.js";
 import { openShare } from "./sheets-lazy.js";
 import { store, soundingKey, shapeKey, renderOptions, effectiveCapo } from "./ctx.js";
-import { keyShort, pretty } from "../core/music.js";
+import { keyShort, pretty, parseKey } from "../core/music.js";
 import { buildLines, linesToHtml } from "../core/chart.js";
 import { buildCheatSheet, cheatSheetToText } from "../core/cheatsheet.js";
 import { packSong, packSet, qrUrl } from "../core/share.js";
@@ -161,9 +161,46 @@ export function printChart(o, setId) {
   setTimeout(() => window.print(), 50);
 }
 
-/** @param {import("../core/cheatsheet.js").CheatSheet} sheet */
-function cheatSheetHtml(sheet) {
-  const cards = sheet.songs.map((s) => `<article class="cs-card${s.isVariant ? " cs-variant" : ""}">
+const UNISON_KEYS = ["", "C", "Db", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"];
+
+/** Build docs for the compact cheat sheet, optionally transposing every song to one unison concert key. @param {string} [setId] @param {string} [unisonKey] */
+function cheatDocs(setId, unisonKey = "") {
+  const set = setId ? store.setlists.find((x) => x.id === setId) : null;
+  const cur = set ? { set, songs: store.setlistSongs(set) } : store.currentSetlist();
+  const entries = cur
+    ? store.setlistSlots(cur.set).map(({ song, item }) => ({ song, item }))
+    : [store.active()].filter(Boolean).map((song) => ({ song: /** @type {import("../core/store.js").Song} */ (song), item: null }));
+  const target = unisonKey ? parseKey(`${unisonKey}:major`) : null;
+  return entries.map(({ song, item }) => {
+    const baseOpts = renderOptions(song, "chords-only", item);
+    const curSound = soundingKey(song, item);
+    let opts = baseOpts;
+    let displayKey = pretty(keyShort(curSound));
+    let displayCapo = effectiveCapo(song, item);
+    if (target) {
+      let delta = ((target.tonic - curSound.tonic) % 12 + 12) % 12;
+      if (delta > 6) delta -= 12;
+      opts = { ...baseOpts, transpose: (baseOpts.transpose || 0) + delta, capo: 0 };
+      displayKey = pretty(keyShort(target));
+      displayCapo = 0;
+    }
+    return {
+      title: song.title,
+      artist: song.artist,
+      creator: song.creator,
+      key: displayKey,
+      capo: displayCapo,
+      bpm: song.bpm,
+      genre: song.genre,
+      mood: song.mood,
+      lines: buildLines(song.body, opts)
+    };
+  });
+}
+
+/** @param {import("../core/cheatsheet.js").CheatSong} s */
+function cheatCardHtml(s) {
+  return `<article class="cs-card${s.isVariant ? " cs-variant" : ""}">
     <header class="cs-card-head">
       <div class="cs-card-title">
         <strong>${esc(s.title)}</strong>
@@ -175,44 +212,79 @@ function cheatSheetHtml(sheet) {
       ${s.rows.map((r) => `<div class="cs-row"><dt>${esc(r.label)}</dt><dd>${esc(r.chords)}</dd></div>`).join("")}
       ${s.orderNote ? `<div class="cs-row cs-order"><dt>Order</dt><dd>${esc(s.orderNote)}</dd></div>` : ""}
     </dl>
-  </article>`).join("");
+  </article>`;
+}
+
+/** @param {import("../core/cheatsheet.js").CheatSheet} sheet */
+function cheatSheetHtml(sheet) {
+  const praise = sheet.songs.filter((s) => s.group === "praise");
+  const worship = sheet.songs.filter((s) => s.group === "worship");
+  const other = sheet.songs.filter((s) => s.group === "main");
+  const grouped = praise.length > 0 && worship.length > 0;
+  const gridHtml = grouped
+    ? `<div class="cs-grid cs-grid-grouped">
+        <div class="cs-col">
+          <h3 class="cs-col-head">PRAISE / FAST</h3>
+          ${praise.map(cheatCardHtml).join("")}
+          ${other.map(cheatCardHtml).join("")}
+        </div>
+        <div class="cs-col">
+          <h3 class="cs-col-head">WORSHIP / SLOW</h3>
+          ${worship.map(cheatCardHtml).join("")}
+        </div>
+      </div>`
+    : `<div class="cs-grid">${sheet.songs.map(cheatCardHtml).join("")}</div>`;
   return `<section class="cs-sheet">
     <header class="cs-head">
       <h2>${esc(sheet.title)}</h2>
       <p class="cs-sub">${esc(sheet.subtitle)}</p>
     </header>
-    <div class="cs-grid">${cards}</div>
+    ${gridHtml}
     ${sheet.footerNote ? `<p class="cs-foot">* ${esc(sheet.footerNote)}</p>` : ""}
   </section>`;
 }
 
-/** Open an on-screen 2-column compact setlist cheat sheet with Copy & Print (1-page) actions. @param {string} [setId] */
+/** Open an on-screen 2-column compact setlist cheat sheet with Unison Key transpose, Copy & Print (1-page) actions. @param {string} [setId] */
 export function openCheatSheet(setId) {
   const set = setId ? store.setlists.find((x) => x.id === setId) : store.currentSetlist()?.set || null;
-  const docs = exportDocs(setId);
-  if (!docs.length) return;
-  const sheet = buildCheatSheet(set?.title || docs[0].title, docs);
-  openSheet({
+  let unisonKey = "";
+  const build = () => {
+    const docs = cheatDocs(setId, unisonKey);
+    return buildCheatSheet(set?.title || docs[0]?.title || "Setlist", docs);
+  };
+  let sheet = build();
+  if (!sheet.songs.length) return;
+  const keySelect = `<label class="cs-toolbar">
+    <span>${esc(t("unisonKey", "Unison key"))}</span>
+    <select class="select" id="csUnisonKey">${UNISON_KEYS.map((k) => `<option value="${k}">${k ? esc(t("unisonKeyAll", "All in {k}", { k })) : esc(t("unisonKeyOriginal", "Original keys"))}</option>`).join("")}</select>
+  </label>`;
+  const body = openSheet({
     title: t("cheatSheetTitle", "Compact cheat sheet"),
     wide: true,
     focus: false,
     className: "cs-dialog",
-    body: `<div class="cs-preview">${cheatSheetHtml(sheet)}</div>`,
+    body: `${keySelect}<div class="cs-preview" id="csPreview">${cheatSheetHtml(sheet)}</div>`,
     actions: [
       { label: t("back", "Back"), kind: "ghost", onClick: () => { openShare(setId); return false; } },
       { label: t("copyText", "Copy text"), onClick: async () => {
         if (await copyText(cheatSheetToText(sheet))) toast(t("copied", "Copied"), "success");
         return false;
       } },
-      { label: t("printCheat", "Print 1-page sheet"), kind: "primary", onClick: () => { printCheatSheet(setId); } }
+      { label: t("printCheat", "Print 1-page sheet"), kind: "primary", onClick: () => { printCheatSheet(setId, unisonKey); } }
     ]
+  });
+  body.querySelector("#csUnisonKey")?.addEventListener("change", (e) => {
+    unisonKey = /** @type {HTMLSelectElement} */ (e.target).value;
+    sheet = build();
+    const preview = body.querySelector("#csPreview");
+    if (preview) preview.innerHTML = cheatSheetHtml(sheet);
   });
 }
 
-/** Print the compact setlist cheat sheet on one clean page. @param {string} [setId] */
-export function printCheatSheet(setId) {
+/** Print the compact setlist cheat sheet on one clean page. @param {string} [setId] @param {string} [unisonKey] */
+export function printCheatSheet(setId, unisonKey = "") {
   const set = setId ? store.setlists.find((x) => x.id === setId) : store.currentSetlist()?.set || null;
-  const docs = exportDocs(setId);
+  const docs = cheatDocs(setId, unisonKey);
   if (!docs.length) return;
   const sheet = buildCheatSheet(set?.title || docs[0].title, docs);
   const area = $("printArea");

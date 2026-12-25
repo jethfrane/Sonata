@@ -14,6 +14,7 @@
  *   key: string,
  *   capo: number,
  *   bpm: number,
+ *   group: "praise" | "worship" | "main",
  *   rows: CheatRow[],
  *   orderNote: string,
  *   isVariant: boolean
@@ -123,10 +124,21 @@ export function compactSectionRows(lines) {
   return { rows, orderNote };
 }
 
+/** Classify a song into Praise/Fast vs Worship/Slow for 2-column grouping. @param {{ genre?: string, mood?: string, bpm?: number | null }} d @returns {"praise" | "worship" | "main"} */
+export function classifyEnergyGroup(d) {
+  const txt = `${d.genre || ""} ${d.mood || ""}`.toLowerCase();
+  if (/\b(praise|fast|joyful|upbeat|celebration)\b/.test(txt)) return "praise";
+  if (/\b(worship|slow|solemn|ballad|devotional|acoustic)\b/.test(txt)) return "worship";
+  const bpm = Number(d.bpm) || 0;
+  if (bpm >= 100) return "praise";
+  if (bpm > 0 && bpm < 100) return "worship";
+  return "main";
+}
+
 /**
  * Build a full compact setlist cheat sheet ready for HTML preview, print, or plain-text copy.
  * @param {string} title
- * @param {{ title: string, artist?: string, creator?: string, key?: string, capo?: number, bpm?: number | null, lines: any[] }[]} docs
+ * @param {{ title: string, artist?: string, creator?: string, key?: string, capo?: number, bpm?: number | null, genre?: string, mood?: string, lines: any[] }[]} docs
  * @param {{ subtitle?: string, footerNote?: string }} [opts]
  * @returns {CheatSheet}
  */
@@ -149,6 +161,7 @@ export function buildCheatSheet(title, docs, opts = {}) {
       key: cleanKey,
       capo: Number(d.capo) || 0,
       bpm: Number(d.bpm) || 0,
+      group: classifyEnergyGroup(d),
       rows,
       orderNote,
       isVariant
