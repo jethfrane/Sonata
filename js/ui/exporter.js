@@ -1,11 +1,12 @@
 // @ts-check
 // PDF, PNG, TXT and print. The PDF/PNG and QR code libraries load only when used.
-import { $, esc, icon, download, slug, openSheet, toast } from "./dom.js";
+import { $, esc, icon, download, slug, openSheet, toast, copyText } from "./dom.js";
 import { t } from "./i18n.js";
 import { openShare } from "./sheets-lazy.js";
 import { store, soundingKey, shapeKey, renderOptions, effectiveCapo } from "./ctx.js";
 import { keyShort, pretty } from "../core/music.js";
 import { buildLines, linesToHtml } from "../core/chart.js";
+import { buildCheatSheet, cheatSheetToText } from "../core/cheatsheet.js";
 import { packSong, packSet, qrUrl } from "../core/share.js";
 import { liveSetUrl } from "./liveset.js";
 
@@ -157,5 +158,65 @@ export function printChart(o, setId) {
   area.innerHTML = docs.map((d) => `<article class="print-song"><h1>${esc(d.title)}</h1>
     <p class="print-meta">${esc([d.artist ? `by ${d.artist}` : "", d.creator ? `arr. ${d.creator}` : "", d.meta].filter(Boolean).join("  ·  "))}</p>
     <div class="chart print-chart">${linesToHtml(d.lines)}</div></article>`).join("");
+  setTimeout(() => window.print(), 50);
+}
+
+/** @param {import("../core/cheatsheet.js").CheatSheet} sheet */
+function cheatSheetHtml(sheet) {
+  const cards = sheet.songs.map((s) => `<article class="cs-card${s.isVariant ? " cs-variant" : ""}">
+    <header class="cs-card-head">
+      <div class="cs-card-title">
+        <strong>${esc(s.title)}</strong>
+        ${s.versionLabel ? `<span class="cs-ver">${esc(s.versionLabel)}</span>` : ""}
+      </div>
+      ${s.key ? `<span class="cs-key">KEY: ${esc(s.key)}${s.capo ? ` · C${s.capo}` : ""}</span>` : ""}
+    </header>
+    <dl class="cs-rows">
+      ${s.rows.map((r) => `<div class="cs-row"><dt>${esc(r.label)}</dt><dd>${esc(r.chords)}</dd></div>`).join("")}
+      ${s.orderNote ? `<div class="cs-row cs-order"><dt>Order</dt><dd>${esc(s.orderNote)}</dd></div>` : ""}
+    </dl>
+  </article>`).join("");
+  return `<section class="cs-sheet">
+    <header class="cs-head">
+      <h2>${esc(sheet.title)}</h2>
+      <p class="cs-sub">${esc(sheet.subtitle)}</p>
+    </header>
+    <div class="cs-grid">${cards}</div>
+    ${sheet.footerNote ? `<p class="cs-foot">* ${esc(sheet.footerNote)}</p>` : ""}
+  </section>`;
+}
+
+/** Open an on-screen 2-column compact setlist cheat sheet with Copy & Print (1-page) actions. @param {string} [setId] */
+export function openCheatSheet(setId) {
+  const set = setId ? store.setlists.find((x) => x.id === setId) : store.currentSetlist()?.set || null;
+  const docs = exportDocs(setId);
+  if (!docs.length) return;
+  const sheet = buildCheatSheet(set?.title || docs[0].title, docs);
+  openSheet({
+    title: t("cheatSheetTitle", "Compact cheat sheet"),
+    wide: true,
+    focus: false,
+    className: "cs-dialog",
+    body: `<div class="cs-preview">${cheatSheetHtml(sheet)}</div>`,
+    actions: [
+      { label: t("back", "Back"), kind: "ghost", onClick: () => { openShare(setId); return false; } },
+      { label: t("copyText", "Copy text"), onClick: async () => {
+        if (await copyText(cheatSheetToText(sheet))) toast(t("copied", "Copied"), "success");
+        return false;
+      } },
+      { label: t("printCheat", "Print 1-page sheet"), kind: "primary", onClick: () => { printCheatSheet(setId); } }
+    ]
+  });
+}
+
+/** Print the compact setlist cheat sheet on one clean page. @param {string} [setId] */
+export function printCheatSheet(setId) {
+  const set = setId ? store.setlists.find((x) => x.id === setId) : store.currentSetlist()?.set || null;
+  const docs = exportDocs(setId);
+  if (!docs.length) return;
+  const sheet = buildCheatSheet(set?.title || docs[0].title, docs);
+  const area = $("printArea");
+  area.style.setProperty("--print-cols", "2");
+  area.innerHTML = cheatSheetHtml(sheet);
   setTimeout(() => window.print(), 50);
 }

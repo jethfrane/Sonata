@@ -1257,6 +1257,57 @@ test("v7.4.0 Filipino i18n-fil.js covers all HTML and JS UI translation keys", (
   }
 });
 
+test("compact setlist cheat sheet groups multi-version songs and collapses repeats", async () => {
+  const { buildCheatSheet, cheatSheetToText, normalizeBaseTitle } = await import("../js/core/cheatsheet.js");
+  assert.equal(normalizeBaseTitle("O Come Let Us Adore Him (Amanda Cook / Bethel)"), "o come let us adore him");
+  assert.equal(normalizeBaseTitle("O Come Let Us Adore Him - Hillsong"), "o come let us adore him");
+  const sheet = buildCheatSheet("Line Up Dec 27, 2026 JOYFUL - Imat", [
+    {
+      title: "Salamat sa Nagdaang Taon",
+      artist: "Rommel & Susan Guevara",
+      key: "G",
+      lines: [
+        { kind: "section", text: "Intro" },
+        { kind: "chords", text: "G C" },
+        { kind: "chords", text: "G C" },
+        { kind: "section", text: "Verse" },
+        { kind: "pair", segs: [{ ch: "G" }, { ch: "C" }, { ch: "G" }, { ch: "D" }] }
+      ]
+    },
+    {
+      title: "O Come Let Us Adore Him (Amanda Cook / Bethel)",
+      artist: "Amanda Cook / Bethel",
+      key: "G",
+      lines: [
+        { kind: "section", text: "Verse 1" },
+        { kind: "chords", text: "G" },
+        { kind: "chords", text: "G D" }
+      ]
+    },
+    {
+      title: "O Come Let Us Adore Him (Hillsong)",
+      artist: "Hillsong",
+      key: "G",
+      lines: [
+        { kind: "section", text: "Intro" },
+        { kind: "chords", text: "G C2/G G" },
+        { kind: "chords", text: "G C2/G G" }
+      ]
+    }
+  ]);
+  assert.equal(sheet.variantGroups.length, 1);
+  assert.equal(sheet.variantGroups[0].baseTitle, "o come let us adore him");
+  assert.equal(sheet.variantGroups[0].count, 2);
+  assert.equal(sheet.songs[0].rows[0].chords, "G C (x2)");
+  assert.equal(sheet.songs[1].isVariant, true);
+  assert.equal(sheet.songs[2].isVariant, true);
+  assert.ok(sheet.subtitle.includes("All songs in Key of G"));
+  const txt = cheatSheetToText(sheet);
+  assert.ok(txt.includes("LINE UP DEC 27, 2026 JOYFUL - IMAT"));
+  assert.ok(txt.includes("G C (x2)"));
+  assert.ok(txt.includes("Multiple versions included"));
+});
+
 test("v7.5.0 setlist tags, favorites, song pinning, and MCP round-trip", async () => {
   const { Store, normalizeSetlist, normalizeSong, normalizeTags, libraryFingerprint, memoryStorage } = await import("../js/core/store.js");
   const { buildSetFile, parseSetFile } = await import("../js/core/share.js");

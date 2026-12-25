@@ -6,7 +6,7 @@ import { store, app, effectiveSong, setlistSongsEffective, renderOptions } from 
 import { buildLines, linesToText } from "../core/chart.js";
 import { liveSetUrl, publishLiveSet, stopLiveSet, watchLiveSets } from "./liveset.js";
 import { packSong, packSet, shareUrl, qrUrl, setlistMessage } from "../core/share.js";
-import { exportPdf, exportPng, exportTxt, exportCho, printChart } from "./exporter.js";
+import { exportPdf, exportPng, exportTxt, exportCho, printChart, openCheatSheet } from "./exporter.js";
 
 /** The QR library is ~20 KB, so it loads the first time a share sheet opens. */
 const loadQr = () => import("../lib/qr.js");
@@ -147,6 +147,7 @@ export async function openShare(setId) {
         <button class="btn" type="button" data-export="txt" title="Plain text for notes &amp; chat">${icon("text")}TXT</button>
         <button class="btn" type="button" data-export="cho" title="ChordPro (.cho) for OnSong &amp; Planning Center">${icon("file")}ChordPro</button>
         <button class="btn" type="button" data-export="print">${icon("print")}${esc(t("print", "Print"))}</button>
+        ${many > 1 ? `<button class="btn" type="button" data-export="cheatsheet" title="${esc(t("cheatSheetHint", "1-page compact chords-only setlist sheet"))}">${icon("list")}${esc(t("cheatSheet", "Cheat sheet"))}</button>` : ""}
       </div>
       <div class="field-row">
         <label class="field"><span>${esc(t("columns", "Columns"))}</span>
@@ -182,6 +183,7 @@ export async function openShare(setId) {
     if (kind === "txt") busy(b, () => exportTxt(curSet?.id));
     if (kind === "cho") busy(b, () => exportCho(curSet?.id));
     if (kind === "print") { closeSheet(); printChart(opts, curSet?.id); }
+    if (kind === "cheatsheet") { openCheatSheet(curSet?.id); }
     if (b.id === "shareCopy") {
       if (await copyText(currentShareLink())) {
         toast(t("linkCopied", "Link copied"), "success");

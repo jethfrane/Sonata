@@ -162,10 +162,35 @@ html[data-theme="dark"] .toast-action { color: var(--accent-strong); }
   .circle { transition: none; }
 }
 
+/* ---------- Compact Setlist Cheat Sheet ---------- */
+.cs-preview { max-height: 70vh; overflow: auto; padding: 4px 2px; }
+.cs-sheet { color: var(--ink); font-family: var(--ui); }
+.cs-head { border-bottom: 2px solid var(--ink); padding-bottom: 6px; margin-bottom: 10px; }
+.cs-head h2 { margin: 0; font: 800 18px/1.15 var(--ui); letter-spacing: 0.02em; text-transform: uppercase; }
+.cs-sub { margin: 3px 0 0; font: 500 11px/1.3 var(--ui); color: var(--muted); }
+.cs-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; align-items: start; }
+.cs-card { border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--surface); break-inside: avoid; }
+.cs-card.cs-variant { border-color: var(--accent); }
+.cs-card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; padding: 6px 8px; background: var(--ink); color: #fff; }
+.cs-card-title { display: grid; min-width: 0; }
+.cs-card-title strong { font: 700 12px/1.2 var(--ui); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cs-ver { font: 500 10px/1.2 var(--ui); opacity: 0.85; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cs-key { flex: 0 0 auto; font: 800 10px/1 var(--ui); padding: 3px 6px; border-radius: 4px; background: #fff; color: var(--ink); white-space: nowrap; }
+.cs-rows { margin: 0; padding: 0; }
+.cs-row { display: grid; grid-template-columns: 74px minmax(0, 1fr); gap: 6px; padding: 3px 8px; border-top: 1px solid var(--line); align-items: baseline; }
+.cs-row:first-child { border-top: 0; }
+.cs-row dt { font: 700 10px/1.3 var(--ui); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cs-row dd { margin: 0; font: 700 11px/1.35 var(--mono); color: var(--ink); word-break: break-word; }
+.cs-row.cs-order dd { font-family: var(--ui); font-weight: 600; }
+.cs-foot { margin: 10px 0 0; font: 500 10px/1.35 var(--ui); color: var(--muted); border-top: 1px solid var(--line); padding-top: 6px; }
+@media (max-width: 680px) {
+  .cs-grid { grid-template-columns: 1fr; }
+}
+
 /* ---------- Print ---------- */
 .print-area { display: none; }
 @media print {
-  @page { margin: 14mm; }
+  @page { margin: 10mm; }
   body > *:not(.print-area) { display: none !important; }
   .print-area { display: block; color: #000; }
   .print-song { break-after: page; }
@@ -174,6 +199,15 @@ html[data-theme="dark"] .toast-action { color: var(--accent-strong); }
   .print-meta { margin: 2pt 0 12pt; color: #555; font: 550 10pt var(--ui); }
   .print-chart { --chart-size: 11pt; --chord: #1f3fae; --muted: #555; --accent-soft: #e8edff; --accent-strong: #1f3fae; column-count: var(--print-cols, 1); column-gap: 10mm; }
   .print-chart .ln-pair, .print-chart .ln-section { break-inside: avoid; }
+  .cs-sheet { color: #000; }
+  .cs-head { border-bottom-color: #111; }
+  .cs-card { border-color: #ccc; background: #fff; }
+  .cs-card-head { background: #111; color: #fff; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .cs-key { background: #fff; color: #111; }
+  .cs-row { border-top-color: #e2e2e2; }
+  .cs-row dt { color: #444; }
+  .cs-row dd { color: #000; font-size: 8.5pt; }
+  .cs-foot { border-top-color: #ccc; color: #444; }
 }
 
 .import-file { align-self: flex-start; cursor: pointer; }

@@ -3,6 +3,11 @@
 
 /** @type {Record<string, string>} */
 const FIL = {
+  cheatSheet: "Cheat sheet",
+  cheatSheetTitle: "Maikling cheat sheet",
+  cheatSheetHint: "1-pahinang chords-only na listahan ng setlist",
+  copyText: "Kopyahin ang text",
+  printCheat: "I-print (1 pahina)",
   help: "Tulong",
   qrBigger: "Palakihin ang QR code",
   qrSmaller: "Isara ang malaking QR code",
