@@ -162,33 +162,42 @@ html[data-theme="dark"] .toast-action { color: var(--accent-strong); }
   .circle { transition: none; }
 }
 
-/* ---------- Compact Setlist Cheat Sheet ---------- */
-.cs-toolbar { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-bottom: 8px; font: 600 12px/1 var(--ui); color: var(--muted); }
-.cs-toolbar .select { width: auto; min-height: 32px; padding: 0 28px 0 10px; font-size: 12px; }
-.cs-preview { max-height: 68vh; overflow: auto; padding: 4px 2px; }
+/* ---------- Compact Setlist Cheat Sheet (Mobile-First) ---------- */
+.cs-toolbar { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-bottom: 10px; font: 600 13px/1 var(--ui); color: var(--muted); }
+.cs-toolbar .select { width: auto; min-height: 36px; padding: 0 28px 0 10px; font-size: 13px; }
+.cs-preview { max-height: 70vh; overflow: auto; padding: 4px 2px; }
 .cs-sheet { color: var(--ink); font-family: var(--ui); }
-.cs-head { border-bottom: 2px solid var(--accent-strong, var(--ink)); padding-bottom: 6px; margin-bottom: 10px; }
-.cs-head h2 { margin: 0; font: 800 18px/1.15 var(--ui); letter-spacing: 0.02em; text-transform: uppercase; color: var(--accent-strong, var(--ink)); }
-.cs-sub { margin: 3px 0 0; font: 500 11px/1.3 var(--ui); color: var(--muted); }
-.cs-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; align-items: start; }
-.cs-col { display: grid; gap: 10px; align-content: start; }
-.cs-col-head { margin: 0 0 -2px; font: 800 11px/1 var(--ui); letter-spacing: 0.06em; color: var(--accent-strong, var(--ink)); border-bottom: 1.5px solid var(--line); padding-bottom: 4px; text-transform: uppercase; }
-.cs-card { border: 1px solid var(--line); border-radius: 6px; overflow: hidden; background: var(--surface); break-inside: avoid; }
+.cs-head { border-bottom: 2px solid var(--accent-strong, var(--ink)); padding-bottom: 8px; margin-bottom: 12px; }
+.cs-head h2 { margin: 0; font: 800 19px/1.2 var(--ui); letter-spacing: 0.015em; text-transform: uppercase; color: var(--accent-strong, var(--ink)); }
+.cs-sub { margin: 4px 0 0; font: 500 12px/1.4 var(--ui); color: var(--muted); }
+.cs-grid { display: grid; grid-template-columns: 1fr; gap: 12px; align-items: start; }
+.cs-col { display: grid; gap: 12px; align-content: start; }
+.cs-col-head { margin: 2px 0 -2px; font: 800 11px/1 var(--ui); letter-spacing: 0.08em; color: var(--accent-strong, var(--ink)); border-bottom: 2px solid var(--line); padding-bottom: 5px; text-transform: uppercase; }
+.cs-card { border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--surface); break-inside: avoid; }
 .cs-card.cs-variant { border-color: var(--accent); }
-.cs-card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; padding: 6px 8px; background: var(--accent-strong, var(--ink)); color: #fff; }
-.cs-card-title { display: grid; min-width: 0; }
-.cs-card-title strong { font: 700 12px/1.2 var(--ui); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.cs-ver { font: 500 10px/1.2 var(--ui); opacity: 0.88; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.cs-key { flex: 0 0 auto; font: 800 10px/1 var(--ui); padding: 3px 6px; border-radius: 4px; background: #fff; color: var(--ink); white-space: nowrap; }
+.cs-card-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; background: var(--accent-strong, var(--ink)); color: #fff; }
+.cs-card-title { display: grid; gap: 2px; min-width: 0; }
+.cs-card-title strong { font: 700 14px/1.25 var(--ui); }
+.cs-ver { font: 500 11px/1.2 var(--ui); opacity: 0.88; }
+.cs-key { flex: 0 0 auto; font: 800 11px/1 var(--ui); padding: 5px 8px; border-radius: 6px; background: #fff; color: var(--ink); white-space: nowrap; }
 .cs-rows { margin: 0; padding: 0; }
-.cs-row { display: grid; grid-template-columns: 78px minmax(0, 1fr); gap: 8px; padding: 3px 8px; border-top: 1px solid var(--line); align-items: baseline; }
+.cs-row { display: grid; grid-template-columns: 1fr; gap: 4px; padding: 8px 12px; border-top: 1px solid var(--line); }
+.cs-row:nth-child(even) { background: rgba(0, 0, 0, 0.018); }
 .cs-row:first-child { border-top: 0; }
-.cs-row dt { font: 700 10px/1.3 var(--ui); color: var(--ink); background: var(--accent-soft, rgba(59, 91, 219, 0.08)); border-radius: 3px; padding: 1px 5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.cs-row dd { margin: 0; font: 700 11px/1.35 var(--mono); color: var(--ink); word-break: break-word; }
-.cs-row.cs-order dd { font-family: var(--ui); font-weight: 600; }
-.cs-foot { margin: 10px 0 0; font: 500 10px/1.35 var(--ui); color: var(--muted); border-top: 1px solid var(--line); padding-top: 6px; }
-@media (max-width: 680px) {
-  .cs-grid { grid-template-columns: 1fr; }
+.cs-row dt { justify-self: start; font: 700 10.5px/1.2 var(--ui); letter-spacing: 0.02em; text-transform: uppercase; color: var(--accent-strong, var(--ink)); background: var(--accent-soft, rgba(59, 91, 219, 0.1)); border-radius: 4px; padding: 2px 7px; }
+.cs-row dd { margin: 0; font: 700 14.5px/1.6 var(--mono); word-spacing: 0.28em; letter-spacing: 0.01em; color: var(--ink); word-break: break-word; }
+.cs-sep { display: inline-block; margin: 0 7px; color: var(--muted); font-weight: 400; opacity: 0.65; }
+.cs-rep { display: inline-block; margin-left: 4px; padding: 0 5px; border-radius: 4px; font: 700 11px/1.45 var(--ui); word-spacing: 0; color: var(--accent-strong, var(--ink)); background: var(--accent-soft, rgba(59, 91, 219, 0.1)); vertical-align: 1px; }
+.cs-row.cs-order dd { font-family: var(--ui); font-size: 12.5px; font-weight: 600; word-spacing: normal; line-height: 1.45; }
+.cs-foot { margin: 12px 0 0; font: 500 11px/1.4 var(--ui); color: var(--muted); border-top: 1px solid var(--line); padding-top: 8px; }
+@media (min-width: 760px) {
+  .cs-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .cs-card-head { padding: 8px 10px; }
+  .cs-card-title strong { font-size: 13px; }
+  .cs-row { grid-template-columns: 88px minmax(0, 1fr); gap: 10px; padding: 6px 10px; align-items: baseline; }
+  .cs-row dd { font-size: 12.5px; line-height: 1.5; word-spacing: 0.22em; }
+  .cs-sep { margin: 0 5px; }
+  .cs-rep { font-size: 10px; }
 }
 
 /* ---------- Print ---------- */

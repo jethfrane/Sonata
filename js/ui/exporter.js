@@ -198,6 +198,13 @@ function cheatDocs(setId, unisonKey = "") {
   });
 }
 
+/** Format compact chord text with clear phrase dividers and repeat pills for effortless live reading. @param {string} raw */
+function formatCheatChords(raw) {
+  return esc(raw)
+    .replace(/\s*\|\s*/g, `<span class="cs-sep" aria-hidden="true">|</span>`)
+    .replace(/(\(x\d+\))/g, `<span class="cs-rep">$1</span>`);
+}
+
 /** @param {import("../core/cheatsheet.js").CheatSong} s */
 function cheatCardHtml(s) {
   return `<article class="cs-card${s.isVariant ? " cs-variant" : ""}">
@@ -209,7 +216,7 @@ function cheatCardHtml(s) {
       ${s.key ? `<span class="cs-key">KEY: ${esc(s.key)}${s.capo ? ` · C${s.capo}` : ""}</span>` : ""}
     </header>
     <dl class="cs-rows">
-      ${s.rows.map((r) => `<div class="cs-row"><dt>${esc(r.label)}</dt><dd>${esc(r.chords)}</dd></div>`).join("")}
+      ${s.rows.map((r) => `<div class="cs-row"><dt>${esc(r.label)}</dt><dd>${formatCheatChords(r.chords)}</dd></div>`).join("")}
       ${s.orderNote ? `<div class="cs-row cs-order"><dt>Order</dt><dd>${esc(s.orderNote)}</dd></div>` : ""}
     </dl>
   </article>`;
