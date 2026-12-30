@@ -76,11 +76,11 @@ export function buildPath(r) {
 
 /** Page title and description per route (also mirrored by api/page.js). */
 export const PAGE_META = {
-  songs: ["Songs", "Your chord charts and setlists."],
-  editor: ["Chart editor", "Write and transpose a chord chart."],
-  tools: ["Tools", "Chord finder, circle of fifths, key finder, piano, fretboard, tuner, metronome and drums."],
-  theory: ["Circle of fifths", "Explore keys and the chords that belong to them."],
-  chords: ["Chords", "Any chord on guitar, ukulele, bass and piano."],
-  bank: ["Song Bank", "Find a song, pick a key and send a request."],
-  play: ["Play", "Piano, fretboard, tuner and metronome."]
+  songs: ["Songs", "Organize your chord charts, worship and gig setlists, transposed keys, capo settings and offline backups in Sonata — free, private and no account."],
+  editor: ["Chart editor", "Write chords above lyrics or inline, auto-format pasted charts, transpose to any key or capo, switch to Nashville numbers and present on stage."],
+  tools: ["Tools", "Chord finder, circle of fifths, key finder, audio-to-chords, piano, fretboard, chromatic tuner, metronome and drum pads in one free offline app."],
+  theory: ["Circle of fifths", "Interactive major and minor circle of fifths with key signatures, relative keys, Roman and Nashville chord numerals, and live audio playback."],
+  chords: ["Chords", "Look up any chord on guitar, ukulele, bass and piano with playable shapes, slash chords, note names, intervals and downloadable PNG diagrams."],
+  bank: ["Song Bank", "Browse a musician or band's public Song Bank, filter by genre, and read chord charts in your preferred key."],
+  play: ["Play", "Interactive virtual piano, guitar/bass/ukulele fretboard, chromatic microphone tuner, metronome and drum beats & pads for practice and rehearsal."]
 };

@@ -4,6 +4,7 @@ import { esc, icon, toast, openSheet, closeSheet } from "./dom.js";
 import { t, setLang, applyI18n } from "./i18n.js";
 import { store, app } from "./ctx.js";
 import { sampleUrls } from "../audio.js";
+import { BRAND_CONFIG } from "../core/brand.js";
 import { normalizeSettings, DEFAULT_SETTINGS } from "../core/store.js";
 import { openBackup } from "./sheets-lazy.js";
 
@@ -122,16 +123,18 @@ function showInstall() {
 
 /** About Sonata and release notes. */
 export async function openAbout() {
+  const ver = /** @type {any} */ (app).version || BRAND_CONFIG.version;
   const body = openSheet({
     title: t("aboutTitle", "About Sonata"),
     wide: true,
     body: `<div class="about">
-      <div class="about-head"><img src="/icons/icon.svg" alt="" width="56" height="56"><div><h3>Sonata <span class="version">v${esc(/** @type {any} */ (app).version || "")}</span></h3>
-      <p class="muted">Chord charts, setlists and music tools for gigs, practice, lessons and worship teams.</p></div></div>
+      <div class="about-head"><img src="${esc(BRAND_CONFIG.logo.svg)}" alt="" width="56" height="56"><div><h3>${esc(BRAND_CONFIG.name)} <span class="version">v${esc(ver)}</span></h3>
+      <p class="muted">${esc(BRAND_CONFIG.tagline)}</p></div></div>
       <ul class="about-points">
         <li>Free, no account needed. Songs are saved on your device.</li>
         <li>Works offline after the first visit. Install it for the stage.</li>
-        <li>Optional Google Drive backup uses one file only Sonata can see. Earlier versions of your library are kept on your device.</li>
+        <li>Audio-to-Chords and Screenshot/QR OCR run locally on your device (OCR downloads its language model once on first use).</li>
+        <li>Optional Google Drive backup and AI/MCP connections use one file only Sonata can see, with no server-side database.</li>
         <li>A Song Bank is shared only when you publish it: one file in your own Drive that anyone with its link can read. Sonata stores no copy.</li>
         <li>No ads. Anonymous page-view counts only (Vercel Web Analytics, no cookies).</li>
       </ul>

@@ -737,7 +737,7 @@ const FIL = {
   mpMarkersLabel: "Mga bahagi ng kanta",
   importTabImage: "Mula sa Larawan / QR",
   importImageEmpty: "Mag-paste o pumili ng larawan para suriin ito.",
-  importImageTip: "I-paste (Ctrl/Cmd+V) o pumili ng hanggang 10 screenshot/larawan ng chord chart o Sonata QR code. 100% libre sa device.",
+  importImageTip: "I-paste (Ctrl/Cmd+V) o pumili ng hanggang 10 screenshot/larawan ng chord chart o Sonata QR code. Sinusuri sa device mo (ida-download ang OCR model sa unang gamit).",
   chooseImages: "Pumili ng larawan (max 10)",
   imageLimitNote: "Gagamitin ang unang 10 larawan (max 10 bawat import).",
   scanningImages: "Sinusuri ang mga larawan…",
@@ -762,7 +762,18 @@ const FIL = {
   packDownloaded: "Na-download ang {n} larawan ng chord.",
   ukulele: "Ukulele",
   background: "Background",
-  packFailed: "Hindi magawa ang chord pack."
+  packFailed: "Hindi magawa ang chord pack.",
+  pageNotFound: "Hindi nahanap ang pahinang iyon. Ipinapakita ang mga kanta mo.",
+  csKeyLabel: "KEY",
+  csOrder: "Ayos",
+  csPraiseFast: "PAPURI / MABILIS",
+  csWorshipSlow: "PAGSAMBA / MABAGAL",
+  csAllInKey: "Lahat ng kanta ay nasa Key ng {k}",
+  csKeysList: "Mga key: {k}",
+  csPhraseBreak: "| = hati ng phrase",
+  csRepeat: "(x2) = ulitin",
+  csFooterVariants: "May higit sa isang bersyon. Kumpirmahin ang gagamiting areglo sa napiling recording bago mag-ensayo.",
+  csFooterDefault: "Suriin ang lahat ng chart laban sa napiling recording bago mag-ensayo."
 };
 
 export default FIL;

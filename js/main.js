@@ -6,6 +6,7 @@ import { registerSW } from "virtual:pwa-register";
 import { $, paintIcons, setIcon, toast, esc, initSelectMenus } from "./ui/dom.js";
 import { t, setLang, applyI18n } from "./ui/i18n.js";
 import { store, app, storageBlocked, findCopy, profileName, soundingKey, effectiveCapo, renderOptions } from "./ui/ctx.js";
+import { ACCENT_THEMES } from "./core/store.js";
 import { keyShort, pretty } from "./core/music.js";
 import { uniqueChords } from "./core/chart.js";
 import { decodeShare, decodeQr, unpackSong } from "./core/share.js";
@@ -94,7 +95,7 @@ function applyTheme() {
   const theme = s.theme === "system" ? (dark.matches ? "dark" : "light") : s.theme;
   const root = document.documentElement;
   root.dataset.theme = theme;
-  root.dataset.accent = ["blue", "teal", "violet", "rose", "amber"].includes(s.accentTheme) ? s.accentTheme : "blue";
+  root.dataset.accent = ACCENT_THEMES.includes(s.accentTheme) ? s.accentTheme : "blue";
   root.dataset.text = s.uiText;
   root.style.setProperty("--chart-size", `${s.previewFontSize}px`);
   root.style.setProperty("--chart-line", String(s.editorLineHeight));
@@ -423,11 +424,17 @@ function route() {
   if (r.view === "chords") { show("chords", { sub: r.raw, replace: true }); return; }
   let view = /** @type {View} */ (SECTIONS.includes(r.view) ? r.view : "");
   if (!view) {
-    // First visit: the song list with a welcome. Later: wherever you left off.
-    const fallback = store.songs.length ? "editor" : "songs";
-    try { view = /** @type {View} */ (localStorage.getItem("sonata_active_view") || fallback); } catch { view = fallback; }
-    if (/** @type {string} */ (view) === "library") view = "songs";
-    if (!SECTIONS.includes(view)) view = fallback;
+    const unknownPath = location.pathname !== "/" && location.pathname !== "/index.html";
+    if (unknownPath) {
+      toast(t("pageNotFound", "That page wasn't found. Showing your songs."), "info", { ms: 4500 });
+      view = "songs";
+    } else {
+      // First visit: the song list with a welcome. Later: wherever you left off.
+      const fallback = store.songs.length ? "editor" : "songs";
+      try { view = /** @type {View} */ (localStorage.getItem("sonata_active_view") || fallback); } catch { view = fallback; }
+      if (/** @type {string} */ (view) === "library") view = "songs";
+      if (!SECTIONS.includes(view)) view = fallback;
+    }
   }
   if (r.slug) {
     const song = findSong(store.songs, r.slug);

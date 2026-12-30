@@ -1,5 +1,17 @@
 [
   {
+    "version": "7.9.1",
+    "date": "2026-12-29",
+    "whatsNew": "Compact 1-page Setlist Cheat Sheets with Unison Key & 9:16 PNG export, Audio-to-Chords (NNLS Chroma DSP), YouTube link import with A-B loop mini-player, multi-photo QR/OCR import, instrument-specific chord PNG/ZIP packs, and full QA polish across themes, mobile layout, accessibility, and privacy.",
+    "changes": [
+      "Compact Setlist Cheat Sheet: 2-column Praise/Worship grouping, Unison Key transpose, paginated 9:16 Messenger-ready PNG export, high-contrast KEY/Capo badges in light and dark mode, wrapping mobile footer buttons, and full Filipino translations.",
+      "Audio-to-Chords & YouTube import: detect chords, key, and BPM from local audio files (MP3/WAV/M4A/OGG/FLAC) on-device using NNLS Chroma DSP, or paste a YouTube link to generate formatted charts with section markers and an A-B loop mini-player.",
+      "Multi-photo QR/OCR import & Chord PNG/ZIP packs: scan up to 10 screenshots, photos, or Sonata QR codes on-device, and batch-export transparent or themed guitar, ukulele, bass, and piano chord PNGs.",
+      "Accent themes & WCAG 2.1 AA contrast: fixed Indigo, Emerald, and Coral accent application across boot and Settings, and recalibrated Light Emerald and Coral for >= 4.5:1 AA contrast.",
+      "Mobile ergonomics, a11y & SEO polish: fixed mobile Guided Tour Step 8 spotlight and focus restoration, raised mobile shell & tour touch targets to 44px, wired full WAI-ARIA tabpanel linkage on Import and Play, returned proper HTTP 404 on unknown URLs, added /play/drums to sitemap.xml, and updated Privacy & terms."
+    ]
+  },
+  {
     "version": "7.8.0",
     "date": "2026-12-02",
     "whatsNew": "Always-on Google Drive auto-sync for songs, setlists, and preferences with last-device info, accurate Google Drive logo, signed-out sync nudge, simplified Gemini App MCP setup, and 8 WCAG 2.1 AA accent themes.",

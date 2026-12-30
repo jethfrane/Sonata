@@ -24,6 +24,7 @@
 .tour-card h2 { margin-top: 4px; font-size: var(--fs-lg, 18px); font-weight: 750; letter-spacing: -.02em; line-height: 1.25; outline: none; }
 .tour-text { margin-top: 8px; color: var(--text-2); font-size: var(--fs-sm); line-height: 1.55; }
 .tour-actions { display: flex; align-items: center; gap: 8px; margin-top: 16px; }
+.tour-actions .btn.small { min-height: 44px; min-width: 44px; padding: 0 14px; }
 .tour-dots { flex: 1; display: flex; justify-content: center; gap: 5px; }
 .tour-dots i { width: 6px; height: 6px; border-radius: 50%; background: var(--line-strong); }
 .tour-dots i.on { background: var(--accent); }

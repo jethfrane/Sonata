@@ -175,20 +175,20 @@ html[data-theme="dark"] .tab.active { background: color-mix(in srgb, var(--accen
 }
 
 @media (max-width: 640px) {
-  :root { --top-h: 42px; --nav-h: 46px; --gutter: 10px; --fs-2xl: calc(18px * var(--ts)); --fs-3xl: calc(18px * var(--ts)); --fs-xl: calc(16px * var(--ts)); }
-  .brand { gap: 6px; min-height: 36px; }
+  :root { --top-h: 46px; --nav-h: 52px; --gutter: 10px; --fs-2xl: calc(18px * var(--ts)); --fs-3xl: calc(18px * var(--ts)); --fs-xl: calc(16px * var(--ts)); }
+  .brand { gap: 6px; min-height: 44px; }
   .brand img { width: 23px; height: 23px; border-radius: 7px; }
   .wordmark { font-size: 15px; }
   #helpBtn { display: none; }
-  .side-foot .icon-btn { width: 34px; height: 34px; }
+  .side-foot .icon-btn { width: 44px; height: 44px; }
   .side-foot .icon { width: 17px; height: 17px; }
   .account-label { display: none; }
-  .account-btn { width: 34px; height: 34px; min-height: 34px; padding: 0; border: 0; background: transparent; justify-content: center; }
+  .account-btn { width: 44px; height: 44px; min-height: 44px; padding: 0; border: 0; background: transparent; justify-content: center; }
   .account-avatar { width: 26px; height: 26px; }
   .account-avatar .icon { width: 16px; height: 16px; }
   .account-btn[data-unprotected] .account-avatar::after { top: 0; right: 0; width: 7px; height: 7px; }
-  .sync-dot { left: 21px; top: 3px; }
-  .bn { min-height: 36px; border-radius: 9px; font-size: 11.5px; gap: 5px; }
+  .sync-dot { left: 26px; top: 8px; }
+  .bn { min-height: 44px; border-radius: 9px; font-size: 11.5px; gap: 5px; }
   .bn .icon { width: 16px; height: 16px; }
   .page { padding: 8px var(--gutter) 16px; }
   .page-head { margin-bottom: 10px; gap: 6px; align-items: flex-start; }

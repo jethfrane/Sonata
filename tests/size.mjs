@@ -23,4 +23,7 @@ ok(css <= BUDGET.css, `first-load styles ${css.toFixed(1)} kB gzip (budget ${BUD
 const sw = readFileSync("dist/sw.js", "utf8");
 ok(sw.includes("sonata-samples") && !/registerRoute\(\/\^\\\/samples/.test(sw) && /url\.pathname|\.pathname\)/.test(sw), "the service worker keeps instrument samples, matched on the path");
 ok(!first.some((f) => /jsQR/i.test(f)), "QR reader library is lazy-loaded, not in first-load");
+const cssFiles = readdirSync("css").filter((f) => f.endsWith(".css"));
+const cssText = cssFiles.map((f) => readFileSync(`css/${f}`, "utf8")).join("\n");
+ok(!/var\(\s*--ink\b/.test(cssText), "no undefined --ink CSS custom property references in css/*.css");
 process.exit(fail ? 1 : 0);

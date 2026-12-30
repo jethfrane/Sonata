@@ -6,22 +6,23 @@ import path from "node:path";
 import zlib from "node:zlib";
 import { loadBank } from "./bank.js";
 import { loadSet } from "./set.js";
+import { BRAND_CONFIG } from "../js/core/brand.js";
 
-const ORIGIN = "https://sonata.jethrofrane.xyz";
+const ORIGIN = BRAND_CONFIG.origin;
 /** One preview image per kind of page (public/og/*.png, made by tests/og.mjs). */
 const og = (name) => `${ORIGIN}/og/${name}.png`;
 const PAGES = {
-  tools: ["Music tools", "Chord finder, circle of fifths, key finder, piano, fretboard, tuner, metronome and drums."],
-  chords: ["Chord finder", "Any chord with guitar, ukulele, bass and piano diagrams. Slash chords included."],
-  songs: ["Songs", "Your chord charts and setlists in Sonata."],
-  editor: ["Chart editor", "Write chords above lyrics, transpose and present."],
-  metronome: ["Metronome", "A steady metronome with tap tempo and accents for 2/4 to 12/8."],
-  theory: ["Circle of fifths", "Explore keys and the chords that belong to them."],
-  play: ["Play", "Piano, fretboard, tuner and metronome for practice and rehearsal."],
-  piano: ["Piano", "Play scales and chords in any key on a piano."],
-  guitar: ["Guitar fretboard", "See and hear scales and chords on a guitar, bass or ukulele."],
-  tuner: ["Tuner", "Tune guitar, bass or ukulele with your phone microphone."],
-  drums: ["Drum beats & pads", "Practice grooves and playable drum pads for 4/4, 3/4 and 6/8."]
+  tools: ["Music tools", "Chord finder, circle of fifths, key finder, audio-to-chords, piano, fretboard, chromatic tuner, metronome and drum pads in one free offline app."],
+  chords: ["Chord finder", "Look up any chord on guitar, ukulele, bass and piano with playable shapes, slash chords, note names, intervals and downloadable PNG diagrams."],
+  songs: ["Songs", "Organize your chord charts, worship and gig setlists, transposed keys, capo settings and offline backups in Sonata — free, private and no account."],
+  editor: ["Chart editor", "Write chords above lyrics or inline, auto-format pasted charts, transpose to any key or capo, switch to Nashville numbers and present on stage."],
+  metronome: ["Metronome", "Steady audio-clock metronome from 30 to 300 BPM with tap tempo, beat accents for 2/4 to 12/8 time signatures, and one-tap tempo save to any song."],
+  theory: ["Circle of fifths", "Interactive major and minor circle of fifths with key signatures, relative keys, Roman and Nashville chord numerals, and live audio playback."],
+  play: ["Play", "Interactive virtual piano, guitar/bass/ukulele fretboard, chromatic microphone tuner, metronome and drum beats & pads for practice and rehearsal."],
+  piano: ["Piano", "Interactive 3-octave virtual piano with song key scales, diatonic chord player, custom chord builder, sustain control and laptop keyboard support."],
+  guitar: ["Guitar fretboard", "Explore and hear scales, chord shapes and slash-chord bass notes across standard guitar, Drop D, 4- and 5-string bass, and ukulele fretboards."],
+  tuner: ["Tuner", "Tune acoustic or electric guitar, bass and ukulele accurately with an on-device chromatic microphone pitch detector and playable reference tones."],
+  drums: ["Drum beats & pads", "Practice songs and chord changes over steady 4/4, 3/4 and 6/8 drum grooves from 30 to 300 BPM, or play the 8 responsive drum pads live."]
 };
 
 let template = "";
@@ -123,7 +124,7 @@ async function describe(route, query) {
   const personal = seg[0] === "song" || seg[0] === "s";
   let [a, b] = seg[0] === "song" ? [seg[2] || "editor", seg[3]] : [seg[0], seg[1]];
   if (a === "tools" && b === "key-finder") {
-    return { title: "Key finder", desc: "Type or tap chords from a song to find its major or minor key, relative key and chord numerals.", robots: personal, image: og("key-finder") };
+    return { title: "Key finder", desc: "Enter or tap chords from any song to detect its major or minor key, compare top candidates, and view Roman or Nashville chord numerals.", robots: personal, image: og("key-finder") };
   }
   if (a === "tools") {
     return { title: PAGES.tools[0], desc: PAGES.tools[1], robots: personal, image: og("tools") };
@@ -165,11 +166,19 @@ export default async function handler(req, res) {
     if (!template) template = await readTemplate(req);
     const info = await describe(route, query);
     let html = template;
+    let statusCode = 200;
     if (!info) {
-      // Not a page we describe (an unknown address): keep it out of search results. The home page stays indexable.
-      if (route !== "/") html = html.replace("<!--meta:start-->", () => `<!--meta:start-->\n  <meta name="robots" content="noindex">`);
+      if (route !== "/") {
+        statusCode = 404;
+        const notFoundHead = [
+          `<title>Page not found · ${esc(BRAND_CONFIG.name)}</title>`,
+          `<meta name="description" content="This Sonata page could not be found. Open Sonata to browse your chord charts, setlists, and music tools.">`,
+          `<meta name="robots" content="noindex">`
+        ].join("\n  ");
+        html = html.replace(/<!--meta:start-->[\s\S]*?<!--meta:end-->/, () => `<!--meta:start-->\n  ${notFoundHead}\n  <!--meta:end-->`);
+      }
     } else {
-      const title = `${info.title} · Sonata`;
+      const title = `${info.title} · ${BRAND_CONFIG.name}`;
       const canonical = ORIGIN + route.split("?")[0];
       const head = [
         `<title>${esc(title)}</title>`,
@@ -195,7 +204,7 @@ export default async function handler(req, res) {
     }
     res.setHeader("Content-Type", "text/html; charset=utf-8");
     res.setHeader("Cache-Control", "public, max-age=0, must-revalidate");
-    res.status(200).send(html);
+    res.status(statusCode).send(html);
   } catch {
     res.status(500).send("Sonata is having trouble. Please reload.");
   }

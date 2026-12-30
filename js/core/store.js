@@ -34,6 +34,8 @@ export const TRASH_TTL_MS = 30 * 24 * 60 * 60 * 1000;
  * @typedef {typeof DEFAULT_SETTINGS} Settings
  */
 
+export const ACCENT_THEMES = ["blue", "indigo", "teal", "emerald", "violet", "rose", "coral", "amber"];
+
 export const DEFAULT_SETTINGS = {
   theme: "system",
   accentTheme: "blue",
@@ -183,6 +185,7 @@ export function normalizeSetlist(s) {
 export function normalizeSettings(raw) {
   const s = { ...DEFAULT_SETTINGS, ...(raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {}) };
   if (!["light", "dark", "system"].includes(s.theme)) s.theme = "system";
+  if (!ACCENT_THEMES.includes(s.accentTheme)) s.accentTheme = "blue";
   if (!["en", "fil"].includes(s.language)) s.language = "en";
   if (!["s", "m", "l"].includes(s.uiText)) s.uiText = "m";
   if (!["auto", "sharp", "flat"].includes(s.enharmonicPref)) s.enharmonicPref = "auto";

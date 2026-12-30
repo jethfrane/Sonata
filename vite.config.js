@@ -17,14 +17,16 @@ export default defineConfig({
       transformIndexHtml: {
         order: "post",
         handler(html, ctx) {
+          /** @type {import("vite").HtmlTagDescriptor[]} */
+          const tags = [
+            { tag: "script", attrs: { defer: true, src: "/_vercel/insights/script.js" }, injectTo: "head" }
+          ];
           const bundle = ctx.bundle;
-          if (!bundle) return html;
-          const fontFile = Object.keys(bundle).find((f) => /^assets\/inter-latin-wght-normal-[^/]+\.woff2$/.test(f));
-          if (!fontFile) return html;
-          return {
-            html,
-            tags: [{ tag: "link", attrs: { rel: "preload", as: "font", type: "font/woff2", href: `/${fontFile}`, crossorigin: "" }, injectTo: "head" }]
-          };
+          const fontFile = bundle && Object.keys(bundle).find((f) => /^assets\/inter-latin-wght-normal-[^/]+\.woff2$/.test(f));
+          if (fontFile) {
+            tags.unshift({ tag: "link", attrs: { rel: "preload", as: "font", type: "font/woff2", href: `/${fontFile}`, crossorigin: "" }, injectTo: "head" });
+          }
+          return { html, tags };
         }
       }
     },

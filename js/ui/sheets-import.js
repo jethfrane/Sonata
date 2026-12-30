@@ -22,7 +22,7 @@ export function openLinksImport(text = "", initialTab = "link") {
   let analyzed = null;
   /** What happened to a pasted web link: "" (none), "reading", or why it could not be read. */
   let web = "";
-  let activeTab = initialTab === "audio" ? "audio" : "link";
+  let activeTab = /** @type {"link"|"image"|"audio"} */ (initialTab === "audio" ? "audio" : "link");
   let ytNote = "";
   let audioBusy = false;
   let audioPct = 0;
@@ -124,21 +124,21 @@ export function openLinksImport(text = "", initialTab = "link") {
     title: t("importSongs", "Import"), wide: true, focus: !text && activeTab === "link",
     body: `<div class="form">
       <div class="import-tabs" role="tablist" aria-label="${esc(t("importMethod", "Import method"))}">
-        <button type="button" role="tab" class="import-tab${activeTab === "link" ? " active" : ""}" aria-selected="${activeTab === "link"}" data-import-tab="link">${esc(t("importTabLink", "Link / Text"))}</button>
-        <button type="button" role="tab" class="import-tab${activeTab === "image" ? " active" : ""}" aria-selected="${activeTab === "image"}" data-import-tab="image">${esc(t("importTabImage", "From Image / QR"))}</button>
-        <button type="button" role="tab" class="import-tab${activeTab === "audio" ? " active" : ""}" aria-selected="${activeTab === "audio"}" data-import-tab="audio">${esc(t("importTabAudio", "From Audio"))}</button>
+        <button type="button" role="tab" id="lkTab-link" aria-controls="lkLinkPane" tabindex="${activeTab === "link" ? 0 : -1}" class="import-tab${activeTab === "link" ? " active" : ""}" aria-selected="${activeTab === "link"}" data-import-tab="link">${esc(t("importTabLink", "Link / Text"))}</button>
+        <button type="button" role="tab" id="lkTab-image" aria-controls="lkImagePane" tabindex="${activeTab === "image" ? 0 : -1}" class="import-tab${activeTab === "image" ? " active" : ""}" aria-selected="${activeTab === "image"}" data-import-tab="image">${esc(t("importTabImage", "From Image / QR"))}</button>
+        <button type="button" role="tab" id="lkTab-audio" aria-controls="lkAudioPane" tabindex="${activeTab === "audio" ? 0 : -1}" class="import-tab${activeTab === "audio" ? " active" : ""}" aria-selected="${activeTab === "audio"}" data-import-tab="audio">${esc(t("importTabAudio", "From Audio"))}</button>
       </div>
-      <div id="lkLinkPane"${activeTab === "link" ? "" : " hidden"}>
+      <div id="lkLinkPane" role="tabpanel" aria-labelledby="lkTab-link"${activeTab === "link" ? "" : " hidden"}>
         <label class="field"><span>${esc(t("importPaste", "Paste a YouTube link, chord page URL, chords, or Sonata links"))}</span><textarea class="input" id="lkText" rows="5" placeholder="${esc(t("importPh", "https://youtube.com/watch?v=…  or  G   D/F#   Em   C"))}">${esc(text)}</textarea></label>
         <p class="card-hint">${esc(t("importLinkTip", "Tip: Paste a YouTube link or chord page URL to auto-generate a formatted Sonata chart."))}</p>
         <label class="btn small ghost import-file"><span data-icon="file"></span><span>${esc(t("importFile", "Choose a file (.txt, ChordPro)"))}</span><input type="file" id="lkFile" accept=".txt,.cho,.chopro,.chordpro,.pro,.crd,text/plain" hidden></label>
       </div>
-      <div id="lkImagePane"${activeTab === "image" ? "" : " hidden"}>
-        <p class="card-hint">${esc(t("importImageTip", "Paste (Ctrl/Cmd+V) or choose up to 10 screenshots/photos of chord charts or Sonata QR codes. 100% free on-device OCR."))}</p>
+      <div id="lkImagePane" role="tabpanel" aria-labelledby="lkTab-image"${activeTab === "image" ? "" : " hidden"}>
+        <p class="card-hint">${esc(t("importImageTip", "Paste (Ctrl/Cmd+V) or choose up to 10 screenshots/photos of chord charts or Sonata QR codes. Processed on your device (downloads the OCR model on first use)."))}</p>
         <label class="btn primary import-audio-btn"><span data-icon="image"></span><span>${esc(t("chooseImages", "Choose images (max 10)"))}</span><input type="file" id="lkImageFiles" accept="image/*" multiple hidden></label>
         <div id="lkImageStatus" aria-live="polite"></div>
       </div>
-      <div id="lkAudioPane"${activeTab === "audio" ? "" : " hidden"}>
+      <div id="lkAudioPane" role="tabpanel" aria-labelledby="lkTab-audio"${activeTab === "audio" ? "" : " hidden"}>
         <p class="card-hint">${esc(t("importAudioTip", "100% on-device · Your audio never leaves this device. Max 25 MB / 10 min (MP3, WAV, M4A, OGG, FLAC)."))}</p>
         <label class="btn primary import-audio-btn"><span data-icon="music"></span><span>${esc(t("chooseAudioFile", "Choose audio file"))}</span><input type="file" id="lkAudioFile" accept=".mp3,.wav,.m4a,.ogg,.flac,.aac,audio/*" hidden></label>
         <div id="lkAudioStatus" aria-live="polite"></div>
@@ -325,18 +325,30 @@ export function openLinksImport(text = "", initialTab = "link") {
       audioStatusEl.innerHTML = "";
     }
   };
-  const switchTab = (/** @type {"link"|"image"|"audio"} */ next) => {
+  const switchTab = (/** @type {"link"|"image"|"audio"} */ next, focusTab = false) => {
     activeTab = next;
     linkPane.hidden = next !== "link";
     imagePane.hidden = next !== "image";
     audioPane.hidden = next !== "audio";
     body.querySelectorAll("[data-import-tab]").forEach((btn) => {
-      const on = btn.getAttribute("data-import-tab") === next;
-      btn.classList.toggle("active", on);
-      btn.setAttribute("aria-selected", String(on));
+      const el = /** @type {HTMLButtonElement} */ (btn);
+      const on = el.getAttribute("data-import-tab") === next;
+      el.classList.toggle("active", on);
+      el.setAttribute("aria-selected", String(on));
+      el.tabIndex = on ? 0 : -1;
+      if (on && focusTab) el.focus();
     });
     paint();
   };
+  body.querySelector(".import-tabs")?.addEventListener("keydown", (e) => {
+    const ke = /** @type {KeyboardEvent} */ (e);
+    if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(ke.key)) return;
+    const order = /** @type {const} */ (["link", "image", "audio"]);
+    const cur = order.indexOf(activeTab);
+    const idx = ke.key === "Home" ? 0 : ke.key === "End" ? order.length - 1 : (cur + (ke.key === "ArrowRight" ? 1 : -1) + order.length) % order.length;
+    ke.preventDefault();
+    switchTab(order[idx], true);
+  });
   body.addEventListener("click", (e) => {
     const tabBtn = /** @type {HTMLElement|null} */ (e.target)?.closest("[data-import-tab]");
     if (tabBtn) {

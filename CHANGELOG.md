@@ -2,6 +2,14 @@
 
 All notable changes to **Sonata** are documented here, following [Semantic Versioning](https://semver.org/).
 
+## [7.9.1] - 2026-12-29
+
+### Added & Improved
+- **Compact Setlist Cheat Sheet & 9:16 PNG Export**: Added 1-page chords-only setlist cheat sheets (`js/core/cheatsheet.js`, `js/ui/exporter.js`) with Praise/Fast vs. Worship/Slow 2-column grouping, Unison Key transpose, multi-version grouping, paginated 9:16 Messenger-ready PNG export, high-contrast `.cs-key` pills, responsive wrapping mobile footers, and full Filipino (`fil`) localization.
+- **Audio-to-Chords (NNLS Chroma DSP), YouTube Import & A-B Loop Mini-Player**: Added on-device beat-sync MIR audio chord detection (`js/core/audio-chords.js`, `audio-chords-dsp.js`), YouTube chord/lyric import (`api/import.js`), and section markers + A-B loop controls (`js/ui/player.js`).
+- **Multi-Photo QR/OCR Import & Chord PNG/ZIP Packs**: Added on-device QR/Tesseract.js scanning for up to 10 images (`js/core/image-import.js`) and instrument-specific chord PNG/ZIP export (`js/ui/chords.js`).
+- **Accent Theme, Contrast, Mobile Tour, ARIA, 404 & Compliance Fixes**: Enabled all 8 `ACCENT_THEMES` consistently across `boot.js`, `store.js`, and `main.js` with WCAG 2.1 AA recalibrated Light Emerald (`#0a7c4c`) and Coral (`#c83b2e`); fixed mobile Guided Tour Step 8 fallback spotlight (`#settingsBtn`), focus restoration, and `44px` touch targets; completed WAI-ARIA `tablist`/`tabpanel` linkage on Import and Play; added real HTTP `404` responses + unknown-route toast; updated `public/privacy.html`, `public/sitemap.xml` (`/play/drums`), `public/llms.txt`, and wired `js/core/brand.js` across About, Page, MCP, and CLI surfaces.
+
 ## [7.8.0] - 2026-12-02
 
 ### Added & Improved

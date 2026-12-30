@@ -4,11 +4,11 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Privacy &amp; terms · Sonata</title>
-  <meta name="description" content="What Sonata keeps on your device, what Google Drive backup can and cannot see, and the terms for using the app.">
+  <meta name="description" content="How Sonata stores chord charts on your device, handles on-device audio and OCR, protects Google Drive backup and MCP OAuth, and terms of use.">
   <link rel="canonical" href="https://sonata.jethrofrane.xyz/privacy">
   <meta property="og:site_name" content="Sonata">
   <meta property="og:title" content="Privacy &amp; terms · Sonata">
-  <meta property="og:description" content="What Sonata keeps on your device, what Google Drive backup can and cannot see, and the terms for using the app.">
+  <meta property="og:description" content="How Sonata stores chord charts on your device, handles on-device audio and OCR, protects Google Drive backup and MCP OAuth, and terms of use.">
   <meta property="og:image" content="https://sonata.jethrofrane.xyz/og/home.png">
   <meta property="og:url" content="https://sonata.jethrofrane.xyz/privacy">
   <meta property="og:type" content="website">
@@ -43,12 +43,12 @@
     <a class="brand" href="/"><img src="/icons/icon.svg" alt="" width="30" height="30">Sonata</a>
 
     <h1>Privacy &amp; terms</h1>
-    <p class="muted">Last updated 24 November 2026</p>
+    <p class="muted">Last updated 29 December 2026</p>
 
     <div class="short">
       <ul>
-        <li>Sonata has no accounts. Your songs are saved on your own device.</li>
-        <li>Nothing you write is sent anywhere unless you choose to back it up or share it.</li>
+        <li>Sonata has no accounts or server database. Your songs stay on your own device.</li>
+        <li>Nothing you write, record, or scan is uploaded to Sonata unless you choose to share a link or authorize Drive backup / AI MCP sync.</li>
         <li>No ads, no tracking cookies, and nothing is sold.</li>
       </ul>
     </div>
@@ -56,34 +56,43 @@
     <h2>Privacy</h2>
 
     <h3>Your songs and settings</h3>
-    <p>Songs, setlists, settings and earlier versions of your library are stored in your browser on the device you are using. Sonata's servers do not receive or keep them. Clearing the browser's site data, or removing the installed app, deletes them, so keep a backup.</p>
+    <p>Songs, setlists, 30-day Trash items, preferences and earlier versions of your library are stored in your browser on the device you are using. Sonata's servers do not receive or keep them. Clearing the browser's site data, or removing the installed app, deletes them, so keep a backup.</p>
 
     <h3>Google Drive backup (optional)</h3>
-    <p>If you choose to sign in with Google, Sonata asks for two things: your email address, to show which account is connected, and permission to use files that Sonata itself creates in your Google Drive. It cannot see or change any of your other Drive files.</p>
+    <p>If you choose to sign in with Google, Sonata asks for two things: your email address, to show which account is connected, and app-scoped file permission (<code>drive.file</code>) to use files that Sonata itself creates in your Google Drive. It cannot see or change any of your other Drive files.</p>
     <ul>
-      <li>Your library is saved to a file in your own Drive. It goes straight from your browser to Google; it does not pass through or get stored on Sonata's servers.</li>
+      <li>Your library (including preferences and a basic device label such as OS and browser) is saved to <code>sonata_library.json</code> in your own Drive directly from your browser to Google; Sonata's servers store no copy.</li>
       <li>Your name, email address and profile picture are kept on your device only, to show the connected account.</li>
-      <li>Google data is used only to back up and restore your library and to publish what you choose to share. It is not used for advertising, not sold, and not given to anyone else.</li>
-      <li>To disconnect, sign out in Backup. You can also remove Sonata's access in your Google Account under Security, and delete the Sonata files from your Drive.</li>
+      <li>Google data is used only to back up and restore your library, sync your settings across your devices, and publish what you explicitly choose to share. It is never used for advertising, sold, or shared with third parties.</li>
+      <li>To disconnect, sign out in Backup. You can also revoke Sonata's access anytime in your Google Account under Security, and delete Sonata's files from your Drive.</li>
     </ul>
+
+    <h3>AI assistants &amp; Remote MCP (optional)</h3>
+    <p>If you explicitly connect an external AI assistant (such as Gemini, Claude, or ChatGPT) to Sonata's Remote MCP server (<code>/api/mcp</code>) via OAuth 2.1 + PKCE, Sonata encrypts your Google Drive token inside a stateless <code>AES-256-GCM</code> bearer token returned directly to your AI client. Sonata never stores your credentials or library in a server database; when you ask your AI assistant to read or update your library, <code>/api/mcp</code> accesses only your Drive <code>sonata_library.json</code> file for that request and discards it immediately. Public music theory and chart-formatting MCP tools require no sign-in and store nothing.</p>
 
     <h3>What you share</h3>
     <ul>
-      <li><strong>Song and setlist links and QR codes.</strong> The chart is packed into the link itself. Anyone who has the link can read that chart. When a link is opened, the server reads it once to show a title in the link preview and does not store it.</li>
-      <li><strong>Song Bank and live setlists.</strong> When you publish one, Sonata creates a file in your Google Drive that anyone with its link can view. Sonata's server fetches that file from Google each time the link is opened and keeps no copy. Stop sharing at any time and the link stops working.</li>
+      <li><strong>Song and setlist links and QR codes.</strong> The chart is compressed into the link itself. Anyone who has the link can read that chart. When a link is opened, the server decodes it once in memory to generate link-preview metadata and stores nothing.</li>
+      <li><strong>Song Bank and live setlists.</strong> When you publish one, Sonata creates a file in your Google Drive shared as "anyone with the link can view." Sonata's server reads that file from Google on demand when someone opens the link and keeps no copy. Stop sharing at any time and the link stops working.</li>
     </ul>
 
-    <h3>Importing from a web link</h3>
-    <p>When you paste a link to a chord page, Sonata's server fetches that public page, passes the chart text back to you and stores nothing. To prevent abuse, the number of requests from one network address is counted for about a minute and then forgotten.</p>
+    <h3>Importing from a web or YouTube link</h3>
+    <p>When you paste a link to a public chord page or YouTube video, Sonata's <code>/api/import</code> function fetches that public page (or public YouTube metadata/captions and matching public chord text) without cookies, returns the formatted chart text to your browser, and stores nothing. To prevent abuse, request counts per network address are held briefly in memory (~1 minute) for rate limiting and then discarded.</p>
 
-    <h3>Microphone</h3>
-    <p>The tuner listens through your microphone only while it is on, and only after you allow it. The sound is analysed on your device. It is never recorded or sent anywhere.</p>
+    <h3>Photo, screenshot &amp; QR import (on-device OCR)</h3>
+    <p>When you scan screenshots, photos, or QR codes in <strong>Import → From Image / QR</strong>, your images are decoded and processed locally inside your browser and are never uploaded to Sonata or any external server. The first time text OCR runs, your browser downloads the open-source Tesseract.js WebAssembly worker and English language data directly from <code>cdn.jsdelivr.net</code> and <code>tessdata.projectnaptha.com</code> (standard CDN requests subject to those providers' network logs).</p>
+
+    <h3>Audio to Chords &amp; microphone tuner (on-device audio)</h3>
+    <ul>
+      <li><strong>Audio to Chords.</strong> Local audio files (MP3, WAV, M4A, OGG, FLAC) chosen in <strong>From Audio</strong> are decoded and analyzed 100% locally in your browser using Web Audio and a local Web Worker. Your audio never leaves your device.</li>
+      <li><strong>Microphone tuner.</strong> The tuner listens through your microphone only while active and only after you grant browser permission. Pitch detection runs on your device; audio is never recorded or transmitted.</li>
+    </ul>
 
     <h3>Reference videos</h3>
-    <p>If you add a YouTube link to a song, the video loads from YouTube's privacy-enhanced player only when you press play. YouTube's own terms and privacy policy apply to that video.</p>
+    <p>If you attach a YouTube link to a song, the video loads from YouTube's privacy-enhanced player (<code>youtube-nocookie.com</code>) only when you press play. YouTube's own terms and privacy policy apply when playing that video.</p>
 
     <h3>Visit counts and hosting</h3>
-    <p>Sonata uses Vercel Web Analytics to count page views. It uses no cookies and does not identify you. Sonata is hosted by Vercel, which, like any web host, processes technical details such as your IP address to deliver the site and keep it secure.</p>
+    <p>Sonata uses Vercel Web Analytics to count anonymous page views without cookies. Sonata is hosted on Vercel, which processes standard technical request data (such as IP addresses and TLS headers) to deliver the app and protect against abuse.</p>
 
     <h3>Children</h3>
     <p>Sonata does not knowingly collect personal information from anyone, including children. Signing in with Google is subject to Google's own age requirements.</p>
@@ -101,7 +110,7 @@
     <p>If this page changes, the date at the top changes with it, and anything significant is noted in What's new inside the app.</p>
 
     <footer>
-      <p><a href="/">Open Sonata</a> · <a href="/tools">Tools</a> · <a href="/chords">Chord finder</a> · <a href="/theory">Circle of fifths</a> · <a href="/play">Play</a></p>
+      <p><a href="/">Open Sonata</a> · <a href="/tools">Tools</a> · <a href="/tools/key-finder">Key finder</a> · <a href="/chords">Chord finder</a> · <a href="/theory">Circle of fifths</a> · <a href="/play">Play</a> · <a href="/play/drums">Drums</a></p>
     </footer>
   </main>
 </body>

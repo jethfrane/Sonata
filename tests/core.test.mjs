@@ -1549,3 +1549,44 @@ test("privateAddress catches IPv6 normalization, hex IPv4-mapped, reserved IPv6/
     assert.equal(privateAddress(ip), false, `expected public: ${ip}`);
   }
 });
+
+test("v7.9.1 QA guards: all 8 ACCENT_THEMES normalize cleanly, pass WCAG 2.1 AA contrast, and sync BRAND_CONFIG version", async () => {
+  const { readFileSync } = await import("node:fs");
+  const { ACCENT_THEMES, normalizeSettings } = await import("../js/core/store.js");
+  const { BRAND_CONFIG } = await import("../js/core/brand.js");
+
+  assert.deepEqual(ACCENT_THEMES, ["blue", "indigo", "teal", "emerald", "violet", "rose", "coral", "amber"]);
+  for (const acc of ACCENT_THEMES) {
+    assert.equal(normalizeSettings({ accentTheme: acc }).accentTheme, acc, `accepts accent ${acc}`);
+  }
+  assert.equal(normalizeSettings({ accentTheme: "neon-invalid" }).accentTheme, "blue", "invalid accent falls back to blue");
+
+  const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
+  const ver = JSON.parse(readFileSync(new URL("../public/version.json", import.meta.url), "utf8"));
+  assert.equal(BRAND_CONFIG.version, pkg.version, "BRAND_CONFIG.version matches package.json");
+  assert.equal(ver.version, pkg.version, "public/version.json matches package.json");
+
+  // Verify every Light-mode --accent token in css/tokens.css achieves >= 4.5:1 against #ffffff
+  const tokensCss = readFileSync(new URL("../css/tokens.css", import.meta.url), "utf8");
+  const hexToLum = (hex) => {
+    const h = hex.replace("#", "");
+    const [r, g, b] = [0, 2, 4].map((i) => {
+      const v = parseInt(h.slice(i, i + 2), 16) / 255;
+      return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+    });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  const ratio = (hex1, hex2) => {
+    const l1 = hexToLum(hex1), l2 = hexToLum(hex2);
+    return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+  };
+  for (const acc of ACCENT_THEMES) {
+    const re = acc === "blue"
+      ? /:root\s*\{[\s\S]*?--accent:\s*(#[0-9a-fA-F]{6})/
+      : new RegExp(`html\\[data-accent="${acc}"\\]\\s*\\{[^}]*--accent:\\s*(#[0-9a-fA-F]{6})`);
+    const m = tokensCss.match(re);
+    assert.ok(m, `light token defined for ${acc}`);
+    const cr = ratio(m[1], "#ffffff");
+    assert.ok(cr >= 4.5, `light ${acc} (${m[1]}) vs #ffffff must be >= 4.5:1 (got ${cr.toFixed(2)}:1)`);
+  }
+});

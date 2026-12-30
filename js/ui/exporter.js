@@ -213,11 +213,11 @@ function cheatCardHtml(s) {
         <strong>${esc(s.title)}</strong>
         ${s.versionLabel ? `<span class="cs-ver">${esc(s.versionLabel)}</span>` : ""}
       </div>
-      ${s.key ? `<span class="cs-key">KEY: ${esc(s.key)}${s.capo ? ` · C${s.capo}` : ""}</span>` : ""}
+      ${s.key ? `<span class="cs-key">${esc(t("csKeyLabel", "KEY"))}: ${esc(s.key)}${s.capo ? ` · C${s.capo}` : ""}</span>` : ""}
     </header>
     <dl class="cs-rows">
       ${s.rows.map((r) => `<div class="cs-row"><dt>${esc(r.label)}</dt><dd>${formatCheatChords(r.chords)}</dd></div>`).join("")}
-      ${s.orderNote ? `<div class="cs-row cs-order"><dt>Order</dt><dd>${esc(s.orderNote)}</dd></div>` : ""}
+      ${s.orderNote ? `<div class="cs-row cs-order"><dt>${esc(t("csOrder", "Order"))}</dt><dd>${esc(s.orderNote)}</dd></div>` : ""}
     </dl>
   </article>`;
 }
@@ -231,12 +231,12 @@ function cheatSheetHtml(sheet) {
   const gridHtml = grouped
     ? `<div class="cs-grid cs-grid-grouped">
         <div class="cs-col">
-          <h3 class="cs-col-head">PRAISE / FAST</h3>
+          <h3 class="cs-col-head">${esc(t("csPraiseFast", "PRAISE / FAST"))}</h3>
           ${praise.map(cheatCardHtml).join("")}
           ${other.map(cheatCardHtml).join("")}
         </div>
         <div class="cs-col">
-          <h3 class="cs-col-head">WORSHIP / SLOW</h3>
+          <h3 class="cs-col-head">${esc(t("csWorshipSlow", "WORSHIP / SLOW"))}</h3>
           ${worship.map(cheatCardHtml).join("")}
         </div>
       </div>`
@@ -251,13 +251,33 @@ function cheatSheetHtml(sheet) {
   </section>`;
 }
 
+/** Build a localized CheatSheet object for preview, text copy, PNG, or print. @param {string} title @param {ReturnType<typeof cheatDocs>} docs */
+function buildLocalizedCheatSheet(title, docs) {
+  const raw = buildCheatSheet(title, docs);
+  const uniqueKeys = [...new Set(raw.songs.map((s) => s.key).filter(Boolean))];
+  const keySummary = uniqueKeys.length === 1
+    ? t("csAllInKey", "All songs in Key of {k}", { k: uniqueKeys[0] })
+    : uniqueKeys.length > 1
+      ? t("csKeysList", "Keys: {k}", { k: uniqueKeys.join(", ") })
+      : "";
+  const subtitle = [
+    keySummary,
+    t("csPhraseBreak", "| = phrase break"),
+    t("csRepeat", "(x2) = repeat")
+  ].filter(Boolean).join("  ·  ");
+  const footerNote = raw.variantGroups.length
+    ? t("csFooterVariants", "Multiple versions included. Confirm one arrangement per song against your chosen recording before rehearsal.")
+    : t("csFooterDefault", "Check all charts against your chosen recordings before rehearsal.");
+  return { ...raw, subtitle, footerNote };
+}
+
 /** Open an on-screen 2-column compact setlist cheat sheet with Unison Key transpose, Copy & Print (1-page) actions. @param {string} [setId] */
 export function openCheatSheet(setId) {
   const set = setId ? store.setlists.find((x) => x.id === setId) : store.currentSetlist()?.set || null;
   let unisonKey = "";
   const build = () => {
     const docs = cheatDocs(setId, unisonKey);
-    return buildCheatSheet(set?.title || docs[0]?.title || "Setlist", docs);
+    return buildLocalizedCheatSheet(set?.title || docs[0]?.title || "Setlist", docs);
   };
   let sheet = build();
   if (!sheet.songs.length) return;
@@ -299,7 +319,7 @@ export function printCheatSheet(setId, unisonKey = "") {
   const set = setId ? store.setlists.find((x) => x.id === setId) : store.currentSetlist()?.set || null;
   const docs = cheatDocs(setId, unisonKey);
   if (!docs.length) return;
-  const sheet = buildCheatSheet(set?.title || docs[0].title, docs);
+  const sheet = buildLocalizedCheatSheet(set?.title || docs[0].title, docs);
   const area = $("printArea");
   area.style.setProperty("--print-cols", "2");
   area.innerHTML = cheatSheetHtml(sheet);

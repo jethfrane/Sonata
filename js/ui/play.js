@@ -79,8 +79,8 @@ function warmInstrument() {
 
 function paintInstrument() {
   $("view-play").dataset.inst = inst;
-  $$("button[data-inst]").forEach((b) => { const on = b.dataset.inst === inst; b.classList.toggle("active", on); b.setAttribute("aria-selected", String(on)); b.tabIndex = on ? 0 : -1; });
-  $$("[data-inst-panel]").forEach((el) => { el.hidden = el.dataset.instPanel !== inst; });
+  $$("#view-play button[data-inst]").forEach((b) => { const on = b.dataset.inst === inst; b.classList.toggle("active", on); b.setAttribute("aria-selected", String(on)); b.tabIndex = on ? 0 : -1; });
+  $$("#view-play [data-inst-panel]").forEach((el) => { el.hidden = el.dataset.instPanel !== inst; });
 }
 
 export function playKey() {
@@ -132,10 +132,10 @@ export function initPlay() {
     renderFretboard();
     renderReadout("guitar");
   });
-  $$("button[data-inst]").forEach((b) => b.addEventListener("click", () => { tick(); app.show("play", { sub: b.dataset.inst }); }));
+  $$("#view-play button[data-inst]").forEach((b) => b.addEventListener("click", () => { tick(); app.show("play", { sub: b.dataset.inst }); }));
   $("view-play").querySelector(".inst-tabs")?.addEventListener("keydown", (ev) => {
     const e = /** @type {KeyboardEvent} */ (ev);
-    const tabs = /** @type {HTMLButtonElement[]} */ ($$("button[data-inst]"));
+    const tabs = /** @type {HTMLButtonElement[]} */ ($$("#view-play button[data-inst]"));
     const i = tabs.findIndex((b) => b.dataset.inst === inst);
     const n = tabs.length;
     const to = e.key === "ArrowRight" || e.key === "ArrowDown" ? (i + 1) % n : e.key === "ArrowLeft" || e.key === "ArrowUp" ? (i - 1 + n) % n : e.key === "Home" ? 0 : e.key === "End" ? n - 1 : -1;

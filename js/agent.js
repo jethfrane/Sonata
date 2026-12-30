@@ -8,6 +8,7 @@ import {
   executeLibraryTool
 } from "./core/mcp-tools.js";
 import { store, app, profileName } from "./ui/ctx.js";
+import { BRAND_CONFIG } from "./core/brand.js";
 import { toast } from "./ui/dom.js";
 import { t } from "./ui/i18n.js";
 
@@ -95,7 +96,7 @@ export function initAgent() {
   }
 
   agentApi = {
-    version: "7.8.0",
+    version: BRAND_CONFIG.version,
     webMcp,
     tools: () => ALL_TOOL_DEFS,
     call: callTool,

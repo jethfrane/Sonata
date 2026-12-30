@@ -14,6 +14,7 @@ import {
 import { runWithDriveLibrary } from "./_lib/drive-server.js";
 import { SITE, open, refreshGoogleToken } from "./_lib/oauth.js";
 import { importPage, tooMany } from "./import.js";
+import { BRAND_CONFIG } from "../js/core/brand.js";
 
 const PROTOCOL_VERSION = "2025-03-26";
 const MAX_BODY_BYTES = 512 * 1024;
@@ -121,8 +122,8 @@ export function createMcpHandler(io = {}) {
         });
       }
       return sendJson(res, 200, {
-        name: "sonata-mcp",
-        version: "7.8.0",
+        name: `${BRAND_CONFIG.id}-mcp`,
+        version: BRAND_CONFIG.version,
         protocolVersion: PROTOCOL_VERSION,
         transport: "streamable-http",
         status: "ok",
@@ -252,12 +253,12 @@ export function createMcpHandler(io = {}) {
             prompts: { listChanged: false }
           },
           serverInfo: {
-            name: "sonata",
-            title: "Sonata",
-            version: "7.8.0",
+            name: BRAND_CONFIG.id,
+            title: BRAND_CONFIG.name,
+            version: BRAND_CONFIG.version,
             websiteUrl: origin,
             icons: [
-              { src: `${origin}/icons/icon-192.png`, mimeType: "image/png", sizes: ["192x192"] },
+              { src: `${origin}${BRAND_CONFIG.logo.icon}`, mimeType: "image/png", sizes: ["192x192"] },
               { src: `${origin}/icons/icon.svg`, mimeType: "image/svg+xml", sizes: ["any"] }
             ]
           },

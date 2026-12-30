@@ -460,7 +460,7 @@ test("mcp endpoint: GET/SSE/OPTIONS, initialize, public vs auth tools, SSRF refu
   const health = JSON.parse(getHealth.body);
   assert.equal(health.tools, 18);
   assert.equal(health.publicTools, 7);
-  assert.equal(health.version, "7.8.0");
+  assert.equal(health.version, "7.9.1");
 
   const getSse = await callApi(handler, { url: "/api/mcp", method: "GET", headers: { accept: "text/event-stream" } });
   assert.equal(getSse.status, 405);
@@ -767,4 +767,24 @@ test("security hardening: 405 methods, OAuth DCR/resource/rate-limit, MCP batch 
   }, mcpRes);
   assert.equal(mcpRes.statusCode, 400);
   assert.equal(JSON.parse(mcpRes.body).error.code, -32600);
+});
+
+test("v7.9.1 SEO & 404 guards: unknown routes return HTTP 404 without root canonical; sitemap & llms include /play/drums", { skip: !existsSync("dist/index.html") && "build first" }, async () => {
+  const { readFileSync } = await import("node:fs");
+  const { default: handler } = await import("../api/page.js");
+  const r404 = await call(handler, "/api/page?p=/does-not-exist-404", { host: "sonata.jethrofrane.xyz" });
+  assert.equal(r404.status, 404, "unknown route returns HTTP 404");
+  assert.match(r404.body, /<meta name="robots" content="noindex">/, "404 page is noindex");
+  assert.match(r404.body, /<title>Page not found · Sonata<\/title>/, "404 page sets explicit title");
+  assert.ok(!r404.body.includes('<link rel="canonical" href="https://sonata.jethrofrane.xyz/">'), "404 page does not emit homepage canonical");
+
+  const rRoot = await call(handler, "/api/page?p=/", { host: "sonata.jethrofrane.xyz" });
+  assert.equal(rRoot.status, 200, "root stays HTTP 200");
+
+  const sitemap = readFileSync(new URL("../public/sitemap.xml", import.meta.url), "utf8");
+  assert.ok(sitemap.includes("https://sonata.jethrofrane.xyz/play/drums"), "sitemap.xml includes /play/drums");
+
+  const llms = readFileSync(new URL("../public/llms.txt", import.meta.url), "utf8");
+  assert.ok(llms.includes("https://sonata.jethrofrane.xyz/play/drums"), "llms.txt includes /play/drums");
+  assert.ok(!/\bcurated hub\b/i.test(llms), "llms.txt avoids AI-slop phrasing");
 });

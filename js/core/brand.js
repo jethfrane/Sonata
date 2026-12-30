@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Centralized Brand & Theme Configuration
  *
@@ -5,24 +6,29 @@
  * to rebrand Sonata for your own music ministry, studio, or product.
  */
 export const BRAND_CONFIG = {
-  name: 'Sonata',
-  tagline: 'Chord charts and music tools for musicians and worship teams.',
+  id: "sonata",
+  name: "Sonata",
+  version: "7.9.1",
+  origin: "https://sonata.jethrofrane.xyz",
+  tagline: "Chord charts, setlists and music tools for gigs, practice, lessons and worship teams.",
   logo: {
-    icon: '/icons/icon-192.png',
-    maskableIcon: '/icons/icon-512.png',
-    favicon: '/favicon.ico',
+    svg: "/icons/icon.svg",
+    icon: "/icons/icon-192.png",
+    icon512: "/icons/icon-512.png",
+    maskableIcon: "/icons/icon-maskable-512.png",
+    favicon: "/favicon.ico"
   },
   colors: {
-    accent: '#2563eb',
-    accentDark: '#60a5fa',
-    backgroundLight: '#f8fafc',
-    backgroundDark: '#121316',
-    surfaceLight: '#ffffff',
-    surfaceDark: '#1b1d22',
+    accent: "#3b5bdb",
+    accentDark: "#8fa3f7",
+    backgroundLight: "#f4f5f7",
+    backgroundDark: "#131519",
+    surfaceLight: "#ffffff",
+    surfaceDark: "#1a1d22"
   },
   copy: {
-    heroTitle: 'Sonata',
-    heroSubtitle: 'Offline-first chord charts, setlists, and stage tools.',
-    footerNote: 'Works offline. No account required.',
-  },
+    heroTitle: "Sonata",
+    heroSubtitle: "Offline-first chord charts, setlists, and stage tools.",
+    footerNote: "Works offline. No account required."
+  }
 };

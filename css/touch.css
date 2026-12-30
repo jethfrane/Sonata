@@ -35,13 +35,14 @@
   .btn.small { min-height: 30px; }
   .welcome-foot .btn.small { min-height: 44px; padding: 0 12px; }
   .icon-btn, .icon-btn.small, .editor-toolbar .icon-btn, .key-control .icon-btn { width: 32px; height: 32px; }
+  .side-foot .icon-btn, .sheet-head .icon-btn, .swatch { width: 44px; height: 44px; }
   .row .icon-btn { width: 30px; height: 30px; }
   .row .icon-btn .icon { width: 16px; height: 16px; }
   .chip, .chord-bar .chip, .quickstart-chips .chip, .set-filter-bar .chip { min-height: 28px; padding: 0 9px; font-size: 12px; }
   .segmented { padding: 2px; border-radius: 10px; }
   .segmented button { min-height: 28px; border-radius: 8px; font-size: 12px; }
-  .account-btn { width: 34px; height: 34px; min-height: 34px; }
-  .sync-dot { left: 20px; top: 4px; }
+  .account-btn { width: 44px; height: 44px; min-height: 44px; }
+  .sync-dot { left: 26px; top: 8px; }
   .editor-toolbar { gap: 3px; padding: 3px; }
   .key-control { padding: 0; }
   .key-pill { min-width: 34px; padding: 0 7px; }

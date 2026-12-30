@@ -33,11 +33,10 @@
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="stylesheet" href="/css/app.css">
   <script src="/boot.js"></script>
-  <script defer src="/_vercel/insights/script.js"></script>
   <script type="module" src="/js/main.js"></script>
 </head>
 <body>
-  <noscript><div style="max-width:640px;margin:0 auto;padding:16px;font:16px/1.5 system-ui,sans-serif"><h1>Sonata</h1><p>Sonata needs JavaScript to run. Turn it on in your browser settings, then reload this page.</p><nav aria-label="Pages"><ul><li><a href="/songs">Songs</a></li><li><a href="/tools">Tools</a></li><li><a href="/chords">Chord finder</a></li><li><a href="/theory">Circle of fifths</a></li><li><a href="/play">Piano, fretboard, tuner and metronome</a></li><li><a href="/privacy">Privacy &amp; terms</a></li></ul></nav></div></noscript>
+  <noscript><div style="max-width:640px;margin:0 auto;padding:16px;font:16px/1.5 system-ui,sans-serif"><h1>Sonata</h1><p>Sonata needs JavaScript to run. Turn it on in your browser settings, then reload this page.</p><nav aria-label="Pages"><ul><li><a href="/songs">Songs</a></li><li><a href="/tools">Tools</a></li><li><a href="/chords">Chord finder</a></li><li><a href="/theory">Circle of fifths</a></li><li><a href="/play">Piano, fretboard, tuner, metronome and drums</a></li><li><a href="/privacy">Privacy &amp; terms</a></li></ul></nav></div></noscript>
   <a class="skip-link" href="#main" data-i18n="skipToContent">Skip to content</a>
 
   <div class="app" id="app" data-view="songs">
@@ -403,14 +402,14 @@
             </div>
           </div>
           <div class="segmented full inst-tabs" role="tablist" aria-label="Instrument" data-i18n-attr="aria-label:instrument">
-            <button type="button" role="tab" data-inst="piano"><span data-icon="piano"></span><span data-i18n="piano">Piano</span></button>
-            <button type="button" role="tab" data-inst="guitar"><span data-icon="guitar"></span><span data-i18n="guitar">Guitar</span></button>
-            <button type="button" role="tab" data-inst="tuner"><span data-icon="tuner"></span><span data-i18n="tuner">Tuner</span></button>
-            <button type="button" role="tab" data-inst="metronome"><span data-icon="metronome"></span><span data-i18n="metronome">Metronome</span></button>
-            <button type="button" role="tab" data-inst="drums"><span data-icon="drum"></span><span data-i18n="drums">Drums</span></button>
+            <button type="button" role="tab" id="instTab-piano" aria-controls="instPanel-piano" data-inst="piano"><span data-icon="piano"></span><span data-i18n="piano">Piano</span></button>
+            <button type="button" role="tab" id="instTab-guitar" aria-controls="instPanel-guitar" data-inst="guitar"><span data-icon="guitar"></span><span data-i18n="guitar">Guitar</span></button>
+            <button type="button" role="tab" id="instTab-tuner" aria-controls="instPanel-tuner" data-inst="tuner"><span data-icon="tuner"></span><span data-i18n="tuner">Tuner</span></button>
+            <button type="button" role="tab" id="instTab-metronome" aria-controls="instPanel-metronome" data-inst="metronome"><span data-icon="metronome"></span><span data-i18n="metronome">Metronome</span></button>
+            <button type="button" role="tab" id="instTab-drums" aria-controls="instPanel-drums" data-inst="drums"><span data-icon="drum"></span><span data-i18n="drums">Drums</span></button>
           </div>
 
-          <article class="card instrument-card" data-inst-panel="piano">
+          <article class="card instrument-card" id="instPanel-piano" role="tabpanel" aria-labelledby="instTab-piano" data-inst-panel="piano">
             <header class="card-head">
               <h2><span data-icon="piano"></span><span data-i18n="piano">Piano</span></h2>
               <div class="inst-head-opts">
@@ -423,7 +422,7 @@
             <div class="piano-scroll"><div class="piano" id="piano" role="group" aria-label="Piano"></div></div>
           </article>
 
-          <article class="card instrument-card" data-inst-panel="guitar">
+          <article class="card instrument-card" id="instPanel-guitar" role="tabpanel" aria-labelledby="instTab-guitar" data-inst-panel="guitar">
             <header class="card-head">
               <h2><span data-icon="guitar"></span><span data-i18n="fretboard">Fretboard</span></h2>
               <select class="select" id="tuningSelect" aria-label="Tuning" data-i18n-attr="aria-label:tuning"></select>
@@ -433,7 +432,7 @@
             <div class="fretboard-scroll"><div class="fretboard" id="fretboard" role="group" aria-label="Fretboard"></div></div>
           </article>
 
-          <article class="card instrument-card tuner-card" data-inst-panel="tuner" aria-labelledby="tunerTitle">
+          <article class="card instrument-card tuner-card" id="instPanel-tuner" role="tabpanel" aria-labelledby="instTab-tuner" data-inst-panel="tuner">
             <header class="card-head">
               <h2 id="tunerTitle"><span data-icon="tuner"></span><span data-i18n="tuner">Tuner</span></h2>
               <label class="field inline small"><span>A4</span><input class="input tiny" type="number" id="a4Input" min="415" max="466" inputmode="numeric" aria-label="Reference pitch A4"><span>Hz</span></label>
@@ -453,7 +452,7 @@
               <div class="tuner-strings" id="tunerStrings"></div>
             </div>
           </article>
-            <article class="card instrument-card metronome-card" data-inst-panel="metronome" aria-labelledby="metroTitle">
+            <article class="card instrument-card metronome-card" id="instPanel-metronome" role="tabpanel" aria-labelledby="instTab-metronome" data-inst-panel="metronome">
               <header class="card-head"><h2 id="metroTitle"><span data-icon="metronome"></span><span data-i18n="metronome">Metronome</span></h2></header>
               <div class="bpm-display">
                 <button class="icon-btn big" type="button" id="bpmDown" aria-label="Slower" data-i18n-attr="aria-label:slower"><span data-icon="minus"></span></button>
@@ -472,7 +471,7 @@
                 <button class="btn primary" type="button" id="metroBtn"><span data-icon="play"></span><span data-i18n="start">Start</span></button>
               </div>
             </article>
-            <article class="card instrument-card drum-card" id="drumSection" data-inst-panel="drums" aria-labelledby="drumTitle">
+            <article class="card instrument-card drum-card" id="instPanel-drums" role="tabpanel" aria-labelledby="instTab-drums" data-inst-panel="drums">
               <header class="drum-head">
                 <div>
                   <h2 id="drumTitle"><span data-icon="drum"></span><span data-i18n="drumsAndLooper">Drum Beats &amp; Pads</span></h2>

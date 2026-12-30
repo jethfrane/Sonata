@@ -13,9 +13,10 @@ import {
 } from "../js/core/mcp-tools.js";
 import { Store, memoryStorage, mergeLibraries, libraryFingerprint } from "../js/core/store.js";
 import { importPage } from "../api/import.js";
+import { BRAND_CONFIG } from "../js/core/brand.js";
 
-const ORIGIN = "https://sonata.jethrofrane.xyz";
-const SERVER_INFO = { name: "sonata-cli", version: "7.6.0" };
+const ORIGIN = BRAND_CONFIG.origin;
+const SERVER_INFO = { name: "sonata-cli", version: BRAND_CONFIG.version };
 const MCP_PROTOCOL_VERSION = "2025-03-26";
 const ALL_TOOL_MAP = new Map(ALL_TOOL_DEFS.map((t) => [t.name, t]));
 
