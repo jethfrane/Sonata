@@ -5,7 +5,8 @@ import { store, app, soundingKey, tick, renderOptions, profileName } from "./ctx
 import { keyShort, pretty } from "../core/music.js";
 import { TRASH_TTL_MS } from "../core/store.js";
 import { buildLines, linesToHtml } from "../core/chart.js";
-import { openShare, openSetlistEditor, printSetlist, openBankManager, openLinksImport, startTour } from "./sheets-lazy.js";
+import { openShare, openSetlistEditor, printSetlist, openBankManager, openLinksImport, startTour, openConflictsSheet } from "./sheets-lazy.js";
+import { normalizeSongTitle } from "../core/title-norm.js";
 import { addDemoSong } from "./editor.js";
 
 /** @type {"all"|"favorites"|"setlists"|"bank"|"trash"} */
@@ -315,6 +316,7 @@ async function onListClick(e) {
   else if (act === "create-set") openSetlistEditor();
   else if (act === "all") { filter = "all"; page = 1; showAllRows = false; renderLibrary(); }
   else if (act === "bank") openBankManager();
+  else if (act === "check-conflicts") openConflictsSheet();
   else if (act === "more-rows") { showAllRows = true; renderLibrary(); }
   else if (act === "paged-rows") { showAllRows = false; page = 1; renderLibrary(); }
   else if (act === "clear") { query = ""; setTagFilter = ""; statusFilter = ""; page = 1; showAllRows = false; /** @type {HTMLInputElement} */ ($("librarySearch")).value = ""; renderLibrary(); }
@@ -553,11 +555,23 @@ export function renderLibrary() {
   if (filter === "bank") songs = songs.filter((s) => s.inBank);
   const draftCount = songs.filter((s) => s.status === "draft").length;
   const finalCount = songs.filter((s) => s.status === "final").length;
-  const statusBar = (draftCount || finalCount)
+  let dupGroups = 0;
+  if (filter === "all" || filter === "bank") {
+    /** @type {Map<string, number>} */
+    const seen = new Map();
+    for (const s of songs) {
+      const k = normalizeSongTitle(s.title);
+      if (!k || k === "untitled") continue;
+      seen.set(k, (seen.get(k) || 0) + 1);
+    }
+    for (const c of seen.values()) if (c >= 2) dupGroups++;
+  }
+  const statusBar = (draftCount || finalCount || dupGroups)
     ? `<div class="set-filter-bar" role="group" aria-label="${esc(t("chartStatus", "Chart status"))}">
-        <button type="button" class="chip small${!statusFilter ? " on" : ""}" data-song-status-filter="">${esc(t("filterAll", "All"))}</button>
+        ${(draftCount || finalCount) ? `<button type="button" class="chip small${!statusFilter ? " on" : ""}" data-song-status-filter="">${esc(t("filterAll", "All"))}</button>` : ""}
         ${draftCount ? `<button type="button" class="chip small${statusFilter === "draft" ? " on" : ""}" data-song-status-filter="draft">${esc(t("statusDraft", "In progress"))} (${draftCount})</button>` : ""}
         ${finalCount ? `<button type="button" class="chip small${statusFilter === "final" ? " on" : ""}" data-song-status-filter="final">${esc(t("statusFinal", "Final"))} (${finalCount})</button>` : ""}
+        ${dupGroups ? `<button type="button" class="chip small status-draft" data-act="check-conflicts">${esc(t("duplicatesCount", "Duplicates / versions ({n})", { n: dupGroups }))}</button>` : ""}
       </div>`
     : "";
   if (statusFilter) songs = songs.filter((s) => s.status === statusFilter);

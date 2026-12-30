@@ -50,6 +50,11 @@ export const chordsModule = () => chunk(() => import("./chords.js"));
 export const bankModule = () => chunk(() => import("./bank.js"));
 /** @param {string} name */ export const openChordSheet = async (name) => (await chordsModule())?.openChordSheet(name);
 export const openBankManager = async () => (await bankModule())?.openBankManager();
+export const openConflictsSheet = async (/** @type {string} */ focusTitle = "") => (await chunk(() => import("./conflicts.js")))?.openConflictsSheet(focusTitle);
+export const resolveSaveConflict = async (/** @type {any} */ candidate, /** @type {() => void} */ onCreate, /** @type {((s: any) => void)|undefined} */ onOpenExisting) => {
+  const m = await chunk(() => import("./conflicts.js"));
+  if (m) m.resolveSaveConflict(candidate, onCreate, onOpenExisting); else onCreate();
+};
 export const openLinksImport = (/** @type {string} */ text = "", /** @type {"link"|"audio"} */ tab = "link") => call("openLinksImport", [text, tab]);
 
 /** Print every song in a setlist using the saved print layout. @param {string} id */

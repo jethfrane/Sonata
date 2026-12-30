@@ -11,6 +11,7 @@ import { keyShort, pretty, parseKey, keyFromTonic, detectKey, mod12 } from "../c
 import { buildLines, linesToHtml } from "../core/chart.js";
 import { normalizeProfile, buildBankFile, parseBankFile, genres, searchBank, validBankId, THEMES, FONTS, upcomingGigs } from "../core/bank.js";
 import { cardHtml, coverData, themeVars } from "./bankcard.js";
+import { resolveSaveConflict } from "./sheets-lazy.js";
 
 /** Short, clean Song Bank link (/bank/<id>) for easy sharing and crisp OG link previews. */
 export const bankUrl = (/** @type {string} */ id) => `${location.origin}/bank/${id}`;
@@ -317,11 +318,14 @@ function viewSong(s) {
     actions: [
       { label: t("done", "Done"), kind: "ghost" },
       { label: t("saveAndEditCopy", "Save & edit my copy"), kind: "primary", onClick: () => {
-        const copy = store.createSong({ title: s.t, artist: s.a, body: s.b || "", genre: s.g, manualKey: `${written.root}:${written.mode}`, transpose: steps, bpm: s.bpm });
-        store.exitSetlist();
-        store.open(copy.id);
-        app.show("editor");
-        toast(t("savedEditableCopy", "Saved your own editable copy"), "success");
+        const candidate = { title: s.t, artist: s.a, body: s.b || "", genre: s.g, manualKey: `${written.root}:${written.mode}`, transpose: steps, bpm: s.bpm };
+        resolveSaveConflict(candidate, () => {
+          const copy = store.createSong(candidate);
+          store.exitSetlist();
+          store.open(copy.id);
+          app.show("editor");
+          toast(t("savedEditableCopy", "Saved your own editable copy"), "success");
+        });
       } }
     ]
   });

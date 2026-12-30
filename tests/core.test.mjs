@@ -1625,3 +1625,30 @@ test("v7.10.0 song quality status (draft/final) normalizes, clears cleanly, and 
   assert.equal(listedFinal.total, 1);
   assert.equal(listedFinal.songs[0].id, created.song.id);
 });
+
+test("v7.11.0 duplicate & arrangement conflict engine detects exact duplicates, edition tags, key/BPM diffs, and contentHash", async () => {
+  const { normalizeSongTitle, compareSongs, findSongConflicts, scanLibraryConflicts, contentHash } = await import("../js/core/conflicts.js");
+  assert.equal(normalizeSongTitle("Goodness of God (Bethel Live)"), "goodness of god");
+  assert.equal(normalizeSongTitle("Goodness of God - Acoustic [v2]"), "goodness of god");
+
+  const base = { id: "s1", title: "Goodness of God", artist: "Bethel Music", manualKey: "G:major", bpm: 63, capo: 0, status: "final", body: "## Chorus\n[G]All my life You have been [C]faithful\n[G]All my life You have been [D/F#]so good" };
+  const exactCopy = { id: "s2", title: "Goodness of God (Live)", artist: "Bethel Music", manualKey: "G:major", bpm: 63, capo: 0, body: base.body + "   \r\n" };
+  const diffArr = { id: "s3", title: "Goodness of God (Acoustic)", artist: "CeCe Winans", manualKey: "A:major", bpm: 70, capo: 2, status: "draft", body: "## Chorus\n[A]All my life You have been [D]faithful" };
+
+  assert.equal(compareSongs(base, exactCopy).kind, "exact");
+  const cmp = compareSongs(base, diffArr);
+  assert.equal(cmp.kind, "conflict");
+  assert.ok(cmp.diffs.some((d) => d.includes("Key:")), "detects key diff");
+  assert.ok(cmp.diffs.some((d) => d.includes("BPM:")), "detects BPM diff");
+
+  const hits = findSongConflicts(diffArr, [base], "s3");
+  assert.equal(hits.length, 1);
+  assert.equal(hits[0].song.id, "s1");
+
+  const scan = scanLibraryConflicts([base, exactCopy, diffArr]);
+  assert.equal(scan.groups.length, 1);
+  assert.equal(scan.groups[0].songs[0].id, "s1", "Final song sorted first");
+  assert.equal(scan.groups[0].kind, "conflict");
+  assert.equal(contentHash(base), contentHash({ title: base.title, body: base.body }));
+  assert.notEqual(contentHash(base), contentHash(diffArr));
+});

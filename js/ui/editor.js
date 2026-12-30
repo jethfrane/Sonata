@@ -4,7 +4,8 @@ import { t } from "./i18n.js";
 import { store, app, writtenKey, soundingKey, shapeKey, renderOptions, chartForMode, nudgeTranspose, effectiveCapo, effectiveTranspose, signed, tick, findCopy, adoptShared } from "./ctx.js";
 import { buildLines, linesToHtml, linesToText, uniqueChords, friendlyLinkName } from "../core/chart.js";
 import { keyShort, pretty, isChordLine, CHORD_TYPES, chordsForKey, mapChords, transposeChord, prefersFlats } from "../core/music.js";
-import { openKeySheet, openDetails, openShare, openChordSheet, openLinksImport, openSongSwitcher } from "./sheets-lazy.js";
+import { openKeySheet, openDetails, openShare, openChordSheet, openLinksImport, openSongSwitcher, openConflictsSheet } from "./sheets-lazy.js";
+import { normalizeSongTitle } from "../core/title-norm.js";
 import { safeHref } from "../core/share.js";
 
 export const DEMO_SONG = {
@@ -153,6 +154,16 @@ export function initEditor() {
     const s = store.active();
     if (s && !s.readonly && !s.title.trim()) { store.update(s, { title: "Untitled" }); title().value = "Untitled"; }
     syncTitleFull();
+    if (s && !s.readonly) {
+      const norm = normalizeSongTitle(s.title);
+      if (norm && norm !== "untitled" && store.songs.some((x) => x.id !== s.id && normalizeSongTitle(x.title) === norm)) {
+        toast(t("similarSongExists", "Another version of “{t}” is in your library.", { t: s.title }), "info", {
+          ms: 6000,
+          action: t("compareVersions", "Compare"),
+          onAction: () => openConflictsSheet(s.title)
+        });
+      }
+    }
   });
   body().addEventListener("input", () => {
     const s = store.active();

@@ -10,6 +10,7 @@ import { buildLines, linesToText, uniqueChords } from "./chart.js";
 import { analyzeRawChart, autoFormatChart } from "./chart-format.js";
 import { describeChord, voicings, TUNINGS, bassMap, pianoVoicing } from "./chords.js";
 import { packSong, packSet, encodeShare, safeHref, MAX_LINK } from "./share.js";
+import { scanLibraryConflicts } from "./conflicts.js";
 import { songSlug } from "../router.js";
 
 const DEFAULT_ORIGIN = "https://sonata.jethrofrane.xyz";
@@ -785,7 +786,8 @@ export async function executeLibraryTool(name, args, ctx) {
         setlists: store.setlists.length,
         favorites: store.songs.filter((s) => s.isFavorite).length,
         inBank: store.songs.filter((s) => s.inBank).length,
-        trash: Array.isArray(store.trash) ? store.trash.length : 0
+        trash: Array.isArray(store.trash) ? store.trash.length : 0,
+        duplicateGroups: scanLibraryConflicts(store.songs).groups.length
       },
       recentSongs
     };

@@ -8,6 +8,7 @@ import { keyShort, parseKey, pretty, detectKey, keyFromTonic, mod12 } from "../c
 import { buildLines, linesToHtml } from "../core/chart.js";
 import { unpackSong } from "../core/share.js";
 import { keyOptions, capoOptions } from "./sheets-details.js";
+import { resolveSaveConflict } from "./sheets-lazy.js";
 
 const PRESET_SET_TAGS = [
   ["Church", "tagChurch"],
@@ -245,12 +246,15 @@ export function openImportSet(initData, source = "") {
       const s = getSongs()[viewIdx];
       if (!s) return;
       const u = unpackSong(s);
-      const copy = store.createSong({ ...u, transpose: steps });
+      const candidate = { ...u, transpose: steps };
       closeSheet();
-      store.exitSetlist();
-      store.open(copy.id);
-      app.show("editor");
-      toast(t("savedEditableCopy", "Saved your own editable copy"), "success");
+      resolveSaveConflict(candidate, () => {
+        const copy = store.createSong(candidate);
+        store.exitSetlist();
+        store.open(copy.id);
+        app.show("editor");
+        toast(t("savedEditableCopy", "Saved your own editable copy"), "success");
+      });
       return;
     }
     const refBtn = /** @type {HTMLElement|null} */ (el.closest("[data-set-refresh]"));

@@ -2,6 +2,7 @@
 // Shared app context: the store, Drive, metronome, and key helpers every view uses.
 import { Store, memoryStorage } from "../core/store.js";
 import { detectKey, parseKey, keyFromTonic, keyShort, keyValue, mod12 } from "../core/music.js";
+import { contentHash } from "../core/title-norm.js";
 
 /**
  * @typedef {import("../core/store.js").Song} Song
@@ -200,16 +201,26 @@ export function findCopy(u) {
  * replaces the chart and its details but keeps the reader's own key and capo: if the leader
  * rewrote the chart in another key, the reader still hears it in the key they chose.
  * A song the reader wrote is never overwritten by a link to it.
+ * When `o.detectConflict` is true and the reader edited their local synced copy, returns
+ * `status: "conflict"` so the caller can prompt instead of silently overwriting local edits.
  * @param {ReturnType<typeof import("../core/share.js").unpackSong>} u
- * @returns {{ song: Song, status: "new"|"same"|"updated" }}
+ * @param {{ detectConflict?: boolean }} [o]
+ * @returns {{ song: Song, status: "new"|"same"|"updated"|"conflict", incoming?: any }}
  */
-export function adoptShared(u) {
+export function adoptShared(u, o = {}) {
   const found = findCopy(u);
-  if (!found) return { song: store.createSong(/** @type {any} */ (u)), status: "new" };
+  const inHash = contentHash(u);
+  if (!found) return { song: store.createSong(/** @type {any} */ ({ ...u, originHash: inHash })), status: "new" };
   const { song } = found;
-  if (found.own || found.same) return { song, status: "same" };
+  if (found.own || found.same) {
+    if (!found.own && !song.originHash) store.update(song, { originHash: inHash });
+    return { song, status: "same" };
+  }
+  if (o.detectConflict && song.originHash && contentHash(song) !== song.originHash) {
+    return { song, status: "conflict", incoming: u };
+  }
   const before = soundingKey(song).tonic;
-  store.update(song, { title: u.title, body: u.body, manualKey: u.manualKey, artist: u.artist, creator: u.creator, description: u.description, links: u.links, bpm: u.bpm, genre: u.genre || song.genre, mood: u.mood || song.mood });
+  store.update(song, { title: u.title, body: u.body, manualKey: u.manualKey, artist: u.artist, creator: u.creator, description: u.description, links: u.links, bpm: u.bpm, genre: u.genre || song.genre, mood: u.mood || song.mood, originHash: inHash });
   const shift = mod12(before - soundingKey(song).tonic);
   if (shift) store.update(song, { transpose: mod12(song.transpose + shift + 5) - 5 });
   return { song, status: "updated" };

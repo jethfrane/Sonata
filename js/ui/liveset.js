@@ -139,7 +139,17 @@ export async function fetchSet(id, o = {}) {
  */
 function applySet(set, data) {
   let changed = false;
-  const ids = data.s.map((sd) => { const r = adoptShared(unpackSong(sd)); if (r.status !== "same") changed = true; return r.song.id; });
+  /** @type {{ song: import("../core/store.js").Song, incoming: any }[]} */
+  const conflicts = [];
+  const ids = data.s.map((sd) => {
+    const r = adoptShared(unpackSong(sd), { detectConflict: true });
+    if (r.status === "conflict" && r.incoming) conflicts.push({ song: r.song, incoming: r.incoming });
+    else if (r.status !== "same") changed = true;
+    return r.song.id;
+  });
+  if (conflicts.length) {
+    import("./conflicts.js").then((m) => m.openSyncConflictDialog(conflicts)).catch(() => {});
+  }
   const prevBySong = new Map();
   for (const it of set.items) {
     if (it.key === undefined && it.capo === undefined) continue;

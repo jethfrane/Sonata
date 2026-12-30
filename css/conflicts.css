@@ -1,0 +1,20 @@
+/* Lazy-loaded styles for Duplicates & Arrangement Conflicts UI (js/ui/conflicts.js). */
+.cf-summary { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface-2); margin-bottom: 14px; }
+.cf-groups { display: grid; gap: 12px; }
+.cf-group { border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); overflow: hidden; }
+.cf-group-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 14px; background: var(--surface-2); border-bottom: 1px solid var(--line); }
+.cf-group-title { font-weight: 700; font-size: var(--fs-md); margin-right: auto; }
+.cf-diffs { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 14px; border-bottom: 1px solid color-mix(in srgb, var(--line) 75%, transparent); font-size: var(--fs-xs); color: var(--muted); }
+.cf-items { display: grid; }
+.cf-item { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 10px 14px; border-bottom: 1px solid color-mix(in srgb, var(--line) 75%, transparent); }
+.cf-item:last-child { border-bottom: 0; }
+.cf-item-info { flex: 1 1 200px; min-width: 0; display: grid; gap: 2px; }
+.cf-item-top { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.cf-item-sub { font-size: var(--fs-xs); color: var(--muted); }
+.cf-item-acts { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.cf-compare { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 12px 0; }
+.cf-card { padding: 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface-2); display: grid; gap: 4px; }
+.cf-card-kicker { font-size: var(--fs-2xs); font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+.cf-card strong { font-size: var(--fs-md); }
+.cf-card small { font-size: var(--fs-xs); color: var(--text-2); }
+@media (max-width: 640px) { .cf-compare { grid-template-columns: 1fr; } }

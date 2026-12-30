@@ -3,6 +3,7 @@
 import { esc, icon, toast, openSheet } from "./dom.js";
 import { t } from "./i18n.js";
 import { store, app, adoptShared } from "./ctx.js";
+import { resolveSaveConflict } from "./sheets-lazy.js";
 import { parseKey, pretty, detectKey } from "../core/music.js";
 import { stripLyricsToChordsOnly, friendlyLinkName } from "../core/chart.js";
 import { analyzeRawChart, autoFormatChart } from "../core/chart-format.js";
@@ -182,7 +183,7 @@ export function openLinksImport(text = "", initialTab = "link") {
             store.settings.viewMode = "chords";
             store.changed("settings");
           }
-          const song = store.createSong({
+          const candidate = {
             title: analyzed.title,
             artist: analyzed.artist,
             manualKey: analyzed.manualKey,
@@ -190,11 +191,15 @@ export function openLinksImport(text = "", initialTab = "link") {
             bpm: analyzed.bpm,
             body: analyzedBody(),
             links: analyzed.links
+          };
+          const keyLabel = pretty(analyzed.keyName);
+          resolveSaveConflict(candidate, () => {
+            const song = store.createSong(candidate);
+            store.open(song.id);
+            toast(t("chartImported", "Added in {key}. Check it, then edit anything that is off.", { key: keyLabel }), "success", { ms: 4500 });
+            app.show("editor");
+            app.refresh();
           });
-          store.open(song.id);
-          toast(t("chartImported", "Added in {key}. Check it, then edit anything that is off.", { key: pretty(analyzed.keyName) }), "success", { ms: 4500 });
-          app.show("editor");
-          app.refresh();
           return;
         }
         if (!n) { toast(t("importNone", "Paste a link or chords to see what will be added."), "error"); return false; }

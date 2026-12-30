@@ -1,5 +1,15 @@
 [
   {
+    "version": "7.11.0",
+    "date": "2026-12-30",
+    "whatsNew": "Automatic duplicate, multi-version, and arrangement conflict detection across song imports, copies, editor titles, Live Setlist syncs, and a 1-tap Duplicates & Versions library checker.",
+    "changes": [
+      "Auto-check on import & copy: detects exact duplicates and different versions/arrangements (comparing Key, BPM, Capo, Artist, sections, and chords) with 1-tap Open existing, Replace existing, or Keep both versions.",
+      "Library Duplicates & Versions checker: surfaces a 1-tap pill in Songs whenever duplicate titles or conflicting arrangements exist, with side-by-side comparison, Mark Final, and 1-tap Clean exact duplicates to 30-day Trash.",
+      "3-way Live Setlist sync conflict guard: detects when both you and the setlist owner edited the same song and lets you choose Use owner's update, Keep my edits, or Save both versions."
+    ]
+  },
+  {
     "version": "7.10.0",
     "date": "2026-12-30",
     "whatsNew": "Song quality status markers (In progress / Final) with 1-tap filtering, real-time view-only Song Bank & Live Setlist sharing with instant Refresh, Save & edit my copy, synced team setlist copies, and clean shortened share links with rich OG link previews.",

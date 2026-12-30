@@ -22,7 +22,7 @@ export const TRASH_TTL_MS = 30 * 24 * 60 * 60 * 1000;
  * @typedef {{ id: string, title: string, artist: string, creator: string, description: string,
  *   links: Link[], body: string, modes?: Partial<Record<"chords-only"|"nashville"|"roman"|"lyrics", string>>, manualKey: string, isFavorite: boolean, pinned?: boolean, transpose: number,
  *   capo: number, bpm: number|null, genre: string, mood?: string, inBank: boolean, createdAt: string, updatedAt: string,
- *   lastOpenedAt: string, status?: "draft"|"final", readonly?: boolean, origin?: string, setlistKey?: string, setlistCapo?: number }} Song
+ *   lastOpenedAt: string, status?: "draft"|"final", readonly?: boolean, origin?: string, originHash?: string, setlistKey?: string, setlistCapo?: number }} Song
  *   `origin`: the share id of the song this copy was saved from (see shareId in share.js).
  * @typedef {{ songId: string, key?: string, capo?: number }} SetlistItem
  * @typedef {{ id: string, title: string, description: string, links: Link[],
@@ -122,6 +122,8 @@ export function normalizeSong(s) {
   }
   const origin = str(s.origin).replace(/[^a-z0-9]/gi, "").slice(-12);
   if (origin) song.origin = origin;
+  const originHash = str(s.originHash).replace(/[^a-f0-9]/gi, "").slice(0, 8);
+  if (originHash) song.originHash = originHash;
   return song;
 }
 

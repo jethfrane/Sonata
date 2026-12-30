@@ -2,6 +2,12 @@
 
 All notable changes to **Sonata** are documented here, following [Semantic Versioning](https://semver.org/).
 
+## [7.11.0] - 2026-12-30
+
+### Added & Improved
+- **Automatic Duplicate, Multi-Version & Arrangement Conflict Checker (`js/core/conflicts.js`, `js/ui/conflicts.js`)**: Detects exact duplicates and conflicting arrangements/versions (normalizing titles across `(Live)`, `(Acoustic)`, `(Draft)`, `(Final)`, and identical chart bodies) on song import, Song Bank / Setlist copy, editor title blur, and a 1-tap **Duplicates & versions** checker in Songs with **Clean exact duplicates** (30-day Trash + Undo) and **Mark Final**.
+- **3-Way Live Setlist Sync Conflict Guard (`js/core/store.js`, `js/ui/ctx.js`, `js/ui/liveset.js`)**: Tracks `originHash` on synced songs so if both the setlist owner and a team member edit the same chart, Sonata prompts (**Use owner's update**, **Keep my edits**, or **Save both versions**) instead of silently overwriting local edits.
+
 ## [7.10.0] - 2026-12-30
 
 ### Added & Improved
