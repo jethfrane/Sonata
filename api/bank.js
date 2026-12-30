@@ -99,8 +99,10 @@ export default async function handler(req, res) {
     return;
   }
   const url = new URL(req.url, "https://sonata.jethrofrane.xyz");
+  const fresh = url.searchParams.get("fresh") === "1";
   const out = await loadBank(String(url.searchParams.get("id") || ""));
   // A short shared cache: many people scanning the same QR at once make one Drive request a minute.
-  res.setHeader("Cache-Control", out.status === 200 ? "public, max-age=30, s-maxage=60, stale-while-revalidate=300" : "no-store");
+  // Passing ?fresh=1 bypasses edge cache when a user explicitly taps Refresh for real-time updates.
+  res.setHeader("Cache-Control", out.status === 200 && !fresh ? "public, max-age=30, s-maxage=60, stale-while-revalidate=300" : "no-store");
   res.status(out.status).send(JSON.stringify(out.status === 200 ? out.bank : { error: out.error }));
 }

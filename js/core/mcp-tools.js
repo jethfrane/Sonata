@@ -229,6 +229,7 @@ export const LIBRARY_TOOL_DEFS = [
         query: { type: "string", description: "Filter by title, artist, creator, genre, mood, or lyrics/chords." },
         genre: { type: "string", description: "Filter by genre (case-insensitive substring match)." },
         mood: { type: "string", description: "Filter by mood/tone (case-insensitive substring match)." },
+        status: { type: "string", enum: ["draft", "final", "unset"], description: "Filter by chart readiness status." },
         favoritesOnly: { type: "boolean" },
         inBankOnly: { type: "boolean" },
         limit: { type: "integer", minimum: 1, maximum: 200, description: "Max songs to return (default 50)." },
@@ -266,6 +267,7 @@ export const LIBRARY_TOOL_DEFS = [
         bpm: { type: "integer", minimum: 30, maximum: 300 },
         genre: { type: "string" },
         mood: { type: "string", description: "Optional mood/tone (e.g. Joyful, Solemn, Reflective)." },
+        status: { type: "string", enum: ["", "draft", "final"], description: "Chart readiness status ('draft' = In progress, 'final' = Final)." },
         description: { type: "string" },
         links: { type: "array", items: LINK_SCHEMA },
         isFavorite: { type: "boolean" },
@@ -289,6 +291,7 @@ export const LIBRARY_TOOL_DEFS = [
         bpm: { type: "integer", minimum: 30, maximum: 300 },
         genre: { type: "string" },
         mood: { type: "string", description: "Optional mood/tone (e.g. Joyful, Solemn, Reflective)." },
+        status: { type: "string", enum: ["", "draft", "final"], description: "Chart readiness status ('draft' = In progress, 'final' = Final)." },
         description: { type: "string" },
         allowDuplicate: { type: "boolean", description: "Save even if a song with matching title or link already exists." }
       }
@@ -313,6 +316,7 @@ export const LIBRARY_TOOL_DEFS = [
         bpm: { type: ["integer", "null"], minimum: 30, maximum: 300 },
         genre: { type: "string" },
         mood: { type: "string", description: "Optional mood/tone (e.g. Joyful, Solemn, Reflective)." },
+        status: { type: "string", enum: ["", "draft", "final"], description: "Chart readiness status ('draft' = In progress, 'final' = Final)." },
         description: { type: "string" },
         links: { type: "array", items: LINK_SCHEMA },
         isFavorite: { type: "boolean" },
@@ -795,6 +799,9 @@ export async function executeLibraryTool(name, args, ctx) {
     if (gf) items = items.filter((s) => fold(s.genre).includes(gf));
     const mf = fold(str(input.mood).trim());
     if (mf) items = items.filter((s) => fold(s.mood).includes(mf));
+    const sf = str(input.status).trim().toLowerCase();
+    if (sf === "draft" || sf === "final") items = items.filter((s) => s.status === sf);
+    else if (sf === "unset") items = items.filter((s) => !s.status);
     const q = fold(str(input.query).trim());
     if (q) {
       items = items.filter((s) => fold(`${s.title} ${s.artist} ${s.creator} ${s.genre} ${s.mood || ""} ${s.body}`).includes(q));
@@ -811,6 +818,7 @@ export async function executeLibraryTool(name, args, ctx) {
       capo: s.capo,
       genre: s.genre || "",
       mood: s.mood || "",
+      status: s.status || "",
       isFavorite: s.isFavorite,
       inBank: s.inBank,
       updatedAt: s.updatedAt
@@ -861,6 +869,7 @@ export async function executeLibraryTool(name, args, ctx) {
     if (input.bpm !== undefined) data.bpm = input.bpm === null ? null : clampInt(input.bpm, 30, 300);
     if (input.genre !== undefined) data.genre = str(input.genre).trim().slice(0, 40);
     if (input.mood !== undefined) data.mood = str(input.mood).trim().slice(0, 30);
+    if (input.status !== undefined) { const st = str(input.status).trim().toLowerCase(); if (st === "draft" || st === "final") data.status = st; }
     if (input.description !== undefined) data.description = str(input.description);
     if (input.links !== undefined) data.links = cleanLinksInput(input.links);
     if (input.isFavorite !== undefined) data.isFavorite = Boolean(input.isFavorite);
@@ -958,6 +967,7 @@ export async function executeLibraryTool(name, args, ctx) {
     if (input.bpm !== undefined) patch.bpm = input.bpm === null ? null : clampInt(input.bpm, 30, 300);
     if (input.genre !== undefined) patch.genre = str(input.genre).trim().slice(0, 40);
     if (input.mood !== undefined) patch.mood = str(input.mood).trim().slice(0, 30);
+    if (input.status !== undefined) { const st = str(input.status).trim().toLowerCase(); patch.status = st === "draft" || st === "final" ? st : undefined; }
     if (input.description !== undefined) patch.description = str(input.description);
     if (input.links !== undefined) patch.links = cleanLinksInput(input.links);
     if (input.isFavorite !== undefined) patch.isFavorite = Boolean(input.isFavorite);

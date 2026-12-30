@@ -22,7 +22,7 @@ export const TRASH_TTL_MS = 30 * 24 * 60 * 60 * 1000;
  * @typedef {{ id: string, title: string, artist: string, creator: string, description: string,
  *   links: Link[], body: string, modes?: Partial<Record<"chords-only"|"nashville"|"roman"|"lyrics", string>>, manualKey: string, isFavorite: boolean, pinned?: boolean, transpose: number,
  *   capo: number, bpm: number|null, genre: string, mood?: string, inBank: boolean, createdAt: string, updatedAt: string,
- *   lastOpenedAt: string, readonly?: boolean, origin?: string, setlistKey?: string, setlistCapo?: number }} Song
+ *   lastOpenedAt: string, status?: "draft"|"final", readonly?: boolean, origin?: string, setlistKey?: string, setlistCapo?: number }} Song
  *   `origin`: the share id of the song this copy was saved from (see shareId in share.js).
  * @typedef {{ songId: string, key?: string, capo?: number }} SetlistItem
  * @typedef {{ id: string, title: string, description: string, links: Link[],
@@ -110,6 +110,7 @@ export function normalizeSong(s) {
     lastOpenedAt: time(s.lastOpenedAt, updatedAt)
   };
   if (s.pinned) song.pinned = true;
+  if (s.status === "draft" || s.status === "final") song.status = s.status;
   if (s.readonly) song.readonly = true;
   if (s.modes && typeof s.modes === "object" && !Array.isArray(s.modes)) {
     /** @type {Record<string, string>} */
@@ -605,6 +606,7 @@ export class Store {
     if (!song || song.readonly) return;
     Object.assign(song, patch, { updatedAt: now() });
     if (patch.pinned === false) delete song.pinned;
+    if ("status" in patch && patch.status !== "draft" && patch.status !== "final") delete song.status;
     this.changed();
   }
 

@@ -51,8 +51,10 @@
 .row-badges { display: inline-flex; align-items: center; gap: 4px; flex-wrap: wrap; min-width: 0; }
 .meta-pill { display: inline-flex; align-items: center; gap: 3px; min-height: 19px; padding: 1px 6px; border-radius: 999px; font-size: 10.5px; font-weight: 650; line-height: 1.2; white-space: nowrap; background: var(--surface-3); color: var(--text-2); border: 1px solid color-mix(in srgb, var(--line) 70%, transparent); }
 .meta-pill .icon { width: 11px; height: 11px; }
-.meta-pill.pill-live { background: #dcf3e5; color: #0e5a2f; border-color: #b7e3c8; }
-html[data-theme="dark"] .meta-pill.pill-live { background: #133223; color: #6ee7a0; border-color: #1f5138; }
+.meta-pill.pill-live, .meta-pill.pill-final, .chip.status-final { background: #dcf3e5; color: #0e5a2f; border-color: #b7e3c8; }
+html[data-theme="dark"] .meta-pill.pill-live, html[data-theme="dark"] .meta-pill.pill-final, html[data-theme="dark"] .chip.status-final { background: #133223; color: #6ee7a0; border-color: #1f5138; }
+.meta-pill.pill-draft, .chip.status-draft { background: #fef3c7; color: #92400e; border-color: #fcd34d; }
+html[data-theme="dark"] .meta-pill.pill-draft, html[data-theme="dark"] .chip.status-draft { background: #3b2608; color: #fcd34d; border-color: #6b4410; }
 .meta-pill.pill-shared { background: var(--accent-soft); color: var(--accent-strong); border-color: color-mix(in srgb, var(--accent) 22%, transparent); }
 .meta-pill.pill-set, .meta-pill.pill-pin { background: var(--surface-2); color: var(--text-2); }
 .meta-pill.pill-tag, .meta-pill.pill-spec { background: color-mix(in srgb, var(--accent) 9%, var(--surface-2)); color: var(--accent-strong); border-color: color-mix(in srgb, var(--accent) 18%, transparent); }
@@ -350,7 +352,7 @@ html[data-theme="dark"] .key-pill { background: var(--surface-3); box-shadow: no
   .row-badges { flex: none; }
   .row-extra, .pill-live, .pill-set, .row .row-hover-acts { display: none; }
   .pill-pin { font-size: 0; padding: 0 4px; min-height: 16px; gap: 0; }
-  .pill-shared { font-size: 9.5px; min-height: 16px; padding: 0 5px; }
+  .pill-shared, .pill-draft, .pill-final { font-size: 9.5px; min-height: 16px; padding: 0 5px; }
   .row-sub:not(.has-main), .row-specs { display: none; }
   .row-sub.has-main { flex: 1 1 100%; min-width: 0; font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .pager-bar { padding: 8px 10px; gap: 6px; justify-content: space-between; }

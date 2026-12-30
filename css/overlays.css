@@ -229,6 +229,9 @@ html[data-theme="dark"] .toast-action { color: var(--accent-strong); }
 .import-preview { margin: 0; padding: 10px 12px; max-height: 190px; overflow: auto; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-2); font: 500 var(--fs-xs)/1.5 var(--mono); white-space: pre; }
 .import-chords-only { margin-top: 8px; padding: 10px 0; border-top: 1px solid var(--line); border-bottom: 0; }
 .import-set-list { display: grid; gap: 6px; padding-left: 20px; }
+.import-set-btn { width: 100%; border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; background: var(--surface); color: inherit; text-align: left; cursor: pointer; }
+.import-set-btn:hover { border-color: var(--accent); background: var(--surface-2); }
+.import-set-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
 .import-set-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .import-set-info { display: grid; min-width: 0; }
 .import-set-info strong, .import-set-info small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

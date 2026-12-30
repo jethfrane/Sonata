@@ -4,7 +4,8 @@ import { esc, icon, toast, openSheet, closeSheet, paintIcons } from "./dom.js";
 import { t } from "./i18n.js";
 import { store, app, soundingKey, effectiveCapo, adoptShared } from "./ctx.js";
 import { normalizeTags } from "../core/store.js";
-import { keyShort, parseKey, pretty, detectKey } from "../core/music.js";
+import { keyShort, parseKey, pretty, detectKey, keyFromTonic, mod12 } from "../core/music.js";
+import { buildLines, linesToHtml } from "../core/chart.js";
 import { unpackSong } from "../core/share.js";
 import { keyOptions, capoOptions } from "./sheets-details.js";
 
@@ -161,38 +162,109 @@ export function openSetlistEditor(id, songIds = []) {
 }
 
 /**
- * Import a shared setlist after the user confirms.
- * @param {any} data a shared setlist @param {string} [source] the live setlist file it came from;
+ * Open a shared or live setlist in view-only mode (tap any song to read & transpose without saving),
+ * with optional real-time Refresh and 1-tap Save synced copy.
+ * @param {any} initData a shared setlist @param {string} [source] the live setlist file it came from;
  *   the saved setlist then follows that file and is brought up to date when it changes
  */
-export function openImportSet(data, source = "") {
-  const songs = Array.isArray(data?.s) ? data.s : [];
-  const songRow = (/** @type {any} */ s) => {
+export function openImportSet(initData, source = "") {
+  let data = initData;
+  let viewIdx = -1;
+  let steps = 0;
+  const getSongs = () => (Array.isArray(data?.s) ? data.s : []);
+  const songRow = (/** @type {any} */ s, /** @type {number} */ i) => {
     const k = parseKey(s?.k) || (s?.b ? detectKey(s.b) : null);
     const meta = [
       s?.a || "",
       s?.bpm ? `${s.bpm} BPM` : "",
       s?.c ? t("capoN", "Capo {n}", { n: s.c }) : ""
     ].filter(Boolean).join(" · ");
-    return `<li><div class="import-set-row"><span class="import-set-info"><strong>${esc(s?.t || "Untitled")}</strong>${meta ? `<small class="muted">${esc(meta)}</small>` : ""}</span>${k ? `<span class="key-badge small">${esc(pretty(keyShort(k)))}</span>` : ""}</div></li>`;
+    return `<li><button type="button" class="import-set-btn" data-preview-idx="${i}"><span class="import-set-row"><span class="import-set-info"><strong>${esc(s?.t || "Untitled")}</strong>${meta ? `<small class="muted">${esc(meta)}</small>` : ""}</span>${k ? `<span class="key-badge small">${esc(pretty(keyShort(k)))}</span>` : ""}</span></button></li>`;
   };
   const save = (/** @type {boolean} */ present) => {
+    const songs = getSongs();
     const ids = songs.map((/** @type {any} */ sd) => adoptShared(unpackSong(sd)).song.id);
     const set = store.saveSetlist({ title: data.t || "Setlist", description: data.d || "", links: Array.isArray(data.l) ? data.l : [], ...(Array.isArray(data.tg) ? { tags: data.tg } : {}), items: ids.map((/** @type {string} */ songId) => ({ songId })), ...(source ? { source } : {}) });
     store.playSetlist(set.id);
     app.drive?.schedule();
     if (present) app.openStage(); else app.show("editor");
-    toast(t("setlistSaved", "Setlist saved"), "success");
+    toast(source ? t("syncedSetSaved", "Saved synced setlist copy") : t("setlistSaved", "Setlist saved"), "success");
   };
-  openSheet({
+  const renderBody = () => {
+    const songs = getSongs();
+    if (viewIdx >= 0 && songs[viewIdx]) {
+      const s = songs[viewIdx];
+      const written = parseKey(s?.k) || (s?.b ? detectKey(s.b) : null) || keyFromTonic(0, "major");
+      const keyNow = pretty(keyShort(keyFromTonic(written.tonic + steps, written.mode)));
+      return `<div class="import-set-bar">
+          <button type="button" class="btn small ghost" data-set-back>${icon("chevron")}${esc(t("backToSetlist", "Back to setlist"))}</button>
+          <span class="muted">${viewIdx + 1}/${songs.length}</span>
+          <button type="button" class="btn small" data-copy-one>${icon("edit")}${esc(t("saveAndEditCopy", "Save & edit my copy"))}</button>
+        </div>
+        <h3 class="sheet-sub">${esc(s.t || "Untitled")}</h3>
+        <div class="stepper bank-key">
+          <button class="icon-btn" type="button" data-set-nav="-1" ${viewIdx <= 0 ? "disabled" : ""} aria-label="${esc(t("prev", "Previous"))}">${icon("chevron")}</button>
+          <button class="icon-btn" type="button" data-step="-1" aria-label="${esc(t("transposeDown", "Transpose down"))}">${icon("minus")}</button>
+          <output>${esc(keyNow)}</output>
+          <button class="icon-btn" type="button" data-step="1" aria-label="${esc(t("transposeUp", "Transpose up"))}">${icon("plus")}</button>
+          <button class="icon-btn" type="button" data-set-nav="1" ${viewIdx >= songs.length - 1 ? "disabled" : ""} aria-label="${esc(t("next", "Next"))}">${icon("chevron")}</button>
+        </div>
+        <div class="chart">${linesToHtml(buildLines(s.b || "", { key: written, transpose: steps, title: s.t }))}</div>`;
+    }
+    return `<div class="import-set-bar">
+        <span class="meta-pill pill-shared">${esc(source ? t("viewOnlyLive", "View only · Live") : t("readOnly", "Read only"))}</span>
+        ${source ? `<button type="button" class="btn small" data-set-refresh>${icon("refresh")}${esc(t("refreshUpdates", "Refresh"))}</button>` : ""}
+      </div>
+      <h3 class="sheet-sub">${esc(data.t || "Setlist")}</h3>${data.d ? `<p class="card-hint">${esc(data.d)}</p>` : ""}
+      <p class="sheet-text">${esc(t("importSetViewHint", "{n} songs. Tap any song to view chords read-only, or save a copy to your library.", { n: songs.length }))}</p>
+      ${source ? `<p class="card-hint">${esc(t("liveFollow", "This is a live setlist. When its owner changes it, your copy is brought up to date and your own keys are kept."))}</p>` : ""}
+      <ol class="import-list import-set-list">${songs.map(songRow).join("")}</ol>`;
+  };
+  const body = openSheet({
     title: t("importSetTitle", "Open shared setlist"),
-    body: `<h3 class="sheet-sub">${esc(data.t || "Setlist")}</h3>${data.d ? `<p class="card-hint">${esc(data.d)}</p>` : ""}<p class="sheet-text">${esc(t("importSetText", "{n} songs. The setlist and its songs will be saved to your library.", { n: songs.length }))}</p>${source ? `<p class="card-hint">${esc(t("liveFollow", "This is a live setlist. When its owner changes it, your copy is brought up to date and your own keys are kept."))}</p>` : ""}
-      <ol class="import-list import-set-list">${songs.map(songRow).join("")}</ol>`,
+    wide: true,
+    body: renderBody(),
     actions: [
-      { label: t("cancel", "Cancel"), kind: "ghost" },
+      { label: t("done", "Close"), kind: "ghost" },
       { label: t("saveAndPresent", "Save & stage"), onClick: () => save(true) },
-      { label: t("importSet", "Save setlist"), kind: "primary", onClick: () => save(false) }
+      { label: source ? t("saveSyncedSet", "Save synced copy") : t("importSet", "Save setlist"), kind: "primary", onClick: () => save(false) }
     ]
+  });
+  paintIcons(body);
+  const redraw = () => { body.innerHTML = renderBody(); paintIcons(body); };
+  body.addEventListener("click", async (e) => {
+    const el = /** @type {HTMLElement} */ (e.target);
+    const pick = /** @type {HTMLElement|null} */ (el.closest("[data-preview-idx]"));
+    if (pick) { viewIdx = Number(pick.dataset.previewIdx); steps = 0; redraw(); return; }
+    if (el.closest("[data-set-back]")) { viewIdx = -1; steps = 0; redraw(); return; }
+    const stepBtn = /** @type {HTMLElement|null} */ (el.closest("[data-step]"));
+    if (stepBtn) { steps = mod12(steps + Number(stepBtn.dataset.step) + 6) - 6; redraw(); return; }
+    const navBtn = /** @type {HTMLElement|null} */ (el.closest("[data-set-nav]"));
+    if (navBtn) { viewIdx = Math.max(0, Math.min(getSongs().length - 1, viewIdx + Number(navBtn.dataset.setNav))); steps = 0; redraw(); return; }
+    if (el.closest("[data-copy-one]")) {
+      const s = getSongs()[viewIdx];
+      if (!s) return;
+      const u = unpackSong(s);
+      const copy = store.createSong({ ...u, transpose: steps });
+      closeSheet();
+      store.exitSetlist();
+      store.open(copy.id);
+      app.show("editor");
+      toast(t("savedEditableCopy", "Saved your own editable copy"), "success");
+      return;
+    }
+    const refBtn = /** @type {HTMLElement|null} */ (el.closest("[data-set-refresh]"));
+    if (refBtn && source) {
+      refBtn.setAttribute("aria-busy", "true");
+      const prev = JSON.stringify(data);
+      const { fetchSet } = await import("./liveset.js");
+      const res = await fetchSet(source, { fresh: true });
+      refBtn.removeAttribute("aria-busy");
+      if (!res.data) { toast(t("liveGone", "This setlist isn't shared any more. Ask its owner for a new link."), "error"); return; }
+      data = res.data;
+      redraw();
+      toast(JSON.stringify(data) !== prev ? t("liveUpdated", "“{t}” is up to date. Your keys and capos were kept.", { t: data.t }) : t("liveSame", "“{t}” is already up to date.", { t: data.t }), "success");
+    }
   });
 }
 

@@ -1590,3 +1590,38 @@ test("v7.9.1 QA guards: all 8 ACCENT_THEMES normalize cleanly, pass WCAG 2.1 AA 
     assert.ok(cr >= 4.5, `light ${acc} (${m[1]}) vs #ffffff must be >= 4.5:1 (got ${cr.toFixed(2)}:1)`);
   }
 });
+
+test("v7.10.0 song quality status (draft/final) normalizes, clears cleanly, and works in MCP tools", async () => {
+  const { normalizeSong, Store } = await import("../js/core/store.js");
+  const { executeLibraryTool } = await import("../js/core/mcp-tools.js");
+
+  assert.equal(normalizeSong({ title: "A", status: "draft" })?.status, "draft");
+  assert.equal(normalizeSong({ title: "B", status: "final" })?.status, "final");
+  assert.equal("status" in (normalizeSong({ title: "C", status: "invalid" }) || {}), false);
+  assert.equal("status" in (normalizeSong({ title: "D" }) || {}), false);
+
+  const mem = new Map();
+  const st = new Store({
+    getItem: (k) => mem.get(k) ?? null,
+    setItem: (k, v) => mem.set(k, String(v)),
+    removeItem: (k) => mem.delete(k)
+  });
+  const s = st.createSong({ title: "Oceans", body: "G D Em C", status: "draft" });
+  assert.equal(s.status, "draft");
+  st.update(s, { status: "final" });
+  assert.equal(s.status, "final");
+  st.update(s, { status: undefined });
+  assert.equal("status" in s, false);
+
+  const created = await executeLibraryTool("create_song", { title: "Goodness of God", body: "G C D", status: "draft" }, { store: st });
+  assert.equal(created.song.status, "draft");
+  const listedDraft = await executeLibraryTool("list_songs", { status: "draft" }, { store: st });
+  assert.equal(listedDraft.total, 1);
+  assert.equal(listedDraft.songs[0].status, "draft");
+
+  const updated = await executeLibraryTool("update_song", { id: created.song.id, status: "final" }, { store: st });
+  assert.equal(updated.song.status, "final");
+  const listedFinal = await executeLibraryTool("list_songs", { status: "final" }, { store: st });
+  assert.equal(listedFinal.total, 1);
+  assert.equal(listedFinal.songs[0].id, created.song.id);
+});

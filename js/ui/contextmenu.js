@@ -182,6 +182,8 @@ export function songMenu(id, deps) {
       <button type="button" class="menu-item" data-m="open">${icon("edit")}<span>${esc(t("open", "Open"))}</span></button>
       <button type="button" class="menu-item" data-m="present">${icon("present")}<span>${esc(t("present", "Present"))}</span></button>
       <button type="button" class="menu-item" data-m="pin">${icon("pin")}<span>${esc(s.pinned ? t("unpin", "Unpin") : t("pin", "Pin to sidebar"))}</span></button>
+      ${s.status !== "final" ? `<button type="button" class="menu-item" data-m="st-final">${icon("check")}<span>${esc(t("markFinal", "Mark as Final"))}</span></button>` : ""}
+      ${s.status !== "draft" ? `<button type="button" class="menu-item" data-m="st-draft">${icon("edit")}<span>${esc(t("markDraft", "Mark as In progress"))}</span></button>` : ""}
       <button type="button" class="menu-item" data-m="share">${icon("share")}<span>${esc(t("share", "Share"))}</span></button>
       <button type="button" class="menu-item" data-m="set">${icon("list")}<span>${esc(t("addToSetlist", "Add to setlist"))}</span></button>
       <button type="button" class="menu-item" data-m="dup">${icon("duplicate")}<span>${esc(t("duplicate", "Duplicate"))}</span></button>
@@ -196,6 +198,8 @@ export function songMenu(id, deps) {
     if (m === "open") { store.exitSetlist(); store.open(id); app.show("editor"); }
     if (m === "present") { store.exitSetlist(); store.open(id); app.openStage(); }
     if (m === "pin") togglePin(id);
+    if (m === "st-final") { store.update(s, { status: "final" }); app.refresh(); toast(t("markedFinal", "Marked as Final"), "success"); }
+    if (m === "st-draft") { store.update(s, { status: "draft" }); app.refresh(); toast(t("markedDraft", "Marked as In progress"), "success"); }
     if (m === "share") { store.open(id); deps.openShare(); }
     if (m === "set") addToSetlist(id, deps);
     if (m === "dup") { store.duplicate(s); app.show("editor"); }
@@ -248,6 +252,8 @@ export function openSongContextMenu(id, x, y, deps) {
       { label: t("present", "Present"), icon: "present", onSelect: () => { store.exitSetlist(); store.open(id); app.openStage(); } },
       { label: s.pinned ? t("unpin", "Unpin") : t("pin", "Pin to sidebar"), icon: "pin", active: Boolean(s.pinned), sepBefore: true, onSelect: () => togglePin(id) },
       { label: s.isFavorite ? t("unfavorite", "Remove from Favorites") : t("favorite", "Favorite"), icon: s.isFavorite ? "star-fill" : "star", active: s.isFavorite, onSelect: () => toggleFavorite(id) },
+      ...(s.status !== "final" ? [{ label: t("markFinal", "Mark as Final"), icon: "check", onSelect: () => { store.update(s, { status: "final" }); app.refresh(); toast(t("markedFinal", "Marked as Final"), "success"); } }] : []),
+      ...(s.status !== "draft" ? [{ label: t("markDraft", "Mark as In progress"), icon: "edit", onSelect: () => { store.update(s, { status: "draft" }); app.refresh(); toast(t("markedDraft", "Marked as In progress"), "success"); } }] : []),
       { label: t("addToSetlist", "Add to setlist"), icon: "list", onSelect: () => addToSetlist(id, deps) },
       { label: t("share", "Share"), icon: "share", sepBefore: true, onSelect: () => { store.open(id); deps.openShare(); } },
       { label: t("duplicate", "Duplicate"), icon: "duplicate", onSelect: () => { store.duplicate(s); app.show("editor"); } },

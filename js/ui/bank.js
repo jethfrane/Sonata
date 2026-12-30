@@ -6,14 +6,14 @@
 import "../../css/bank.css";
 import { $, esc, icon, openSheet, closeSheet, paintIcons, toast, copyText } from "./dom.js";
 import { t } from "./i18n.js";
-import { store, app, soundingKey, tick } from "./ctx.js";
+import { store, app, soundingKey, tick, adoptShared } from "./ctx.js";
 import { keyShort, pretty, parseKey, keyFromTonic, detectKey, mod12 } from "../core/music.js";
 import { buildLines, linesToHtml } from "../core/chart.js";
-import { normalizeProfile, buildBankFile, parseBankFile, genres, searchBank, validBankId, THEMES, FONTS, upcomingGigs, bankSlug } from "../core/bank.js";
+import { normalizeProfile, buildBankFile, parseBankFile, genres, searchBank, validBankId, THEMES, FONTS, upcomingGigs } from "../core/bank.js";
 import { cardHtml, coverData, themeVars } from "./bankcard.js";
 
-/** Link to a Song Bank, with the owner's name at the end so it reads well (the id is what counts). */
-export const bankUrl = (/** @type {string} */ id, /** @type {string} */ name = store.bank.name || store.bank.title) => `${location.origin}/bank/${id}${bankSlug(name) ? "/" + bankSlug(name) : ""}`;
+/** Short, clean Song Bank link (/bank/<id>) for easy sharing and crisp OG link previews. */
+export const bankUrl = (/** @type {string} */ id) => `${location.origin}/bank/${id}`;
 /** @param {any} s */
 const keyOf = (s) => pretty(keyShort(soundingKey(s)));
 const isDark = () => document.documentElement.dataset.theme === "dark" || (!document.documentElement.dataset.theme && matchMedia("(prefers-color-scheme: dark)").matches);
@@ -46,7 +46,7 @@ function markDirty() {
   if (!store.bank.fileId || !app.drive?.token) return;
   store.bankDirty = true;
   clearTimeout(republishTimer);
-  republishTimer = setTimeout(() => { if (store.bankDirty) publishBank(); }, 15000);
+  republishTimer = setTimeout(() => { if (store.bankDirty) publishBank(); }, 5000);
 }
 export function watchBank() { store.on("library-change", markDirty); }
 
@@ -182,29 +182,32 @@ export function openBankManager() {
 const view = { id: "", data: null, q: "", genre: "", error: "" };
 const CACHE = (/** @type {string} */ id) => `sonata_bank_${id}`;
 
-/** Open a Song Bank. @param {string} id */
-export async function openBank(id) {
-  if (view.id === id && view.data) { renderBank(); return; }
-  Object.assign(view, { id, data: null, q: "", genre: "", error: "" });
+/** Open a Song Bank. @param {string} id @param {{ fresh?: boolean }} [o] */
+export async function openBank(id, o = {}) {
+  if (!o.fresh && view.id === id && view.data) { renderBank(); return; }
+  const prevJson = o.fresh && view.id === id && view.data ? JSON.stringify(view.data) : "";
+  if (!o.fresh) Object.assign(view, { id, data: null, q: "", genre: "", error: "" });
   if (!validBankId(id)) { view.error = t("bankBadLink", "This Song Bank link is incomplete."); renderBank(); return; }
-  try { const c = localStorage.getItem(CACHE(id)); if (c) view.data = parseBankFile(JSON.parse(c)); } catch { /* ignore */ }
-  renderBank(true);
+  if (!o.fresh) {
+    try { const c = localStorage.getItem(CACHE(id)); if (c) view.data = parseBankFile(JSON.parse(c)); } catch { /* ignore */ }
+    renderBank(true);
+  }
   try {
-    const r = await fetch(`/api/bank?id=${encodeURIComponent(id)}`, { cache: "no-cache" });
+    const r = await fetch(`/api/bank?id=${encodeURIComponent(id)}${o.fresh ? "&fresh=1" : ""}`, { cache: o.fresh ? "no-store" : "no-cache" });
     if (!r.ok) throw new Error(String(r.status));
     const data = parseBankFile(await r.json());
     if (!data) throw new Error("bad");
     view.data = data;
     try { localStorage.setItem(CACHE(id), JSON.stringify(data)); } catch { /* full */ }
+    if (o.fresh) {
+      const changed = prevJson && JSON.stringify(data) !== prevJson;
+      toast(changed ? t("bankRefreshedUpdated", "Song Bank updated to the latest chords.") : t("bankRefreshedSame", "Song Bank is already up to date."), "success");
+    }
   } catch {
-    if (!view.data) view.error = navigator.onLine ? t("bankLoadFailed", "This Song Bank isn't available. Its owner may have stopped sharing it.") : t("bankOffline", "You're offline, and this Song Bank hasn't been opened on this device before.");
+    if (o.fresh) toast(t("bankRefreshFailed", "Couldn't check for updates right now."), "error");
+    else if (!view.data) view.error = navigator.onLine ? t("bankLoadFailed", "This Song Bank isn't available. Its owner may have stopped sharing it.") : t("bankOffline", "You're offline, and this Song Bank hasn't been opened on this device before.");
   }
-  if (view.id === id) {
-    renderBank();
-    // Show the owner's name at the end of the address (readable when copied).
-    const slug = bankSlug(view.data?.name || view.data?.title || "");
-    if (view.data && slug && location.pathname.startsWith(`/bank/${id}`) && location.pathname !== `/bank/${id}/${slug}`) { try { history.replaceState(history.state, "", `/bank/${id}/${slug}`); } catch { /* sandboxed */ } }
-  }
+  if (view.id === id) renderBank();
 }
 
 /** Put the owner's look on the public page (colors, font) without touching the rest of the app. @param {import("../core/bank.js").Theme|undefined} theme */
@@ -243,8 +246,15 @@ function renderBank(loading = false) {
   const gl = genres(d.songs);
   const list = searchBank(d.songs, view.q, { genre: view.genre });
   const gigs = upcomingGigs(d.gigs || [], today());
+  const hasCharts = d.songs.some((s) => Boolean(s.b));
   host.innerHTML = `
     <div class="bank-top">${cardHtml(d, { count: d.songs.length })}
+      <div class="bank-actions">
+        <span class="meta-pill pill-shared">${esc(t("viewOnlyLive", "View only · Live"))}</span>
+        <button class="btn small" type="button" data-bk="refresh">${icon("refresh")}${esc(t("refreshUpdates", "Refresh"))}</button>
+        <button class="btn small" type="button" data-bk="copy">${icon("copy")}${esc(t("copyLink", "Copy link"))}</button>
+        ${hasCharts ? `<button class="btn small primary" type="button" data-bk="save-all">${icon("download")}${esc(t("saveBankCopy", "Save copy to library"))}</button>` : ""}
+      </div>
     </div>
     ${gigs.length ? gigsHtml(gigs) : ""}
     <label class="search bank-search"><span data-icon="search"></span><input type="search" id="bankSearch" value="${esc(view.q)}" placeholder="${esc(t("bankSearchPh", "Search songs or artists"))}" aria-label="${esc(t("search", "Search"))}" autocomplete="off" enterkeyhint="search"></label>
@@ -273,6 +283,22 @@ export function initBank() {
     const s = songById(sid);
     tick();
     if (act === "retry") { const id = view.id; view.id = ""; openBank(id); }
+    if (act === "refresh") { b.setAttribute("aria-busy", "true"); openBank(view.id, { fresh: true }).finally(() => b.removeAttribute("aria-busy")); }
+    if (act === "copy") { copyText(bankUrl(view.id)).then((ok) => { if (ok) toast(t("linkCopied", "Link copied"), "success"); }); }
+    if (act === "save-all" && view.data) {
+      const withCharts = view.data.songs.filter((x) => Boolean(x.b));
+      if (!withCharts.length) return;
+      const ids = withCharts.map((x) => {
+        const w = parseKey(x.k.endsWith("m") ? x.k.slice(0, -1) + ":minor" : x.k + ":major") || detectKey(x.b || "") || keyFromTonic(0, "major");
+        return adoptShared({ title: x.t, artist: x.a, creator: "", description: "", links: [], body: x.b || "", genre: x.g, mood: "", manualKey: `${w.root}:${w.mode}`, capo: 0, transpose: 0, bpm: x.bpm, origin: `bk${view.id.slice(-4)}${x.id.slice(-6)}` }).song.id;
+      });
+      const existing = store.setlists.find((sl) => sl.title === (view.data?.title || "Song Bank") && sl.description === (view.data?.bio || ""));
+      const set = store.saveSetlist({ ...(existing ? { id: existing.id } : {}), title: view.data.title || "Song Bank", description: view.data.bio || "", items: ids.map((songId) => ({ songId })) });
+      store.playSetlist(set.id);
+      app.drive?.schedule();
+      app.show("editor");
+      toast(t("bankCopiedSet", "Saved {n} songs to your library.", { n: ids.length }), "success");
+    }
     if (act === "view" && s) viewSong(s);
   });
 }
@@ -283,14 +309,20 @@ function viewSong(s) {
   let steps = 0;
   const keyNow = () => pretty(keyShort(keyFromTonic(written.tonic + steps, written.mode)));
   const draw = () => `<div class="bank-song">
-      <p class="muted">${esc([s.a, s.g, s.bpm ? `${s.bpm} BPM` : ""].filter(Boolean).join(" · "))}</p>
+      <p class="muted">${esc([t("viewOnlyHint", "View only · Save a copy to edit"), s.a, s.g, s.bpm ? `${s.bpm} BPM` : ""].filter(Boolean).join(" · "))}</p>
       <div class="stepper bank-key"><button class="icon-btn" type="button" data-step="-1" aria-label="${esc(t("transposeDown", "Transpose down"))}">${icon("minus")}</button><output>${esc(keyNow())}</output><button class="icon-btn" type="button" data-step="1" aria-label="${esc(t("transposeUp", "Transpose up"))}">${icon("plus")}</button></div>
       <div class="chart bank-chart">${linesToHtml(buildLines(s.b || "", { key: written, transpose: steps, title: s.t }))}</div></div>`;
   const body = openSheet({
     title: s.t, wide: true, focus: false, body: draw(),
     actions: [
-      { label: t("saveToSongs", "Save to my songs"), kind: "ghost", onClick: () => { store.createSong({ title: s.t, artist: s.a, body: s.b || "", genre: s.g, manualKey: `${written.root}:${written.mode}`, transpose: steps, bpm: s.bpm }); toast(t("savedNow", "Saved"), "success"); } },
-      { label: t("done", "Done"), kind: "primary" }
+      { label: t("done", "Done"), kind: "ghost" },
+      { label: t("saveAndEditCopy", "Save & edit my copy"), kind: "primary", onClick: () => {
+        const copy = store.createSong({ title: s.t, artist: s.a, body: s.b || "", genre: s.g, manualKey: `${written.root}:${written.mode}`, transpose: steps, bpm: s.bpm });
+        store.exitSetlist();
+        store.open(copy.id);
+        app.show("editor");
+        toast(t("savedEditableCopy", "Saved your own editable copy"), "success");
+      } }
     ]
   });
   paintIcons(body);

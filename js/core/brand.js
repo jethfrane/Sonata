@@ -8,7 +8,7 @@
 export const BRAND_CONFIG = {
   id: "sonata",
   name: "Sonata",
-  version: "7.9.1",
+  version: "7.10.0",
   origin: "https://sonata.jethrofrane.xyz",
   tagline: "Chord charts, setlists and music tools for gigs, practice, lessons and worship teams.",
   logo: {

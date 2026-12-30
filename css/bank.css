@@ -45,7 +45,9 @@
 .be-songtools { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .be-songtools .search { flex: 1 1 180px; }
 
-.bank-top { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 16px; align-items: start; margin-bottom: 16px; }
+.bank-top { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; align-items: start; margin-bottom: 16px; }
+.bank-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.bank-actions .meta-pill { margin-right: auto; }
 #bankHeading { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .bank-meta { margin: 0 0 10px; }
 

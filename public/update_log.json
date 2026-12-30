@@ -1,5 +1,15 @@
 [
   {
+    "version": "7.10.0",
+    "date": "2026-12-30",
+    "whatsNew": "Song quality status markers (In progress / Final) with 1-tap filtering, real-time view-only Song Bank & Live Setlist sharing with instant Refresh, Save & edit my copy, synced team setlist copies, and clean shortened share links with rich OG link previews.",
+    "changes": [
+      "Song quality status (In progress / Final): mark charts as In progress or Final directly from the Chart Editor header, Song Details sheet, song menus, or MCP tools, and filter your Songs or Song Bank in one tap to spot unpolished charts.",
+      "Real-time view-only Song Bank sharing: share a clean short /bank/<id> link with OG image preview where anyone can read and transpose charts live, tap Refresh to pull your latest chord edits immediately, Save & edit their own copy, or save the Song Bank to their library.",
+      "View-only & synced Live Setlists: share a clean short /set/<id> link with OG image preview where team members can browse and transpose charts read-only with live Refresh, Save & edit a single song copy, or Save a synced setlist copy that updates chords automatically while keeping each player's own key and capo."
+    ]
+  },
+  {
     "version": "7.9.1",
     "date": "2026-12-29",
     "whatsNew": "Compact 1-page Setlist Cheat Sheets with Unison Key & 9:16 PNG export, Audio-to-Chords (NNLS Chroma DSP), YouTube link import with A-B loop mini-player, multi-photo QR/OCR import, instrument-specific chord PNG/ZIP packs, and full QA polish across themes, mobile layout, accessibility, and privacy.",

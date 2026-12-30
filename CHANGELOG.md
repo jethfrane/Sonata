@@ -2,6 +2,13 @@
 
 All notable changes to **Sonata** are documented here, following [Semantic Versioning](https://semver.org/).
 
+## [7.10.0] - 2026-12-30
+
+### Added & Improved
+- **Song Quality Status Markers (`In progress` / `Final`)**: Added optional `status` (`"draft" | "final"`) to `Song` in `js/core/store.js`, 1-tap cycling chip in Chart Editor (`js/ui/editor.js`), selector in Song Details (`js/ui/sheets-details.js`), row badges + 1-tap status filter bar + search indexing + Desktop Song Peek pill (`js/ui/library.js`), quick menu/context-menu actions (`js/ui/contextmenu.js`), and MCP tool support (`js/core/mcp-tools.js`).
+- **Real-Time View-Only Song Bank & Synced Copy**: Shortened canonical Song Bank links to `/bank/<id>` (`js/ui/bank.js`, `api/page.js`) with clean OG link preview + `/og/bank.png`, added `?fresh=1` cache bypass on `/api/bank` (`api/bank.js`) with a live **Refresh** button, tightened auto-republish debounce to 5s, added **Save & edit my copy** (opens directly in Chart Editor), and **Save copy to library**.
+- **View-Only & Synced Live Setlists**: Shortened canonical Live Setlist links to `/set/<id>` (`js/ui/liveset.js`, `api/page.js`) with clean OG link preview + `/og/setlist.png`, added `?fresh=1` cache bypass on `/api/set` (`api/set.js`), and upgraded `openImportSet` (`js/ui/sheets-setlist.js`) so visitors can browse and transpose every chart read-only with live **Refresh**, **Save & edit my copy** of any song, or **Save synced copy** of the setlist.
+
 ## [7.9.1] - 2026-12-29
 
 ### Added & Improved

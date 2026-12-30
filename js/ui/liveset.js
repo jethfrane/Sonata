@@ -10,8 +10,8 @@ import { buildSetFile, parseSetFile, unpackSong } from "../core/share.js";
 import { bankSlug, validBankId } from "../core/bank.js";
 import { openImportSet } from "./sheets-lazy.js";
 
-/** @param {string} id @param {string} [title] */
-export const liveSetUrl = (id, title = "") => `${location.origin}/set/${id}${bankSlug(title) ? `/${bankSlug(title)}` : ""}`;
+/** Short, clean live setlist link (/set/<id>) for easy sharing and crisp OG link previews. @param {string} id @param {string} [_title] */
+export const liveSetUrl = (id, _title = "") => `${location.origin}/set/${id}`;
 
 /** What was last published for each setlist, to skip uploads when nothing changed. @type {Map<string, string>} */
 const published = new Map();
@@ -119,10 +119,10 @@ export function watchLiveSets() {
 
 const CACHE = (/** @type {string} */ id) => `sonata_set_${id}`;
 
-/** Fetch a live setlist (falling back to the copy kept on this device). @param {string} id */
-async function fetchSet(id) {
+/** Fetch a live setlist (falling back to the copy kept on this device). @param {string} id @param {{ fresh?: boolean }} [o] */
+export async function fetchSet(id, o = {}) {
   try {
-    const r = await fetch(`/api/set?id=${encodeURIComponent(id)}`, { cache: "no-cache", signal: AbortSignal.timeout(10000) });
+    const r = await fetch(`/api/set?id=${encodeURIComponent(id)}${o.fresh ? "&fresh=1" : ""}`, { cache: o.fresh ? "no-store" : "no-cache", signal: AbortSignal.timeout(10000) });
     if (!r.ok) return { data: null, gone: r.status === 404 };
     const data = parseSetFile(await r.json());
     if (data) { try { localStorage.setItem(CACHE(id), JSON.stringify({ ...data, type: "sonata-set" })); } catch { /* full */ } }
@@ -188,7 +188,7 @@ export async function syncLiveSetNow(setId) {
     return ok;
   }
   if (set.source) {
-    const { data, gone } = await fetchSet(set.source);
+    const { data, gone } = await fetchSet(set.source, { fresh: true });
     if (!data) {
       toast(gone ? t("liveGone", "This setlist isn't shared any more. Ask its owner for a new link.") : t("liveOffline", "You're offline, and this setlist hasn't been opened on this device before."), "error", { ms: 5000 });
       return false;

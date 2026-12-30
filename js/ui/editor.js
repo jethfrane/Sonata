@@ -119,7 +119,19 @@ export function initEditor() {
     catch { toast(t("loadFailed", "Couldn't load this screen. Check your connection, or reload to get the latest version."), "error", { ms: 6000 }); }
   });
   $("metaChips").addEventListener("click", (e) => {
-    const b = /** @type {HTMLElement|null} */ (/** @type {HTMLElement} */ (e.target).closest("[data-open-key]"));
+    const target = /** @type {HTMLElement} */ (e.target);
+    const st = /** @type {HTMLElement|null} */ (target.closest("[data-cycle-status]"));
+    if (st) {
+      const s = store.active();
+      if (!s || s.readonly) return;
+      tick();
+      const next = s.status === "draft" ? "final" : s.status === "final" ? undefined : "draft";
+      store.update(s, { status: next });
+      updateMeta();
+      toast(next === "final" ? t("markedFinal", "Marked as Final") : next === "draft" ? t("markedDraft", "Marked as In progress") : t("statusCleared", "Status cleared"), "success");
+      return;
+    }
+    const b = /** @type {HTMLElement|null} */ (target.closest("[data-open-key]"));
     if (b) openKeySheet(b.dataset.openKey === "capo" ? "capo" : "key");
   });
   // The player says when its video starts, pauses or closes; the link chip follows.
@@ -535,6 +547,11 @@ function updateMeta() {
   if (s.description?.trim()) parts.push(`<span class="song-cue">${esc(s.description.trim())}</span>`);
   parts.push(`<button type="button" class="chip key" data-open-key="key" title="${esc(t("keyAndCapo", "Key & capo"))}">${esc(t("key", "Key"))} ${esc(pretty(keyShort(k)))}${tr ? ` <small>${esc(signed(tr))}</small>` : ""}</button>`);
   parts.push(`<button type="button" class="chip${capo ? "" : " muted"}" data-open-key="capo" title="${esc(t("capo", "Capo"))}">${capo ? `${esc(t("capoN", "Capo {n}", { n: capo }))} · ${esc(pretty(keyShort(shapeKey(s))))}` : `+ ${esc(t("capo", "Capo"))}`}</button>`);
+  if (!s.readonly) {
+    const stCls = s.status === "final" ? " status-final" : s.status === "draft" ? " status-draft" : " muted";
+    const stLbl = s.status === "final" ? `${icon("check")}${esc(t("statusFinal", "Final"))}` : s.status === "draft" ? esc(t("statusDraft", "In progress")) : `+ ${esc(t("chartStatus", "Status"))}`;
+    parts.push(`<button type="button" class="chip${stCls}" data-cycle-status title="${esc(t("chartStatusHint", "Tap to switch status: In progress or Final"))}">${stLbl}</button>`);
+  }
   setHtml(chips, parts.join(""));
   const links = (s.links || []).map((l) => {
     const href = safeHref(l.url);

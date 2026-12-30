@@ -90,31 +90,41 @@ async function describe(route, query) {
   if (seg[0] === "set" && rawSeg[1]) {
     // A live setlist stored on the leader's Google Drive: show title and song count in link previews.
     const r = await Promise.race([loadSet(rawSeg[1]), new Promise((ok) => setTimeout(() => ok({ status: 504 }), 2500))]);
+    const shortPath = `/set/${rawSeg[1]}`;
     if (r.status === 200 && r.file) {
       const f = r.file;
       return {
         title: `${clip(f.t, 60)} · Setlist`,
-        desc: `A live setlist of ${Array.isArray(f.s) ? f.s.length : 0} songs. Open it in Sonata to see the charts, transpose and present.`,
+        desc: `${Array.isArray(f.s) ? f.s.length : 0} songs · View-only live setlist or save a synced copy in Sonata. Chords stay updated automatically.`,
         robots: true,
-        image: og("setlist")
+        image: og("setlist"),
+        canonicalPath: shortPath
       };
     }
     return {
       title: "Live setlist",
-      desc: "A live setlist on Sonata. Open it to see the charts, transpose and present.",
+      desc: "View-only live setlist on Sonata — transpose charts or save a synced team copy.",
       robots: true,
-      image: og("setlist")
+      image: og("setlist"),
+      canonicalPath: shortPath
     };
   }
   if (seg[0] === "bank" && rawSeg[1]) {
     // A public Song Bank: name and size, read from their Drive (not stored here).
     const r = await Promise.race([loadBank(rawSeg[1]), new Promise((ok) => setTimeout(() => ok({ status: 504 }), 2500))]);
+    const shortPath = `/bank/${rawSeg[1]}`;
     if (r.status === 200) {
       const b = r.bank;
       const gs = [...new Set(b.songs.map((x) => x.g).filter(Boolean))].slice(0, 4).join(", ");
-      return { title: clip(b.title, 70), desc: `${b.songs.length} songs${gs ? ` · ${gs}` : ""}${b.name ? ` · ${clip(b.name, 40)}` : ""}. Browse the songs and read a chart in your key.`, robots: true, image: og("bank") };
+      return {
+        title: clip(b.title, 70),
+        desc: `${b.songs.length} songs${gs ? ` · ${gs}` : ""}${b.name ? ` · ${clip(b.name, 40)}` : ""}. Real-time view-only chord charts — refresh for updates or save your own copy in Sonata.`,
+        robots: true,
+        image: og("bank"),
+        canonicalPath: shortPath
+      };
     }
-    return { title: "Song Bank", desc: "A Song Bank on Sonata. Browse the songs and read a chart in your key.", robots: true, image: og("bank") };
+    return { title: "Song Bank", desc: "Real-time view-only Song Bank on Sonata — browse chords, refresh for updates, or save your own copy.", robots: true, image: og("bank"), canonicalPath: shortPath };
   }
   if (seg[0] === "chords") {
     const name = chordFromPath(rawSeg[1]);
@@ -179,7 +189,7 @@ export default async function handler(req, res) {
       }
     } else {
       const title = `${info.title} · ${BRAND_CONFIG.name}`;
-      const canonical = ORIGIN + route.split("?")[0];
+      const canonical = ORIGIN + (info.canonicalPath || route.split("?")[0]);
       const head = [
         `<title>${esc(title)}</title>`,
         `<meta name="description" content="${esc(info.desc)}">`,

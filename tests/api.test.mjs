@@ -460,7 +460,7 @@ test("mcp endpoint: GET/SSE/OPTIONS, initialize, public vs auth tools, SSRF refu
   const health = JSON.parse(getHealth.body);
   assert.equal(health.tools, 18);
   assert.equal(health.publicTools, 7);
-  assert.equal(health.version, "7.9.1");
+  assert.equal(health.version, "7.10.0");
 
   const getSse = await callApi(handler, { url: "/api/mcp", method: "GET", headers: { accept: "text/event-stream" } });
   assert.equal(getSse.status, 405);
@@ -787,4 +787,25 @@ test("v7.9.1 SEO & 404 guards: unknown routes return HTTP 404 without root canon
   const llms = readFileSync(new URL("../public/llms.txt", import.meta.url), "utf8");
   assert.ok(llms.includes("https://sonata.jethrofrane.xyz/play/drums"), "llms.txt includes /play/drums");
   assert.ok(!/\bcurated hub\b/i.test(llms), "llms.txt avoids AI-slop phrasing");
+});
+
+test("v7.10.0 short /bank & /set OG previews canonicalize cleanly and ?fresh=1 sets Cache-Control: no-store", { skip: !existsSync("dist/index.html") && "build first" }, async () => {
+  const { default: pageHandler } = await import("../api/page.js");
+  const { default: bankHandler } = await import("../api/bank.js");
+  const { default: setHandler } = await import("../api/set.js");
+
+  const rSet = await call(pageHandler, "/api/page?p=/set/abc123456789/old-long-slug", { host: "sonata.jethrofrane.xyz" });
+  assert.equal(rSet.status, 200);
+  assert.ok(rSet.body.includes('<link rel="canonical" href="https://sonata.jethrofrane.xyz/set/abc123456789">'), "live setlist canonicalizes to short /set/<id>");
+  assert.ok(rSet.body.includes('property="og:image" content="https://sonata.jethrofrane.xyz/og/setlist.png"'), "live setlist emits og:image");
+
+  const rBank = await call(pageHandler, "/api/page?p=/bank/xyz987654321/long-owner-name", { host: "sonata.jethrofrane.xyz" });
+  assert.equal(rBank.status, 200);
+  assert.ok(rBank.body.includes('<link rel="canonical" href="https://sonata.jethrofrane.xyz/bank/xyz987654321">'), "song bank canonicalizes to short /bank/<id>");
+  assert.ok(rBank.body.includes('property="og:image" content="https://sonata.jethrofrane.xyz/og/bank.png"'), "song bank emits og:image");
+
+  const bFresh = await call(bankHandler, "/api/bank?id=invalid!&fresh=1");
+  assert.equal(bFresh.headers["cache-control"], "no-store");
+  const sFresh = await call(setHandler, "/api/set?id=invalid!&fresh=1");
+  assert.equal(sFresh.headers["cache-control"], "no-store");
 });

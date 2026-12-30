@@ -208,8 +208,13 @@ export function openDetails() {
       </div>
       <div class="field-row">
         <label class="field"><span>${esc(t("bpm", "Tempo (BPM)"))}</span><input class="input" id="dBpm" type="number" min="30" max="300" inputmode="numeric" value="${s.bpm ?? ""}"></label>
-        <label class="switch-row d-bank"><span>${esc(t("inMyBank", "In my Song Bank"))}</span><input type="checkbox" class="toggle" id="dInBank"${s.inBank ? " checked" : ""}></label>
+        <label class="field"><span>${esc(t("chartStatus", "Chart status"))}</span><select class="select" id="dStatus">
+          <option value=""${!s.status ? " selected" : ""}>${esc(t("statusUnset", "Not set"))}</option>
+          <option value="draft"${s.status === "draft" ? " selected" : ""}>${esc(t("statusDraft", "In progress"))}</option>
+          <option value="final"${s.status === "final" ? " selected" : ""}>${esc(t("statusFinal", "Final"))}</option>
+        </select></label>
       </div>
+      <label class="switch-row d-bank"><span>${esc(t("inMyBank", "In my Song Bank"))}</span><input type="checkbox" class="toggle" id="dInBank"${s.inBank ? " checked" : ""}></label>
       <label class="field"><span>${esc(t("notes", "Notes"))}</span><textarea class="input" id="dNotes" rows="3">${esc(s.description)}</textarea></label>
       <div class="field"><span>${esc(t("links", "Links"))}</span><div id="dLinks">${linkRows(links)}</div>
         <button class="btn small ghost" type="button" id="dAddLink">${icon("plus")}${esc(t("addLink", "Add link"))}</button></div>
@@ -232,6 +237,7 @@ export function openDetails() {
           description: v("dNotes"),
           genre: v("dGenre").trim().slice(0, 40),
           mood: v("dMood").trim().slice(0, 30),
+          status: /** @type {"draft"|"final"|undefined} */ (v("dStatus") === "draft" || v("dStatus") === "final" ? v("dStatus") : undefined),
           inBank: /** @type {HTMLInputElement} */ (b.querySelector("#dInBank")).checked,
           links: links.filter((l) => l.name.trim() || l.url.trim()).map((l) => ({ name: l.name.trim(), url: l.url.trim() }))
         };

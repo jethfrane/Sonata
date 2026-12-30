@@ -11,6 +11,7 @@ import { addDemoSong } from "./editor.js";
 /** @type {"all"|"favorites"|"setlists"|"bank"|"trash"} */
 let filter = "all";
 let setTagFilter = "";
+let statusFilter = "";
 let query = "";
 /** Wide screens show the tapped song's chart beside the list (phones open it). */
 const wide = matchMedia("(min-width: 900px)");
@@ -30,10 +31,11 @@ const fold = (s) => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g,
 const songFoldCache = new Map();
 /** @param {import("../core/store.js").Song} s */
 function songSearchText(s) {
-  const sig = `${s.updatedAt}|${s.title.length}|${s.body.length}`;
+  const sig = `${s.updatedAt}|${s.status || ""}|${s.title.length}|${s.body.length}`;
   const hit = songFoldCache.get(s.id);
   if (hit && hit.sig === sig) return hit.text;
-  const text = fold(`${s.title} ${s.artist} ${s.creator} ${s.genre} ${s.mood || ""} ${s.body}`);
+  const st = s.status === "draft" ? "in progress draft" : s.status === "final" ? "final ready" : "";
+  const text = fold(`${s.title} ${s.artist} ${s.creator} ${s.genre} ${s.mood || ""} ${st} ${s.body}`);
   if (songFoldCache.size > 500) songFoldCache.clear();
   songFoldCache.set(s.id, { sig, text });
   return text;
@@ -55,6 +57,7 @@ export function initLibrary() {
     showAllRows = false;
     peekId = "";
     setTagFilter = "";
+    statusFilter = "";
     filter = /** @type {any} */ (b.dataset.filter);
     renderLibrary();
   }));
@@ -232,6 +235,14 @@ async function onListClick(e) {
     renderLibrary();
     return;
   }
+  const statusFilterBtn = /** @type {HTMLElement|null} */ (target.closest("[data-song-status-filter]"));
+  if (statusFilterBtn) {
+    statusFilter = statusFilterBtn.dataset.songStatusFilter || "";
+    page = 1;
+    showAllRows = false;
+    renderLibrary();
+    return;
+  }
   const pageBtn = /** @type {HTMLElement|null} */ (target.closest("[data-page]"));
   if (pageBtn) {
     const next = Number(pageBtn.dataset.page);
@@ -306,7 +317,7 @@ async function onListClick(e) {
   else if (act === "bank") openBankManager();
   else if (act === "more-rows") { showAllRows = true; renderLibrary(); }
   else if (act === "paged-rows") { showAllRows = false; page = 1; renderLibrary(); }
-  else if (act === "clear") { query = ""; setTagFilter = ""; page = 1; showAllRows = false; /** @type {HTMLInputElement} */ ($("librarySearch")).value = ""; renderLibrary(); }
+  else if (act === "clear") { query = ""; setTagFilter = ""; statusFilter = ""; page = 1; showAllRows = false; /** @type {HTMLInputElement} */ ($("librarySearch")).value = ""; renderLibrary(); }
   else if (act === "drive-signin") { const d = await app.loadDrive(); d?.signIn(); }
   else if (act === "dismiss-nudge") { try { sessionStorage.setItem("sonata_nudge", "1"); } catch {} renderLibrary(); }
 }
@@ -540,6 +551,16 @@ export function renderLibrary() {
     favSetlists = sortSetlists(sort, store.setlists.filter((s) => s.isFavorite && (!q || fold(`${s.title} ${(s.tags || []).join(" ")}`).includes(q))));
   }
   if (filter === "bank") songs = songs.filter((s) => s.inBank);
+  const draftCount = songs.filter((s) => s.status === "draft").length;
+  const finalCount = songs.filter((s) => s.status === "final").length;
+  const statusBar = (draftCount || finalCount)
+    ? `<div class="set-filter-bar" role="group" aria-label="${esc(t("chartStatus", "Chart status"))}">
+        <button type="button" class="chip small${!statusFilter ? " on" : ""}" data-song-status-filter="">${esc(t("filterAll", "All"))}</button>
+        ${draftCount ? `<button type="button" class="chip small${statusFilter === "draft" ? " on" : ""}" data-song-status-filter="draft">${esc(t("statusDraft", "In progress"))} (${draftCount})</button>` : ""}
+        ${finalCount ? `<button type="button" class="chip small${statusFilter === "final" ? " on" : ""}" data-song-status-filter="final">${esc(t("statusFinal", "Final"))} (${finalCount})</button>` : ""}
+      </div>`
+    : "";
+  if (statusFilter) songs = songs.filter((s) => s.status === statusFilter);
   if (q) songs = songs.filter((s) => songSearchText(s).includes(q));
 
   if (!store.songs.length && !(filter === "favorites" && favSetlists.length)) {
@@ -563,10 +584,10 @@ export function renderLibrary() {
 
   const bankCard = filter === "bank" ? `<div class="bank-card"><div><b>${esc(store.bank.fileId ? t("bankIsLive", "Your Song Bank is live") : t("songBank", "Song Bank"))}</b><p class="muted">${esc(store.bank.fileId ? t("bankLiveSub", "{n} songs · people scan your QR to browse", { n: store.songs.filter((x) => x.inBank).length }) : t("bankPitch", "List the songs you know or offer. People scan your QR, browse your songs, read charts in their key and support you."))}</p></div><button class="btn primary" type="button" data-act="bank">${icon(store.bank.fileId ? "share" : "bank")}${esc(store.bank.fileId ? t("manageShare", "Manage & share") : t("setUpBank", "Set up"))}</button></div>` : "";
   if (!songs.length && !favSetlists.length) {
-    if (filter === "bank") { list.innerHTML = bankCard + empty(t("songBank", "Song Bank"), t("bankNoSongs", "No songs in your Song Bank yet. Open Set up, or use a song's ⋮ menu → Add to Song Bank."), "", "bank"); paintIcons(list); return; }
-    list.innerHTML = q
-      ? empty(t("noMatches", "No matches for \"{q}\"", { q: query }), "", `<button class="btn" type="button" data-act="clear">${esc(t("clearSearch", "Clear search"))}</button>`, "search")
-      : empty(t("filterFavorites", "Favorites"), t("noFavorites", "No favorites yet. Tap the star on a song."), `<button class="btn" type="button" data-act="all">${esc(t("showAllSongs", "Show all songs"))}</button>`, "star");
+    if (filter === "bank" && !statusFilter && !q) { list.innerHTML = bankCard + empty(t("songBank", "Song Bank"), t("bankNoSongs", "No songs in your Song Bank yet. Open Set up, or use a song's ⋮ menu → Add to Song Bank."), "", "bank"); paintIcons(list); return; }
+    list.innerHTML = bankCard + statusBar + (q || statusFilter
+      ? empty(t("noMatches", "No matches for \"{q}\"", { q: query || (statusFilter === "draft" ? t("statusDraft", "In progress") : t("statusFinal", "Final")) }), "", `<button class="btn" type="button" data-act="clear">${esc(t("clearSearch", "Clear search"))}</button>`, "search")
+      : empty(t("filterFavorites", "Favorites"), t("noFavorites", "No favorites yet. Tap the star on a song."), `<button class="btn" type="button" data-act="all">${esc(t("showAllSongs", "Show all songs"))}</button>`, "star"));
     return;
   }
 
@@ -597,10 +618,11 @@ export function renderLibrary() {
     if (!signed && !dismissed) syncNudge = `<div class="sync-nudge">${icon("gdrive")}<span>${esc(t("syncNudgeText", "Sync"))}</span><button type="button" class="btn small primary" data-act="drive-signin">${esc(t("signIn", "Sign in"))}</button><button type="button" class="icon-btn small" data-act="dismiss-nudge" aria-label="Close">${icon("x")}</button></div>`;
   }
 
-  list.innerHTML = syncNudge + bankCard + favSetsHtml + favSongsHead + shown.map((s) => {
+  list.innerHTML = syncNudge + bankCard + statusBar + favSetsHtml + favSongsHead + shown.map((s) => {
     const k = !s.body.trim() && s.manualKey === "auto" ? "–" : pretty(keyShort(soundingKey(s)));
     const sets = [...(setsBySong.get(s.id) || [])];
     const badges = [
+      s.status === "final" ? `<span class="meta-pill pill-final">${esc(t("statusFinal", "Final"))}</span>` : s.status === "draft" ? `<span class="meta-pill pill-draft">${esc(t("statusDraft", "In progress"))}</span>` : "",
       s.pinned ? `<span class="meta-pill pill-pin">${icon("pin")}${esc(t("pinned", "Pinned"))}</span>` : "",
       s.inBank ? `<span class="meta-pill pill-live">${esc(store.bank.fileId ? t("statusLiveBank", "Live") : t("statusInBank", "Bank"))}</span>` : "",
       s.origin ? `<span class="meta-pill pill-shared">${esc(t("statusShared", "Shared"))}</span>` : ""
@@ -648,8 +670,9 @@ function renderPeek(shown) {
   host.dataset.id = s.id;
   document.querySelectorAll("#libraryList .row[data-id]").forEach((r) => r.classList.toggle("peeked", r.getAttribute("data-id") === s.id));
   const k = pretty(keyShort(soundingKey(s)));
+  const stPill = s.status === "final" ? `<span class="meta-pill pill-final">${esc(t("statusFinal", "Final"))}</span>` : s.status === "draft" ? `<span class="meta-pill pill-draft">${esc(t("statusDraft", "In progress"))}</span>` : "";
   const meta = [s.artist, s.creator ? `arr. ${s.creator}` : "", s.genre, s.mood, s.bpm ? `${s.bpm} BPM` : "", s.capo ? t("capoN", "Capo {n}", { n: s.capo }) : ""].filter(Boolean);
-  host.innerHTML = `<header class="peek-head"><span class="key-badge">${esc(k)}</span><div class="peek-title"><h2>${esc(s.title)}</h2>${meta.length ? `<div class="peek-meta">${meta.map((m) => `<span class="chip static muted">${esc(m)}</span>`).join("")}</div>` : ""}</div></header>
+  host.innerHTML = `<header class="peek-head"><span class="key-badge">${esc(k)}</span><div class="peek-title"><h2>${esc(s.title)}</h2>${stPill || meta.length ? `<div class="peek-meta">${stPill}${meta.map((m) => `<span class="chip static muted">${esc(m)}</span>`).join("")}</div>` : ""}</div></header>
     ${s.description?.trim() ? `<p class="card-hint">${esc(s.description.trim())}</p>` : ""}
     <div class="peek-actions"><button class="btn primary" type="button" id="peekEdit">${icon("edit")}${esc(t("editChart", "Edit chart"))}</button><button class="btn" type="button" id="peekPresent">${icon("present")}${esc(t("present", "Present"))}</button><button class="btn" type="button" id="peekShare">${icon("share")}${esc(t("share", "Share"))}</button></div>
     <div class="chart peek-chart">${s.body.trim() ? linesToHtml(buildLines(s.body, renderOptions(s))) : `<p class="chart-empty">${esc(t("stageEmpty", "This song has no chart yet."))}</p>`}</div>`;

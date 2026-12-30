@@ -24,8 +24,10 @@ export default async function handler(req, res) {
     return;
   }
   const url = new URL(req.url, "https://sonata.jethrofrane.xyz");
+  const fresh = url.searchParams.get("fresh") === "1";
   const out = await loadSet(String(url.searchParams.get("id") || ""));
   // Short shared cache: a whole band opening the link at once makes one Drive request.
-  res.setHeader("Cache-Control", out.status === 200 ? "public, max-age=15, s-maxage=30, stale-while-revalidate=120" : "no-store");
+  // Passing ?fresh=1 bypasses edge cache when a member explicitly taps Refresh for real-time updates.
+  res.setHeader("Cache-Control", out.status === 200 && !fresh ? "public, max-age=15, s-maxage=30, stale-while-revalidate=120" : "no-store");
   res.status(out.status).send(JSON.stringify(out.status === 200 ? { ...out.file, type: "sonata-set", v: 1 } : { error: out.error }));
 }
