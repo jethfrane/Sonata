@@ -1566,7 +1566,7 @@ test("v7.9.1 QA guards: all 8 ACCENT_THEMES normalize cleanly, pass WCAG 2.1 AA 
   assert.equal(BRAND_CONFIG.version, pkg.version, "BRAND_CONFIG.version matches package.json");
   assert.equal(ver.version, pkg.version, "public/version.json matches package.json");
 
-  // Verify every Light-mode --accent token in css/tokens.css achieves >= 4.5:1 against #ffffff
+  // Verify Light-mode & Dark-mode v8 palette tokens in css/tokens.css achieve >= 4.5:1 AA contrast
   const tokensCss = readFileSync(new URL("../css/tokens.css", import.meta.url), "utf8");
   const hexToLum = (hex) => {
     const h = hex.replace("#", "");
@@ -1580,14 +1580,24 @@ test("v7.9.1 QA guards: all 8 ACCENT_THEMES normalize cleanly, pass WCAG 2.1 AA 
     const l1 = hexToLum(hex1), l2 = hexToLum(hex2);
     return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
   };
-  for (const acc of ACCENT_THEMES) {
-    const re = acc === "blue"
-      ? /:root\s*\{[\s\S]*?--accent:\s*(#[0-9a-fA-F]{6})/
-      : new RegExp(`html\\[data-accent="${acc}"\\]\\s*\\{[^}]*--accent:\\s*(#[0-9a-fA-F]{6})`);
-    const m = tokensCss.match(re);
-    assert.ok(m, `light token defined for ${acc}`);
-    const cr = ratio(m[1], "#ffffff");
-    assert.ok(cr >= 4.5, `light ${acc} (${m[1]}) vs #ffffff must be >= 4.5:1 (got ${cr.toFixed(2)}:1)`);
+  const lightBlock = tokensCss.match(/:root\s*\{([\s\S]*?)\}/)?.[1] || "";
+  const darkBlock = tokensCss.match(/html\[data-theme="dark"\]\s*\{([\s\S]*?)\}/)?.[1] || "";
+  const tok = (block, name) => block.match(new RegExp(`--${name}:\\s*(#[0-9a-fA-F]{6})`))?.[1];
+  for (const [label, block, bg, surface] of [
+    ["light", lightBlock, tok(lightBlock, "bg"), tok(lightBlock, "surface")],
+    ["dark", darkBlock, tok(darkBlock, "bg"), tok(darkBlock, "surface")]
+  ]) {
+    assert.ok(bg && surface, `${label} bg & surface defined`);
+    for (const name of ["text", "muted", "chord"]) {
+      const c = tok(block, name);
+      assert.ok(c, `${label} --${name} defined`);
+      assert.ok(ratio(c, bg) >= 4.5, `${label} --${name} (${c}) vs bg (${bg}) >= 4.5:1`);
+      assert.ok(ratio(c, surface) >= 4.5, `${label} --${name} (${c}) vs surface (${surface}) >= 4.5:1`);
+    }
+    const acc = tok(block, "accent");
+    const ink = tok(block, "accent-ink");
+    assert.ok(acc && ink, `${label} --accent & --accent-ink defined`);
+    assert.ok(ratio(acc, ink) >= 4.5, `${label} --accent (${acc}) vs --accent-ink (${ink}) >= 4.5:1`);
   }
 });
 
@@ -1651,4 +1661,34 @@ test("v7.11.0 duplicate & arrangement conflict engine detects exact duplicates, 
   assert.equal(scan.groups[0].kind, "conflict");
   assert.equal(contentHash(base), contentHash({ title: base.title, body: base.body }));
   assert.notEqual(contentHash(base), contentHash(diffArr));
+});
+
+test("v8.0.0 scales engine: A minor pentatonic box 1, G ionian 3NPS, formulas, and fingersFor", async () => {
+  const { SCALES_DEF, formula, degreeLabel, relativeOf, positions } = await import("../js/core/scales.js");
+  const { fingersFor, TUNINGS } = await import("../js/core/chords.js");
+
+  assert.ok(SCALES_DEF.length >= 13);
+  assert.equal(formula("ionian"), "W W H W W W H");
+  assert.equal(degreeLabel(3), "♭3");
+  assert.deepEqual(relativeOf(0, "major-pentatonic"), { rootPc: 9, id: "minor-pentatonic" });
+  assert.deepEqual(relativeOf(9, "aeolian"), { rootPc: 0, id: "ionian" });
+
+  // A minor pentatonic box 1 on standard guitar: {0:[5,8], 1:[5,7], 2:[5,7], 3:[5,7], 4:[5,8], 5:[5,8]}
+  const aMinPos = positions(9, "minor-pentatonic", TUNINGS.guitar.strings, 15);
+  assert.equal(aMinPos.length, 5);
+  const box1 = aMinPos[0];
+  for (const [s, frets] of [[0, [5, 8]], [1, [5, 7]], [2, [5, 7]], [3, [5, 7]], [4, [5, 8]], [5, [5, 8]]]) {
+    for (const f of frets) assert.ok(box1.has(`${s}:${f}`), `A minor pentatonic box 1 should include ${s}:${f}`);
+  }
+  assert.equal(box1.size, 12);
+
+  // G ionian 3NPS position 1 has 3 notes on every string
+  const gIonPos = positions(7, "ionian", TUNINGS.guitar.strings, 15);
+  assert.equal(gIonPos.length, 7);
+  assert.equal(gIonPos[0].size, 18);
+
+  // fingersFor on C (x32010), F (133211, barre 1), Bm (x24432, barre 2)
+  assert.deepEqual(fingersFor([-1, 3, 2, 0, 1, 0], 0), [0, 3, 2, 0, 1, 0]);
+  assert.deepEqual(fingersFor([1, 3, 3, 2, 1, 1], 1), [1, 3, 4, 2, 1, 1]);
+  assert.deepEqual(fingersFor([-1, 2, 4, 4, 3, 2], 2), [0, 1, 3, 4, 2, 1]);
 });

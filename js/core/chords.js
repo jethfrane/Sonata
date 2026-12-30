@@ -236,6 +236,29 @@ export function voicings(name, tuning = TUNINGS.guitar.strings, o = {}) {
   return out;
 }
 
+/**
+ * Suggested finger numbers (1–4) per string; 0 for open or muted.
+ * @param {number[]} frets
+ * @param {number} [barre]
+ * @returns {number[]}
+ */
+export function fingersFor(frets, barre = 0) {
+  const out = new Array(frets.length).fill(0);
+  const rest = [];
+  for (let s = 0; s < frets.length; s++) {
+    const f = frets[s];
+    if (f <= 0) continue;
+    if (barre > 0 && f === barre) out[s] = 1;
+    else rest.push({ s, f });
+  }
+  rest.sort((a, b) => (a.f - b.f) || (a.s - b.s));
+  let next = barre > 0 ? 2 : 1;
+  for (const r of rest) {
+    out[r.s] = Math.min(4, next++);
+  }
+  return out;
+}
+
 /** A voicing from fixed frets (for the standard shapes). @param {number[]} f @param {number[]} tuning @returns {Voicing} */
 function shapeOf(f, tuning) {
   const fretted = f.filter((x) => x > 0);
@@ -249,17 +272,17 @@ function shapeOf(f, tuning) {
 /** The shapes chord books print first (frets low string first; x = not played; a–f = 10–15). */
 const CANON = {
   guitar: {
-    C: "x32010", C7: "x32310", Cmaj7: "x32000", Cadd9: "x32030", Csus4: "x33011", Csus2: "x30013", "C/E": "032010", "C/G": "332010", C6: "x32210",
-    D: "xx0232", Dm: "xx0231", D7: "xx0212", Dmaj7: "xx0222", Dm7: "xx0211", Dsus4: "xx0233", Dsus2: "xx0230", "D/F#": "200232", Dadd9: "xx0230", D6: "xx0202",
-    E: "022100", Em: "022000", E7: "020100", Em7: "022030", Esus4: "022200", Emaj7: "021100", Eadd9: "024100", "E/G#": "4x2100",
-    F: "133211", Fmaj7: "xx3210", Fm: "133111", F7: "131211", "F/C": "x33211", Fadd9: "xx3013",
-    G: "320003", G7: "320001", Gmaj7: "320002", Gsus4: "330013", "G/B": "x20003", "G/D": "xx0003", Gadd9: "300203", G6: "320000",
-    A: "x02220", Am: "x02210", A7: "x02020", Am7: "x02010", Amaj7: "x02120", Asus4: "x02230", Asus2: "x02200", "Am/G": "3x2210", "A/C#": "x42220", A7sus4: "x02030",
-    B7: "x21202", Bm: "x24432", Bm7: "x20202", B: "x24442", Bb: "x13331", "F#m": "244222", "C#m": "x46654", Eb: "x68886", Ab: "466544", "G#m": "466444", Gm: "355333", Cm: "x35543"
+    C: "x32010", C7: "x32310", Cmaj7: "x32000", Cadd9: "x32030", Csus4: "x33011", Csus2: "x30013", "C/E": "032010", "C/G": "332010", C6: "x32210", "C/B": "x22010", Cm7: "x35343",
+    D: "xx0232", Dm: "xx0231", D7: "xx0212", Dmaj7: "xx0222", Dm7: "xx0211", Dsus4: "xx0233", Dsus2: "xx0230", "D/F#": "200232", Dadd9: "xx0230", D6: "xx0202", "D/A": "x00232", "D/C": "x30232", "Dm/C": "x30231", Db: "x46664",
+    E: "022100", Em: "022000", E7: "020100", Em7: "022030", Esus4: "022200", Emaj7: "021100", Eadd9: "024100", "E/G#": "4x2100", "E/B": "x22100", Ebm: "x68876",
+    F: "133211", Fmaj7: "xx3210", Fm: "133111", Fm7: "131111", F7: "131211", "F/C": "x33211", Fadd9: "xx3013", "F#": "244322", "F#m7": "242222",
+    G: "320003", G7: "320001", Gmaj7: "320002", Gsus4: "330013", Gsus2: "300233", "G/B": "x20003", "G/D": "xx0003", "G/F#": "2x0003", Gadd9: "300203", G6: "320000", Gm7: "353333", "G#m7": "464444",
+    A: "x02220", Am: "x02210", A7: "x02020", Am7: "x02010", Amaj7: "x02120", Asus4: "x02230", Asus2: "x02200", "Am/G": "3x2210", "A/C#": "x42220", "A/E": "002220", A7sus4: "x02030",
+    B7: "x21202", Bm: "x24432", Bm7: "x20202", "Bm/A": "x02432", B: "x24442", Bb: "x13331", Bb7: "x13131", Bbm: "x13321", Bbmaj7: "x13231", "F#m": "244222", "C#m": "x46654", "C#m7": "x46454", Eb: "x68886", Ab: "466544", "G#m": "466444", Gm: "355333", Cm: "x35543"
   },
   ukulele: {
-    C: "0003", Cmaj7: "0002", C7: "0001", Csus4: "0013", Cadd9: "0203", Am: "2000", Am7: "0000", A: "2100", A7: "0100", Dm: "2210", D: "2220", D7: "2223", Dm7: "2213", Dsus4: "0230",
-    Em: "0432", E7: "1202", Em7: "0202", E: "4442", F: "2010", Fmaj7: "2413", G: "0232", G7: "0212", Gmaj7: "0222", Gsus4: "0233", Bb: "3211", Bm: "4222", "F#m": "2120", B7: "2322"
+    C: "0003", Cmaj7: "0002", C7: "0001", Csus4: "0013", Cadd9: "0203", Cm: "0333", Am: "2000", Am7: "0000", A: "2100", A7: "0100", Dm: "2210", D: "2220", D7: "2223", Dm7: "2213", Dsus4: "0230",
+    Em: "0432", E7: "1202", Em7: "0202", E: "4442", F: "2010", Fmaj7: "2413", Fm: "1013", F7: "2313", G: "0232", G7: "0212", Gmaj7: "0222", Gsus4: "0233", Gm: "0231", Bb: "3211", Bb7: "1211", Bm: "4222", "F#m": "2120", B7: "2322"
   }
 };
 

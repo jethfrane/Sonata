@@ -2,6 +2,7 @@
 // SVG chord diagrams: chord boxes (guitar, ukulele), a bass neck map and piano keys.
 // Colours come from CSS (currentColor and classes), so they follow the theme.
 import { noteName, mod12 } from "../core/music.js";
+import { fingersFor } from "../core/chords.js";
 
 /** @param {string} s */
 const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
@@ -31,6 +32,7 @@ export function chordBox(v, o) {
     const y = top + (v.barre - (base <= 1 ? 1 : base) + 0.5) * fretH;
     svg += `<rect x="${x(on[0]) - 9}" y="${y - 9}" width="${x(on[on.length - 1]) - x(on[0]) + 18}" height="18" rx="9" class="cb-barre"/>`;
   }
+  const fingers = fingersFor(v.frets, v.barre);
   v.frets.forEach((f, s) => {
     const midi = f >= 0 ? o.tuning[s] + f : -1;
     const pc = mod12(midi);
@@ -39,7 +41,10 @@ export function chordBox(v, o) {
     else {
       const y = top + (f - (base <= 1 ? 1 : base) + 0.5) * fretH;
       const cls = pc === (o.bassPc ?? -1) && midi === v.notes[0] ? "bass" : pc === o.rootPc ? "root" : "";
-      if (!(v.barre && f === v.barre && cls === "")) svg += `<circle cx="${x(s)}" cy="${y}" r="9" class="cb-dot ${cls}"/>`;
+      if (!(v.barre && f === v.barre && cls === "")) {
+        svg += `<circle cx="${x(s)}" cy="${y}" r="9" class="cb-dot ${cls}"/>`;
+        if (fingers[s]) svg += `<text x="${x(s)}" y="${y + 3.5}" text-anchor="middle" class="cb-in">${fingers[s]}</text>`;
+      }
     }
     // Note name under each string.
     svg += `<text x="${x(s)}" y="${top + rows * fretH + 18}" text-anchor="middle" class="cb-note">${f < 0 ? "" : esc(noteName(pc, Boolean(o.flats)))}</text>`;

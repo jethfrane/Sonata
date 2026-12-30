@@ -1,6 +1,6 @@
 {
   "name": "sonata",
-  "version": "7.11.0",
+  "version": "8.0.0",
   "private": true,
   "description": "Sonata: chord charts and music tools for musicians and worship teams. Offline-first PWA.",
   "type": "module",
@@ -16,9 +16,11 @@
     "test:a11y": "node tests/a11y.e2e.mjs",
     "test:regression": "node tests/regression.e2e.mjs",
     "test:features": "node tests/features.e2e.mjs",
+    "test:editor": "node tests/editor-scroll.e2e.mjs",
     "test:audit": "node tests/audit.mjs",
     "test:live": "node tests/live.smoke.mjs",
     "test:size": "node tests/size.mjs",
+    "cap:sync": "npm run build && npx cap sync",
     "check": "npm test && npm run typecheck && npm run build && node tests/size.mjs"
   },
   "devDependencies": {

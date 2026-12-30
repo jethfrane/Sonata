@@ -39,13 +39,13 @@ async function qrPng(url, title) {
   const ui = "'Inter Variable', Inter, system-ui, sans-serif";
   await Promise.all([document.fonts?.load(`800 44px ${ui}`), document.fonts?.load(`600 30px ${ui}`)]).catch(() => {});
   await document.fonts?.ready;
-  g.fillStyle = "#f4f5f7"; g.fillRect(0, 0, W, H);
+  g.fillStyle = "#F7F6F3"; g.fillRect(0, 0, W, H);
   // Clean white card with accent top bar
   const cx = 70, cy = 70, cw = W - 140, ch = H - 140;
   g.fillStyle = "#ffffff"; g.beginPath(); g.roundRect(cx, cy, cw, ch, 40); g.fill();
   g.strokeStyle = "#e1e4ea"; g.lineWidth = 2; g.stroke();
   g.save(); g.beginPath(); g.roundRect(cx, cy, cw, ch, 40); g.clip();
-  g.fillStyle = "#3b5bdb"; g.fillRect(cx, cy, cw, 12);
+  g.fillStyle = "#4F46E5"; g.fillRect(cx, cy, cw, 12);
   g.restore();
   // QR: large integer module size, 4-module quiet zone, pure black on white for fastest scanning.
   const quiet = 4, box = 780;

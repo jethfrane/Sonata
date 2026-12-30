@@ -16,7 +16,7 @@ const css = kb(files.find((f) => /^index-.*\.css$/.test(f)));
 let fail = 0;
 const ok = (c, msg) => { console.log(`  ${c ? "✓" : "✗"} ${msg}`); if (!c) fail++; };
 ok(js <= BUDGET.js, `first-load script ${js.toFixed(1)} kB gzip in ${first.length} files (budget ${BUDGET.js})`);
-const lazy = ["playview", "audio", "theory", "stage", "drive", "help", "backup", "chords", "sheets", "i18n-fil"];
+const lazy = ["playview", "audio", "theory", "scales", "stage", "drive", "help", "backup", "chords", "sheets", "i18n-fil"];
 ok(lazy.every((n) => files.some((f) => f.startsWith(n + "-")) && !first.some((f) => f.startsWith(n + "-"))), "Play, audio, Theory, Stage, Drive, Help, Backup, Chords, the dialogs and the Filipino words load on demand, not at start");
 ok(["privacy.html", "robots.txt", "sitemap.xml"].every((f) => existsSync("dist/" + f)), "privacy page, robots.txt and sitemap.xml are in the build");
 ok(css <= BUDGET.css, `first-load styles ${css.toFixed(1)} kB gzip (budget ${BUDGET.css})`);

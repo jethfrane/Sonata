@@ -213,11 +213,17 @@ export function openSheet(o) {
     foot.appendChild(b);
   }
   paintIcons(body);
+  const prevFocus = /** @type {HTMLElement|null} */ (document.activeElement);
+  const prevScrollY = window.scrollY;
   const me = { finished: false, done() { if (this.finished) return; this.finished = true; o.onClose?.(); } };
   current = me;
   dlg.onclose = () => {
     if (dlg.open || current !== me) return; // a late event from an earlier sheet
     current = null;
+    if (prevFocus && prevFocus.isConnected && typeof prevFocus.focus === "function") {
+      try { prevFocus.focus({ preventScroll: true }); } catch { /* ignore */ }
+    }
+    if (window.scrollY !== prevScrollY) window.scrollTo({ top: prevScrollY, behavior: "instant" });
     me.done();
   };
   dlg.showModal();

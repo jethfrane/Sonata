@@ -27,7 +27,7 @@ function stopActiveVoices() {
   activeVoices = [];
 }
 
-/** Hear a chord with balanced voicing and clean voice choking. @param {string} name @param {"piano"|"guitar"|"ukulele"|"bass"} [voice] */
+/** Hear a chord with balanced voicing and clean voice choking. @param {string} name @param {"piano"|"guitar"|"ukulele"|"bass"|"arpeggio"} [voice] */
 export function hear(name, voice = "piano") {
   const d = describeChord(name);
   if (!d) return;
@@ -48,10 +48,12 @@ export function hear(name, voice = "piano") {
   if (!v) { activeVoices.push(playChord(d.pcs, "guitar", d.bassPc)); return; }
   // Natural acoustic strum low to high (ukulele: string order, its high G rings first).
   let n = 0;
+  const step = voice === "arpeggio" ? 0.14 : 0.022;
+  const delay0 = voice === "arpeggio" ? 0 : 0;
   v.frets.forEach((f, i) => {
     if (f < 0) return;
     const vel = Math.max(0.56, 0.74 - n * 0.025);
-    activeVoices.push(pluck(tun[i] + f, voice === "ukulele" ? "uke" : "guitar", vel, n * 0.022));
+    activeVoices.push(pluck(tun[i] + f, voice === "ukulele" ? "uke" : "guitar", vel, delay0 + n * step));
     n++;
   });
 }
@@ -190,7 +192,7 @@ export function renderChords() {
   $("songChordsRow").hidden = !sc.length;
   $("songChordsList").innerHTML = sc.map((c) => `<button type="button" class="chip chord-chip${c === d.name ? " on" : ""}" data-pick="${esc(c)}">${esc(pretty(c))}</button>`).join("");
   $("chordResult").innerHTML = `<section class="card cr-card">${headHtml(current)}
-      <div class="cr-actions"><button type="button" class="btn primary" data-hear="piano">${icon("play")}${esc(t("playIt", "Play"))}</button><button type="button" class="btn" data-hear="guitar">${icon("guitar")}${esc(t("strum", "Strum"))}</button><button type="button" class="btn" data-copy-img>${icon("image")}${esc(t("copyImage", "Copy image"))}</button><button type="button" class="btn ghost" id="chordCopy">${icon("copy")}${esc(t("copyName", "Copy"))}</button><button type="button" class="btn ghost" data-open-builder="piano">${icon("piano")}${esc(t("openChordBuilder", "Custom chord? Chord Builder"))}</button></div>
+      <div class="cr-actions"><button type="button" class="btn primary" data-hear="piano">${icon("play")}${esc(t("playIt", "Play"))}</button><button type="button" class="btn" data-hear="guitar">${icon("guitar")}${esc(t("strum", "Strum"))}</button><button type="button" class="btn" data-hear="arpeggio">${icon("music")}${esc(t("arpeggio", "Arpeggio"))}</button><button type="button" class="btn" data-copy-img>${icon("image")}${esc(t("copyImage", "Copy image"))}</button><button type="button" class="btn ghost" id="chordCopy">${icon("copy")}${esc(t("copyName", "Copy"))}</button><a class="btn ghost" href="/tools/scales?root=${encodeURIComponent(d.root)}&scale=${d.quality.startsWith("m") && !d.quality.startsWith("maj") ? "minor-pentatonic" : "major-pentatonic"}">${icon("sliders")}${esc(t("scalesThatFit", "Scales that fit"))}</a><button type="button" class="btn ghost" data-open-builder="piano">${icon("piano")}${esc(t("openChordBuilder", "Custom chord? Chord Builder"))}</button></div>
       ${relatedHtml(current)}</section>${diagramsHtml(current)}`;
   paintIcons($("view-chords"));
 }

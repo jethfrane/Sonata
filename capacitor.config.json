@@ -1,0 +1,8 @@
+{
+  "appId": "xyz.jethrofrane.sonata",
+  "appName": "Sonata",
+  "webDir": "dist",
+  "server": {
+    "androidScheme": "https"
+  }
+}

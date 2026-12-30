@@ -12,10 +12,6 @@ import { openBackup } from "./sheets-lazy.js";
 export function openSettings() {
   const s = store.settings;
   const opt = (/** @type {string} */ v, /** @type {string} */ label, /** @type {any} */ cur) => `<option value="${v}"${String(cur) === v ? " selected" : ""}>${esc(label)}</option>`;
-  const accents = [
-    ["blue", "Blue"], ["indigo", "Indigo"], ["teal", "Teal"], ["emerald", "Emerald"],
-    ["violet", "Violet"], ["rose", "Rose"], ["coral", "Coral"], ["amber", "Amber"]
-  ];
   const standalone = matchMedia("(display-mode: standalone)").matches || /** @type {any} */ (navigator).standalone;
   const body = openSheet({
     title: t("settingsTitle", "Settings"),
@@ -26,7 +22,6 @@ export function openSettings() {
         <label class="field"><span>${esc(t("language", "Language"))}</span><select class="select" data-set="language">${opt("en", "English", s.language)}${opt("fil", "Filipino", s.language)}</select></label>
       </div>
       <label class="field"><span>${esc(t("uiText", "Interface text"))}</span><select class="select" data-set="uiText">${opt("s", t("sizeSmall", "Small"), s.uiText)}${opt("m", t("sizeMedium", "Medium"), s.uiText)}${opt("l", t("sizeLarge", "Large"), s.uiText)}</select></label>
-      <div class="field"><span>${esc(t("color", "Color"))}</span><div class="swatches">${accents.map(([v, l]) => `<button type="button" class="swatch${s.accentTheme === v ? " on" : ""}" data-accent="${v}" style="--sw:var(--sw-${v})" aria-label="${l}" aria-pressed="${s.accentTheme === v}"></button>`).join("")}</div></div>
       <label class="field"><span>${esc(t("chartText", "Chart text size"))} <output id="fsOut">${s.previewFontSize}px</output></span><input class="range" type="range" min="12" max="28" data-set="previewFontSize" value="${s.previewFontSize}"></label>
       <label class="field"><span>${esc(t("lineSpacing", "Line spacing"))} <output id="lhOut">${s.editorLineHeight.toFixed(2)}</output></span><input class="range" type="range" min="1.2" max="2.2" step="0.05" data-set="editorLineHeight" value="${s.editorLineHeight}"></label>
       <label class="switch-row"><span>${esc(t("haptics", "Vibrate on tap"))}</span><input type="checkbox" class="toggle" data-set="haptics"${s.haptics ? " checked" : ""}></label>
@@ -92,12 +87,6 @@ export function openSettings() {
   });
   body.addEventListener("click", async (e) => {
     const el = /** @type {HTMLElement} */ (e.target);
-    const sw = /** @type {HTMLElement|null} */ (el.closest("[data-accent]"));
-    if (sw) {
-      s.accentTheme = sw.dataset.accent || "blue";
-      body.querySelectorAll("[data-accent]").forEach((b) => { b.classList.toggle("on", b === sw); b.setAttribute("aria-pressed", String(b === sw)); });
-      store.changed("settings");
-    }
     const id = /** @type {HTMLElement|null} */ (el.closest("button"))?.id;
     if (id === "openBackupBtn") openBackup();
     if (id === "openAiMcpBtn") openBackup("ai");

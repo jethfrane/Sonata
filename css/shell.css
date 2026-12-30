@@ -152,7 +152,7 @@ html[data-theme="dark"] .tab.active { background: color-mix(in srgb, var(--accen
   .sync-dot { left: 24px; top: 4px; border-color: var(--surface); }
   .bottom-nav {
     position: fixed; left: 0; right: 0; bottom: 0; z-index: var(--z-nav, 25);
-    display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px;
+    display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px;
     height: calc(var(--nav-h) + env(safe-area-inset-bottom));
     padding: 4px max(8px, env(safe-area-inset-right)) calc(4px + env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
     background: color-mix(in srgb, var(--surface) 94%, var(--bg));

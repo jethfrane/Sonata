@@ -7,8 +7,8 @@
 // A song's slug is its title plus the tail of its id. The tail is what we look
 // up, so a link keeps working after the song is renamed.
 
-export const SECTIONS = ["songs", "editor", "tools", "chords", "theory", "play", "bank"];
-export const INSTRUMENTS = ["piano", "guitar", "tuner", "metronome", "drums"];
+export const SECTIONS = ["songs", "setlists", "editor", "tools", "scales", "chords", "theory", "play", "bank"];
+export const INSTRUMENTS = ["piano", "tuner", "metronome"];
 
 /** @param {string} s */
 export function slugify(s) {
@@ -46,10 +46,20 @@ export function parsePath(pathname) {
   if (seg[0] === "song" || seg[0] === "s") { slug = seg[1] || ""; seg.splice(0, 2); }
   let view = seg[0] || (slug ? "editor" : "");
   if (view === "library") view = "songs";
+  if (view === "setlists") return { view: "songs", slug, sub: "setlists", stage: false, raw: "" };
   if (view === "instruments") view = "play";
   if (view === "chart") view = "editor";
   if (view === "tools" && seg[1] === "key-finder") {
     return { view: "theory", slug, sub: "key-finder", stage: false, raw: "" };
+  }
+  if (view === "tools" && seg[1] === "scales") {
+    return { view: "scales", slug, sub: "", stage: false, raw: "" };
+  }
+  if (view === "play" && (seg[1] === "guitar" || seg[1] === "fretboard")) {
+    return { view: "scales", slug, sub: "", stage: false, raw: "" };
+  }
+  if (view === "play" && seg[1] === "drums") {
+    return { view: "play", slug, sub: "metronome", stage: false, raw: "" };
   }
   if (view === "metronome") { view = "play"; seg[1] = "metronome"; }
   const stage = view === "stage";
@@ -65,7 +75,9 @@ export function buildPath(r) {
   const song = r.song;
   if (r.stage) return song ? `/song/${songSlug(song)}/stage` : "/stage";
   if (r.view === "editor") return song ? `/song/${songSlug(song)}` : "/editor";
+  if (r.view === "songs" && r.sub === "setlists") return "/setlists";
   if (r.view === "tools") return "/tools";
+  if (r.view === "scales") return "/tools/scales";
   if (r.view === "theory") return r.sub === "key-finder" ? "/tools/key-finder" : "/theory";
   if (r.view === "play") return `/play${r.sub ? `/${r.sub}` : ""}`;
   // Chord names keep their case; "/" in a slash chord is written "-over-" so the path stays one segment.
@@ -77,8 +89,10 @@ export function buildPath(r) {
 /** Page title and description per route (also mirrored by api/page.js). */
 export const PAGE_META = {
   songs: ["Songs", "Organize your chord charts, worship and gig setlists, transposed keys, capo settings and offline backups in Sonata — free, private and no account."],
+  setlists: ["Setlists", "Organize your worship and gig setlists, reorder songs, set per-song keys, and share with your band."],
   editor: ["Chart editor", "Write chords above lyrics or inline, auto-format pasted charts, transpose to any key or capo, switch to Nashville numbers and present on stage."],
-  tools: ["Tools", "Chord finder, circle of fifths, key finder, audio-to-chords, piano, fretboard, chromatic tuner, metronome and drum pads in one free offline app."],
+  tools: ["Tools", "Chord finder, scales and fretboard, circle of fifths, key finder, audio-to-chords, piano, chromatic tuner and metronome in one free offline app."],
+  scales: ["Scales & fretboard", "Explore major and minor pentatonic, blues, and modes across guitar, bass, ukulele and piano with playable positions."],
   theory: ["Circle of fifths", "Interactive major and minor circle of fifths with key signatures, relative keys, Roman and Nashville chord numerals, and live audio playback."],
   chords: ["Chords", "Look up any chord on guitar, ukulele, bass and piano with playable shapes, slash chords, note names, intervals and downloadable PNG diagrams."],
   bank: ["Song Bank", "Browse a musician or band's public Song Bank, filter by genre, and read chord charts in your preferred key."],

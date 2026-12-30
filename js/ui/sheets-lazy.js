@@ -46,6 +46,8 @@ export const openHelp = async () => (await helpModule())?.openHelp();
 export const startTour = async () => (await helpModule())?.startTour();
 /** Chords screen and chord pop-ups. */
 export const chordsModule = () => chunk(() => import("./chords.js"));
+/** Scales & fretboard explorer. */
+export const scalesModule = () => chunk(() => import("./scales.js"));
 /** Song Bank: manager and public page. */
 export const bankModule = () => chunk(() => import("./bank.js"));
 /** @param {string} name */ export const openChordSheet = async (name) => (await chordsModule())?.openChordSheet(name);

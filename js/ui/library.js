@@ -75,6 +75,19 @@ export function initLibrary() {
   } catch { /* ignore */ }
   $("newSongBtn").addEventListener("click", () => { newSong(); });
   $("newSetlistBtn").addEventListener("click", () => openSetlistEditor());
+  $("songsMoreBtn")?.addEventListener("click", async () => {
+    const { openContextMenu } = await import("./contextmenu.js");
+    const r = $("songsMoreBtn").getBoundingClientRect();
+    const nt = store.trash.length;
+    openContextMenu({
+      x: r.right,
+      y: r.bottom + 4,
+      items: [
+        { label: t("filterBank", "Song Bank"), icon: "bank", onSelect: () => setLibraryFilter("bank") },
+        { label: nt ? `${t("filterTrash", "Trash")} (${nt})` : t("filterTrash", "Trash"), icon: "trash", onSelect: () => setLibraryFilter("trash") }
+      ]
+    });
+  });
   $("libraryList").addEventListener("click", onListClick);
   $("libraryList").addEventListener("contextmenu", onListContextMenu);
   $("libraryList").addEventListener("dblclick", (e) => {
@@ -127,6 +140,20 @@ let soon = 0;
 function renderSoon() { cancelAnimationFrame(soon); soon = requestAnimationFrame(renderLibrary); }
 let recentTimer = /** @type {any} */ (0);
 function recentSoon() { clearTimeout(recentTimer); recentTimer = setTimeout(renderRecent, 250); }
+
+/** @param {"all"|"favorites"|"setlists"|"bank"|"trash"} f */
+export function setLibraryFilter(f) {
+  if (filter === f) return;
+  filter = f;
+  page = 1;
+  showAllRows = false;
+  peekId = "";
+  setTagFilter = "";
+  statusFilter = "";
+  if (app.view === "songs") renderLibrary();
+}
+
+export const currentLibraryFilter = () => filter;
 
 export function openSetlistsFilter() {
   filter = "setlists";
@@ -450,6 +477,13 @@ export function renderLibrary() {
     b.classList.toggle("active", on);
     b.setAttribute("aria-pressed", String(on));
   });
+  const heading = $("songsHeading");
+  if (heading) {
+    heading.textContent = filter === "setlists" ? t("navSetlists", "Setlists")
+      : filter === "bank" ? t("songBank", "Song Bank")
+      : filter === "trash" ? t("filterTrash", "Trash")
+      : t("songsTitle", "Songs");
+  }
   const trashCount = $("trashCount");
   trashCount.textContent = nt ? String(nt) : "";
   trashCount.hidden = !nt;

@@ -3,6 +3,20 @@
 
 /** @type {Record<string, string>} */
 const FIL = {
+  navSetlists: "Mga Setlist",
+  scalesAndFretboard: "Mga Scale at Fretboard",
+  toolScalesDesc: "Pentatonic, blues at modes sa gitara, bass, ukulele at piano.",
+  arpeggio: "Arpeggio",
+  scalesThatFit: "Mga bagay na scale",
+  scaleSelect: "Scale",
+  positionsLabel: "Mga Posisyon",
+  relativeScale: "Kaugnay",
+  labelsMode: "Mga Label",
+  notesLabel: "Mga Nota",
+  degreesLabel: "Mga Degree",
+  playScale: "I-play ang scale",
+  formulaLabel: "Pormula",
+  tryItOver: "Subukan sa:",
   cheatSheet: "Cheat sheet",
   cheatSheetTitle: "Maikling cheat sheet",
   cheatSheetHint: "1-pahinang chords-only na listahan ng setlist",

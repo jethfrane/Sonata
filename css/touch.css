@@ -1,6 +1,22 @@
 /* Loaded last. Touch sizes and short-screen (phone landscape) layout.
    Every interactive touch control is at least 44 × 44 px (Apple HIG, WCAG 2.5.5). */
 
+/* Native-app touch feel */
+button, a, .chip, .tab, .bn, .tool-card {
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  user-select: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  button:active, .chip:active, .tab:active, .bn:active, .tool-card:active {
+    transform: scale(0.97);
+    transition: transform 120ms var(--ease);
+  }
+}
+@media (display-mode: standalone) {
+  html { overscroll-behavior-y: none; }
+}
+
 @media (min-width: 641px) and (max-width: 1024px), (min-width: 641px) and (pointer: coarse) {
   .btn, .btn.small, label.btn, .chip, .lock-btn, .key-btn, .key-pill, .tab, .recent-item, .string-btn, .settings-foot .btn, .sync-nudge .btn.small { min-height: 44px; height: auto; }
   html .kf-chip, html #kfUseSong, html .key-btn, html .bp-genre, html #aiMcpUrl, html .ai-details summary { min-height: 44px; display: inline-flex; align-items: center; }

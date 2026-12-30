@@ -8,9 +8,7 @@
   try {
     var s = JSON.parse(localStorage.getItem("sonata:v12:settings") || "{}");
     var t = s.theme === "dark" || s.theme === "light" ? s.theme : (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
-    var accents = ["blue", "indigo", "teal", "emerald", "violet", "rose", "coral", "amber"];
     root.dataset.theme = t;
-    root.dataset.accent = accents.indexOf(s.accentTheme) >= 0 ? s.accentTheme : "blue";
     if (s.uiText) root.dataset.text = s.uiText;
     if (s.language === "fil") root.lang = "fil";
   } catch (e) { /* storage blocked: defaults apply */ }

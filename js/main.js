@@ -5,16 +5,15 @@ import "@fontsource-variable/jetbrains-mono";
 import { registerSW } from "virtual:pwa-register";
 import { $, paintIcons, setIcon, toast, esc, initSelectMenus } from "./ui/dom.js";
 import { t, setLang, applyI18n } from "./ui/i18n.js";
-import { store, app, storageBlocked, findCopy, profileName, soundingKey, effectiveCapo, renderOptions } from "./ui/ctx.js";
-import { ACCENT_THEMES } from "./core/store.js";
+import { store, app, storageBlocked, findCopy, profileName, soundingKey, renderOptions } from "./ui/ctx.js";
 import { keyShort, pretty } from "./core/music.js";
 import { uniqueChords } from "./core/chart.js";
 import { decodeShare, decodeQr, unpackSong } from "./core/share.js";
 import { normalizeProfile, parseBankFile } from "./core/bank.js";
 import { initEditor, refreshEditor } from "./ui/editor.js";
-import { initLibrary, renderLibrary, renderRecent, newSong } from "./ui/library.js";
+import { initLibrary, renderLibrary, renderRecent, newSong, setLibraryFilter } from "./ui/library.js";
 import { parsePath, buildPath, findSong, PAGE_META, SECTIONS } from "./router.js";
-import { openSettings, openImportSet, openSongSwitcher, chordsModule, bankModule, openLinksImport, playModule, theoryModule, stageModule, driveModule, openBackup, openHelp, startTour } from "./ui/sheets-lazy.js";
+import { openSettings, openImportSet, openSongSwitcher, chordsModule, scalesModule, bankModule, openLinksImport, playModule, theoryModule, stageModule, driveModule, openBackup, openHelp, startTour } from "./ui/sheets-lazy.js";
 
 /** @typedef {import("./ui/ctx.js").View} View */
 const VIEWS = /** @type {View[]} */ (["songs", "editor", "tools", "chords", "theory", "play", "bank"]);
@@ -27,6 +26,7 @@ const lazy = { chords: /** @type {any} */ (null), bank: /** @type {any} */ (null
 let playSub = "";
 /** Optional sub-route for Theory (e.g. "key-finder" for /tools/key-finder). */
 let theorySub = "";
+let songsSub = "";
 try { playSub = localStorage.getItem("sonata_play_inst") || ""; } catch { /* ignore */ }
 const currentInstrument = () => (lazy.play ? lazy.play.currentInstrument() : playSub || "piano");
 const isStageOpen = () => Boolean(lazy.stage?.isStageOpen());
@@ -95,12 +95,13 @@ function applyTheme() {
   const theme = s.theme === "system" ? (dark.matches ? "dark" : "light") : s.theme;
   const root = document.documentElement;
   root.dataset.theme = theme;
-  root.dataset.accent = ACCENT_THEMES.includes(s.accentTheme) ? s.accentTheme : "blue";
+  if (s.viewMode === "roman") s.viewMode = "nashville";
+  root.removeAttribute("data-accent");
   root.dataset.text = s.uiText;
   root.style.setProperty("--chart-size", `${s.previewFontSize}px`);
   root.style.setProperty("--chart-line", String(s.editorLineHeight));
   setIcon(/** @type {HTMLElement} */ ($("themeBtn").firstElementChild), theme === "dark" ? "sun" : "moon");
-  document.querySelectorAll('meta[name="theme-color"]').forEach((m) => m.setAttribute("content", theme === "dark" ? "#131519" : "#f4f5f7"));
+  document.querySelectorAll('meta[name="theme-color"]').forEach((m) => m.setAttribute("content", theme === "dark" ? "#0F1016" : "#F7F6F3"));
 }
 
 /** The song a link should point at (shared previews have no stable link). */
@@ -111,7 +112,7 @@ function linkSong() {
 
 /** Path for the current screen. @param {boolean} [stage] */
 function currentPath(stage = isStageOpen()) {
-  const sub = app.view === "play" ? currentInstrument() : app.view === "chords" ? (lazy.chords?.currentChord() || "") : app.view === "bank" ? lazy.bankId : app.view === "theory" ? theorySub : "";
+  const sub = app.view === "play" ? currentInstrument() : app.view === "chords" ? (lazy.chords?.currentChord() || "") : app.view === "bank" ? lazy.bankId : app.view === "theory" ? theorySub : app.view === "songs" ? songsSub : "";
   return buildPath({ view: app.view, song: linkSong(), sub, stage });
 }
 
@@ -164,7 +165,7 @@ function show(view, opts = {}) {
   syncViewHeadings(view);
   if (view === "songs" && changed && !first) afterFirstSong();
   $("app").dataset.ready = "1";
-  const navView = ["tools", "chords", "theory", "play"].includes(view) ? "tools" : view;
+  const navView = ["tools", "scales", "chords", "theory", "play"].includes(view) ? "tools" : view === "songs" && opts.sub === "setlists" ? "setlists" : view;
   document.querySelectorAll("button[data-view]").forEach((b) => {
     const el = /** @type {HTMLElement} */ (b);
     const on = el.dataset.view === navView;
@@ -173,11 +174,15 @@ function show(view, opts = {}) {
   });
   try { localStorage.setItem("sonata_active_view", view); } catch { /* ignore */ }
   const nextTheorySub = view === "theory" && opts.sub === "key-finder" ? "key-finder" : "";
-  const subChanged = (view === "play" && Boolean(opts.sub) && opts.sub !== currentInstrument()) || (view === "theory" && nextTheorySub !== theorySub);
+  const nextSongsSub = view === "songs" && opts.sub === "setlists" ? "setlists" : "";
+  const subChanged = (view === "play" && Boolean(opts.sub) && opts.sub !== currentInstrument()) || (view === "theory" && nextTheorySub !== theorySub) || (view === "songs" && nextSongsSub !== songsSub);
   theorySub = nextTheorySub;
+  songsSub = nextSongsSub;
+  if (view === "songs") setLibraryFilter(songsSub === "setlists" ? "setlists" : "all");
   if (view === "play" && opts.sub) { playSub = opts.sub === "fretboard" ? "guitar" : opts.sub; lazy.play?.setInstrument(opts.sub); }
   renderView(view, { focusKeyFinder: view === "theory" && theorySub === "key-finder" });
   if (view === "chords") showChords(opts.sub);
+  if (view === "scales") showScales();
   if (view === "bank" && opts.sub) showBank(opts.sub);
   syncUrl(opts.replace || first || (!changed && !subChanged) ? "replace" : "push");
   // Only a real change of screen goes back to the top, never a tap inside one.
@@ -187,16 +192,14 @@ function show(view, opts = {}) {
 function syncToolsCtx() {
   const s = store.active();
   const k = s && (s.body.trim() || s.manualKey !== "auto") ? pretty(keyShort(soundingKey(s))) : "";
-  const capo = s ? effectiveCapo(s) : 0;
   const uc = s?.body.trim() ? uniqueChords(s.body, renderOptions(s)).length : 0;
   const map = /** @type {Record<string, string>} */ ({
     chords: uc ? t(uc === 1 ? "chordCount1" : "chordsCount", uc === 1 ? "1 chord" : "{n} chords", { n: uc }) : "",
     theory: k ? `${t("key", "Key")} ${k}` : "",
     "key-finder": uc ? t(uc === 1 ? "chordCount1" : "chordsCount", uc === 1 ? "1 chord" : "{n} chords", { n: uc }) : "",
     "play:piano": k ? `${t("key", "Key")} ${k}` : "",
-    "play:guitar": capo ? t("capoN", "Capo {n}", { n: capo }) : (k ? `${t("key", "Key")} ${k}` : ""),
     "play:metronome": s?.bpm ? `${s.bpm} BPM` : "",
-    "play:drums": s?.bpm ? `${s.bpm} BPM` : ""
+    scales: k ? `${t("key", "Key")} ${k}` : ""
   });
   document.querySelectorAll("[data-open-tool]").forEach((card) => {
     const spec = /** @type {HTMLElement} */ (card).dataset.openTool || "";
@@ -228,6 +231,12 @@ function renderView(view, opts = {}) {
     syncUrl("replace");
   });
   if (view === "chords") lazy.chords?.renderChords();
+}
+
+/** Load and open the Scales & Fretboard screen. */
+async function showScales() {
+  if (!lazy.scales) { lazy.scales = await scalesModule(); if (!lazy.scales) return; lazy.scales.initScales(); }
+  lazy.scales.renderScales();
 }
 
 /** Load and open the Chords screen. @param {string} [chord] */
@@ -465,7 +474,7 @@ async function boot() {
 
   document.querySelectorAll("button[data-view]").forEach((b) => {
     const view = /** @type {View} */ (/** @type {HTMLElement} */ (b).dataset.view);
-    b.addEventListener("click", () => show(view));
+    b.addEventListener("click", () => view === /** @type {any} */ ("setlists") ? show("songs", { sub: "setlists" }) : show(view));
     // Prefetch the chunk only as the pointer reaches a tab (defer heavy DOM init until click).
     const warm = () => { if (view === "play") playModule(); else if (view === "theory") theoryModule(); else if (view === "chords" && !lazy.chords) chordsModule(); };
     b.addEventListener("pointerenter", warm, { passive: true });
@@ -476,11 +485,13 @@ async function boot() {
     const spec = /** @type {HTMLElement} */ (b).dataset.openTool || "";
     const warm = () => {
       if (spec === "chords") { if (!lazy.chords) chordsModule(); }
+      else if (spec === "scales") { if (!lazy.scales) scalesModule(); }
       else if (spec === "theory" || spec === "key-finder") theoryModule();
       else if (spec.startsWith("play:")) playModule();
     };
     b.addEventListener("click", () => {
       if (spec === "chords") show("chords");
+      else if (spec === "scales") show("scales");
       else if (spec === "audio-chords") openLinksImport("", "audio");
       else if (spec === "theory") show("theory");
       else if (spec === "key-finder") show("theory", { sub: "key-finder" });

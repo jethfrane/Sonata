@@ -19,7 +19,7 @@ export const TUNINGS = {
 const FRETS = 15;
 const PIANO_LOW = 48; // C3
 const PIANO_HIGH = 83; // B5
-const INSTS = ["piano", "guitar", "tuner", "metronome", "drums"];
+const INSTS = ["piano", "guitar", "tuner", "metronome"];
 
 /**
  * Computer keyboard → MIDI note map for playing the virtual piano directly from a laptop/desktop keyboard.
@@ -433,7 +433,7 @@ function renderPlayer(name) {
     ? `${builtId ? `<button type="button" class="chip accent" data-role="save-built">+ ${esc(t("keepChord", "Keep {c}", { c: pretty(builtId) }))}</button>` : ""}<button type="button" class="chip" data-role="clear-build">${esc(t("clearNotes", "Clear"))}</button>`
     : "";
   const addInput = `<input type="text" class="input cp-add" data-role="add-chord" placeholder="${esc(t("addChordPh", "+ Type chord (e.g. D/F#)"))}" aria-label="${esc(t("addChordLabel", "Type a chord to add and play"))}">`;
-  $(name + "Player").innerHTML = `<div class="cp-bar">${sel}<button type="button" class="chip${!p.chord && !p.build ? " on" : ""}" data-role="scale" aria-pressed="${!p.chord && !p.build}">${esc(t("scaleChip", "Scale"))}</button><button type="button" class="chip${p.build ? " on" : ""}" data-role="build" aria-pressed="${p.build}">${esc(t("buildChord", "Build chord"))}</button>${canPlayAgain ? `<button type="button" class="chip" data-role="again" aria-label="${esc(t("playAgain", "Play again"))}">▶ ${esc(name === "guitar" ? t("strum", "Strum") : t("playIt", "Play"))}</button>` : ""}${canShapes ? `<button type="button" class="chip" data-role="shapes">${esc(t("chordShapes", "Shapes"))}</button>` : ""}${buildActions}<button type="button" class="chip" data-role="warmup" title="${esc(t("warmupHint", "Play 1–3–5–8–5–3–1 vocal warm-up"))}">♪ ${esc(t("warmup", "Warm-up"))}</button>${addInput}</div><div class="cp-chips">${chips}</div>`;
+  $(name + "Player").innerHTML = `<div class="cp-bar">${sel}<button type="button" class="chip${!p.chord && !p.build ? " on" : ""}" data-role="scale" aria-pressed="${!p.chord && !p.build}">${esc(t("scaleChip", "Scale"))}</button><button type="button" class="chip${p.build ? " on" : ""}" data-role="build" aria-pressed="${p.build}">${esc(t("buildChord", "Build chord"))}</button>${canPlayAgain ? `<button type="button" class="chip" data-role="again" aria-label="${esc(t("playAgain", "Play again"))}">▶ ${esc(name === "guitar" ? t("strum", "Strum") : t("playIt", "Play"))}</button>` : ""}${canShapes ? `<button type="button" class="chip" data-role="shapes">${esc(t("chordShapes", "Shapes"))}</button>` : ""}${buildActions}${addInput}</div><div class="cp-chips">${chips}</div>`;
 }
 
 /** Held notes per instrument, so the readout can name what you are playing. @type {Record<string, number[]>} */

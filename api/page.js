@@ -15,6 +15,8 @@ const PAGES = {
   tools: ["Music tools", "Chord finder, circle of fifths, key finder, audio-to-chords, piano, fretboard, chromatic tuner, metronome and drum pads in one free offline app."],
   chords: ["Chord finder", "Look up any chord on guitar, ukulele, bass and piano with playable shapes, slash chords, note names, intervals and downloadable PNG diagrams."],
   songs: ["Songs", "Organize your chord charts, worship and gig setlists, transposed keys, capo settings and offline backups in Sonata — free, private and no account."],
+  setlists: ["Setlists", "Organize your worship and gig setlists, reorder songs, set per-song keys, and share with your band."],
+  scales: ["Scales & fretboard", "Explore major and minor pentatonic, blues, and modes across guitar, bass, ukulele and piano with playable positions."],
   editor: ["Chart editor", "Write chords above lyrics or inline, auto-format pasted charts, transpose to any key or capo, switch to Nashville numbers and present on stage."],
   metronome: ["Metronome", "Steady audio-clock metronome from 30 to 300 BPM with tap tempo, beat accents for 2/4 to 12/8 time signatures, and one-tap tempo save to any song."],
   theory: ["Circle of fifths", "Interactive major and minor circle of fifths with key signatures, relative keys, Roman and Nashville chord numerals, and live audio playback."],
@@ -135,6 +137,9 @@ async function describe(route, query) {
   let [a, b] = seg[0] === "song" ? [seg[2] || "editor", seg[3]] : [seg[0], seg[1]];
   if (a === "tools" && b === "key-finder") {
     return { title: "Key finder", desc: "Enter or tap chords from any song to detect its major or minor key, compare top candidates, and view Roman or Nashville chord numerals.", robots: personal, image: og("key-finder") };
+  }
+  if (a === "tools" && b === "scales") {
+    return { title: PAGES.scales[0], desc: PAGES.scales[1], robots: personal, image: og("tools") };
   }
   if (a === "tools") {
     return { title: PAGES.tools[0], desc: PAGES.tools[1], robots: personal, image: og("tools") };

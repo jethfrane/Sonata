@@ -286,6 +286,35 @@ export function initEditor() {
     if (cur) store.playSetlist(cur.set.id, Number(b.dataset.setIdx));
   });
   try { barType = localStorage.getItem("sonata_bar_type") || "triad"; } catch { /* ignore */ }
+  $("chordBar").addEventListener("pointerdown", (e) => { if (/** @type {HTMLElement} */ (e.target).closest("button")) e.preventDefault(); });
+  $("chordBar").addEventListener("mousedown", (e) => { if (/** @type {HTMLElement} */ (e.target).closest("button")) e.preventDefault(); });
+  const kb = $("kbAccessory");
+  if (kb) {
+    kb.addEventListener("pointerdown", (e) => { if (/** @type {HTMLElement} */ (e.target).closest("button")) e.preventDefault(); });
+    kb.addEventListener("mousedown", (e) => { if (/** @type {HTMLElement} */ (e.target).closest("button")) e.preventDefault(); });
+    kb.addEventListener("click", (e) => {
+      const b = /** @type {HTMLElement|null} */ (/** @type {HTMLElement} */ (e.target).closest("button"));
+      if (!b) return;
+      if (b.dataset.kbAct === "undo") undo();
+      else if (b.dataset.kbAct === "redo") redo();
+      else if (b.dataset.kbAct === "inline") insertAtCursor("[]");
+      else if (b.dataset.kbAct === "sec") insertAtCursor("## ", true);
+      else if (b.dataset.chord) insertChord(b.dataset.chord);
+    });
+    const syncKb = () => {
+      const vv = window.visualViewport;
+      const offset = vv ? Math.max(0, window.innerHeight - vv.height - vv.offsetTop) : 0;
+      document.documentElement.style.setProperty("--kb", `${offset}px`);
+      const show = matchMedia("(pointer: coarse)").matches && document.activeElement === body() && !store.active()?.readonly;
+      kb.hidden = !show;
+    };
+    body().addEventListener("focus", syncKb);
+    body().addEventListener("blur", () => setTimeout(syncKb, 60));
+    window.visualViewport?.addEventListener("resize", syncKb);
+    window.visualViewport?.addEventListener("scroll", syncKb);
+  }
+  $("quickstart").addEventListener("pointerdown", (e) => { if (/** @type {HTMLElement} */ (e.target).closest("button")) e.preventDefault(); });
+  $("quickstart").addEventListener("mousedown", (e) => { if (/** @type {HTMLElement} */ (e.target).closest("button")) e.preventDefault(); });
   $("chordBar").addEventListener("click", (e) => {
     const b = /** @type {HTMLElement|null} */ (/** @type {HTMLElement} */ (e.target).closest("[data-chord]"));
     if (b) insertChord(b.dataset.chord || "");
@@ -315,17 +344,29 @@ let loadedId = null;
 
 const compact = matchMedia("(max-width: 960px)");
 
+/** @type {HTMLTextAreaElement|null} */
+let mirrorTa = null;
+/** @type {{ edit: number, preview: number }} */
+const paneScroll = { edit: 0, preview: 0 };
+
 /** On phones and tablets the chart box grows with the text, so only the page scrolls. */
 function autosize() {
   const ta = body();
   if (!compact.matches) { ta.style.height = ""; return; }
-  // Measuring needs the box collapsed for a moment. That makes the page shorter, and the browser
-  // answers by scrolling up; without putting the scroll back, typing near the bottom of a long
-  // chart threw the page to the top on every key.
-  const y = window.scrollY;
-  ta.style.height = "auto";
-  ta.style.height = `${Math.max(ta.scrollHeight + 2, 320)}px`;
-  if (window.scrollY !== y) window.scrollTo({ top: y, behavior: "instant" });
+  if (!mirrorTa) {
+    mirrorTa = document.createElement("textarea");
+    mirrorTa.className = "chart-input";
+    mirrorTa.setAttribute("aria-hidden", "true");
+    mirrorTa.tabIndex = -1;
+    mirrorTa.readOnly = true;
+    mirrorTa.style.cssText = "position:absolute;top:-10000px;left:0;visibility:hidden;height:0;min-height:0;overflow:hidden;pointer-events:none;resize:none;";
+    document.body.appendChild(mirrorTa);
+  }
+  mirrorTa.style.width = `${ta.clientWidth}px`;
+  mirrorTa.value = ta.value;
+  const nextH = Math.max(mirrorTa.scrollHeight + 2, 320);
+  const curH = parseFloat(ta.style.height) || 0;
+  if (Math.abs(nextH - curH) > 1) ta.style.height = `${nextH}px`;
 }
 
 /**
@@ -344,7 +385,9 @@ function followCaret() {
   const viewTop = vv ? vv.offsetTop : 0;
   const viewBottom = vv ? vv.offsetTop + vv.height : window.innerHeight;
   const nav = /** @type {HTMLElement|null} */ (document.querySelector(".bottom-nav"))?.getBoundingClientRect();
-  const floor = Math.min(viewBottom, nav && nav.height ? nav.top : viewBottom) - 12;
+  const kbEl = /** @type {HTMLElement|null} */ (document.getElementById("kbAccessory"));
+  const kbRect = kbEl && !kbEl.hidden ? kbEl.getBoundingClientRect() : null;
+  const floor = Math.min(viewBottom, nav && nav.height ? nav.top : viewBottom, kbRect && kbRect.height ? kbRect.top : viewBottom) - 12;
   const bar = /** @type {HTMLElement|null} */ (document.querySelector(".editor-toolbar"))?.getBoundingClientRect();
   const ceiling = Math.max(viewTop, bar ? bar.bottom : 0) + 8;
   if (top + lineH > floor) window.scrollBy({ top: top + lineH - floor, behavior: "instant" });
@@ -353,11 +396,17 @@ function followCaret() {
 
 /** @param {string} pane */
 function setPane(pane) {
+  const prev = $("editorPanes").dataset.pane;
+  if (prev === "edit" || prev === "preview") paneScroll[prev] = window.scrollY;
   $("editorPanes").dataset.pane = pane;
   $("view-editor").dataset.pane = pane;
   // Only the Edit/View buttons; the section and pane box also carry data-pane for CSS.
   $$("button[data-pane]").forEach((b) => { const on = b.dataset.pane === pane; b.classList.toggle("active", on); b.setAttribute("aria-pressed", String(on)); });
   if (pane === "preview") renderPreview(); else requestAnimationFrame(autosize);
+  if (pane === "edit" || pane === "preview") {
+    const targetY = paneScroll[pane] || 0;
+    requestAnimationFrame(() => { if (Math.abs(window.scrollY - targetY) > 2) window.scrollTo({ top: targetY, behavior: "instant" }); });
+  }
 }
 
 /** @param {string} id @param {string} value */
@@ -383,7 +432,10 @@ function step(dir) {
   if (value === undefined) return;
   to.push(h.last);
   h.last = value;
-  body().value = value;
+  const ta = body();
+  const sel = ta.selectionStart ?? value.length;
+  ta.value = value;
+  if (document.activeElement === ta) ta.setSelectionRange(Math.min(sel, value.length), Math.min(sel, value.length));
   saveBodyText(s, value);
   autosize();
   followCaret();
@@ -459,7 +511,7 @@ export function insertAtCursor(text, onNewLine = false) {
   if (onNewLine && before && !before.endsWith("\n")) before += "\n";
   ta.value = before + text + ta.value.slice(end);
   const pos = before.length + text.length;
-  ta.focus();
+  ta.focus({ preventScroll: true });
   ta.setSelectionRange(pos, pos);
   ta.dispatchEvent(new Event("input"));
 }
@@ -623,6 +675,12 @@ function renderChordBar() {
   const select = `<select class="select cp-type" id="barType" aria-label="${esc(t("chordType", "Chord type"))}">${CHORD_TYPES.map((x) => `<option value="${x.id}"${/** @type {any} */ (x).more ? " data-more" : ""}${x.id === type ? " selected" : ""}>${esc(x.label)}</option>`).join("")}</select>`;
   const html = select + list.map((c) => `<button type="button" class="chip chord-chip" data-chord="${esc(c)}">${esc(pretty(c))}</button>`).join("");
   if (bar.dataset.html !== html) { bar.innerHTML = html; bar.dataset.html = html; }
+  const kb = document.getElementById("kbAccessory");
+  if (kb) {
+    const kbHtml = `<button type="button" class="chip" data-kb-act="undo" aria-label="Undo">↶</button><button type="button" class="chip" data-kb-act="redo" aria-label="Redo">↷</button><button type="button" class="chip" data-kb-act="inline">[ ]</button><button type="button" class="chip" data-kb-act="sec">##</button>` +
+      used.slice(0, 6).map((c) => `<button type="button" class="chip" data-chord="${esc(c)}">${esc(pretty(c))}</button>`).join("");
+    if (kb.dataset.html !== kbHtml) { kb.innerHTML = kbHtml; kb.dataset.html = kbHtml; }
+  }
 }
 
 /** Semitone shift between stored written key and displayed editing key (0 when editing a custom per-mode chart). @param {import("../core/store.js").Song} s */
@@ -666,7 +724,17 @@ function syncBodyInput(force = false) {
   const ta = body();
   if (force || sig !== lastEditKey || document.activeElement !== ta) {
     const next = displayBodyText(s);
-    if (ta.value !== next) ta.value = next;
+    if (ta.value !== next) {
+      const selStart = ta.selectionStart;
+      const selEnd = ta.selectionEnd;
+      const y = window.scrollY;
+      const wasFocused = document.activeElement === ta;
+      ta.value = next;
+      if (wasFocused && selStart !== null && selEnd !== null) {
+        ta.setSelectionRange(Math.min(selStart, next.length), Math.min(selEnd, next.length));
+      }
+      if (window.scrollY !== y) window.scrollTo({ top: y, behavior: "instant" });
+    }
     lastEditKey = sig;
   }
   const bar = document.getElementById("editModeBar");
@@ -747,11 +815,27 @@ export function loadSong() {
   // On a phone a song you open is usually read, not edited: a song with a chart opens on View,
   // an empty one on Edit. Switching songs is the only time the pane changes by itself.
   const id = s?.id || "";
-  if (id !== loadedId) { loadedId = id; setPane(!ro && !s?.body.trim() ? "edit" : "preview"); }
-  title().value = s ? (s.title === "Untitled" && !s.body ? "" : s.title) : "";
+  const sameSong = id === loadedId;
+  if (!sameSong) { loadedId = id; paneScroll.edit = 0; paneScroll.preview = 0; setPane(!ro && !s?.body.trim() ? "edit" : "preview"); }
+  const nextTitle = s ? (s.title === "Untitled" && !s.body ? "" : s.title) : "";
+  if (title().value !== nextTitle) title().value = nextTitle;
   title().readOnly = ro;
-  body().value = s ? displayBodyText(s) : "";
-  body().readOnly = ro;
+  const ta = body();
+  const nextBody = s ? displayBodyText(s) : "";
+  if (!(sameSong && document.activeElement === ta && nextBody === ta.value)) {
+    if (ta.value !== nextBody) {
+      const selStart = ta.selectionStart;
+      const selEnd = ta.selectionEnd;
+      const y = window.scrollY;
+      const wasFocused = sameSong && document.activeElement === ta;
+      ta.value = nextBody;
+      if (wasFocused && selStart !== null && selEnd !== null) {
+        ta.setSelectionRange(Math.min(selStart, nextBody.length), Math.min(selEnd, nextBody.length));
+      }
+      if (sameSong && window.scrollY !== y) window.scrollTo({ top: y, behavior: "instant" });
+    }
+  }
+  ta.readOnly = ro;
   lastEditKey = "";
   $("sharedBanner").hidden = !ro;
   if (s) hist(s.id);

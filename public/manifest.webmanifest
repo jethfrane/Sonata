@@ -7,8 +7,8 @@
   "scope": "/",
   "display": "standalone",
   "orientation": "any",
-  "background_color": "#f4f5f7",
-  "theme_color": "#3b5bdb",
+  "background_color": "#F7F6F3",
+  "theme_color": "#4F46E5",
   "categories": [
     "music",
     "productivity",

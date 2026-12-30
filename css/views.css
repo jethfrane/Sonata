@@ -224,6 +224,26 @@ html[data-theme="dark"] .key-pill { background: var(--surface-3); box-shadow: no
 .edit-pill-btn:hover { border-color: var(--accent); color: var(--accent-strong); background: var(--accent-soft); }
 .edit-stats { font-size: var(--fs-xs); font-weight: 600; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
 #preview { flex: 1; overflow: auto; padding: 18px clamp(20px, 2.8vw, 40px) 36px; font-size: min(var(--chart-size), var(--chart-fit, 100px)); }
+.kb-accessory {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: var(--kb, 0px);
+  z-index: var(--z-nav);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  background: var(--surface);
+  border-top: 1px solid var(--line);
+  box-shadow: var(--shadow);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.kb-accessory::-webkit-scrollbar { display: none; }
+.kb-accessory[hidden] { display: none; }
+.kb-accessory .chip { min-height: 38px; flex: none; }
+
 .song-links { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 10px; }
 .song-links .mini-label { margin: 0 6px 0 0; }
 .link-pill { display: inline-flex; align-items: center; gap: 3px; max-width: 100%; }
@@ -234,16 +254,16 @@ html[data-theme="dark"] .key-pill { background: var(--surface-3); box-shadow: no
 .link-copy.copied, #copyChartBtn.copied { color: var(--success); }
 
 /* ---------- Chart typography (preview, stage, print) ---------- */
-.chart { font: 450 var(--chart-size)/var(--chart-line) var(--mono); color: var(--text); }
+.chart { font: 450 var(--chart-size)/1.6 var(--mono); color: var(--text); max-width: 72ch; }
 .chart.measure { font-size: 20px !important; }
 .chart.measure .ln { width: max-content; }
 .chart.measure .ln-pair { flex-wrap: nowrap; }
 .chart .ln { white-space: pre-wrap; min-height: calc(var(--chart-line) * 1em); }
 .chart .ln-empty { height: .65em; min-height: 0; }
 .chart .ln-header { font: 750 1.3em/1.25 var(--ui); margin: .4em 0 .3em; letter-spacing: -.02em; white-space: normal; }
-.chart .ln-section { margin: .85em 0 .25em; }
-.chart .ln-section span { display: inline-block; padding: .12em .62em; border-radius: 6px; background: var(--accent-soft); color: var(--accent-strong); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 22%, transparent); font: 750 .74em/1.55 var(--ui); text-transform: uppercase; letter-spacing: .075em; }
-.chart .ln-note { font: italic 500 .9em/1.5 var(--ui); color: var(--muted); border-left: 3px solid var(--accent-mid); padding-left: .7em; margin: .2em 0; white-space: normal; }
+.chart .ln-section { margin: 20px 0 .25em; }
+.chart .ln-section span { display: inline-block; padding: .14em .62em; border-radius: 6px; border-left: 3px solid var(--section); background: var(--accent-soft); color: var(--section); font: 750 .74em/1.55 var(--ui); text-transform: uppercase; letter-spacing: .075em; }
+.chart .ln-note { font: italic 500 .9em/1.5 var(--ui); color: var(--muted); background: var(--surface-2); border-left: 3px solid var(--accent-mid); padding: .3em .7em; border-radius: 0 6px 6px 0; margin: .25em 0; white-space: normal; }
 .chart .ln-divider { border: 0; border-top: 1px dashed var(--line-strong); margin: .8em 0; }
 .chart .ch { color: var(--chord); font-weight: 700; }
 .chart .ch-mark { color: var(--muted); font-weight: 500; }
@@ -298,7 +318,7 @@ html[data-theme="dark"] .key-pill { background: var(--surface-3); box-shadow: no
   .setlist-pill { min-height: 24px; padding: 0 8px; font-size: 11px; max-width: 168px; }
   .editor-head { margin-bottom: 4px; }
   .title-row { gap: 4px; }
-  .title-input { font-size: 15px; min-height: 30px; padding: 0; }
+  .title-input { font-size: 16px; min-height: 30px; padding: 0; }
   .title-full { font-size: 14.5px; line-height: 1.2; padding: 0; }
   .head-actions { gap: 4px; }
   .head-actions .btn { width: 32px; min-height: 32px; padding: 0; border-radius: 8px; }
