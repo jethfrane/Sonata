@@ -3,10 +3,10 @@ import "../../css/stage.css";
 import { $, esc, setIcon, paintIcons, fitChart } from "./dom.js";
 import { t } from "./i18n.js";
 import { store, app, soundingKey, shapeKey, renderOptions, nudgeTranspose, tick, effectiveCapo } from "./ctx.js";
-import { metronome } from "./sound.js";
+import { rhythmTransport } from "../audio.js";
+import { TIME_SIGNATURES } from "../core/rhythm.js";
 import { buildLines, linesToHtml } from "../core/chart.js";
 import { keyShort, pretty } from "../core/music.js";
-import { syncMetroButton, initMetronome, clickEngine } from "./metronome.js";
 import { stepSetlist } from "./editor.js";
 import { openSongSwitcher, openKeySheet, openChordSheet, chordHearModule } from "./sheets-lazy.js";
 
@@ -24,8 +24,6 @@ let last = 0;
 let pausedUntil = 0;
 /** @type {ReturnType<typeof setTimeout>|undefined} */
 let hideTimer;
-/** @type {any} */
-let wakeLock = null;
 /** @type {string} */
 let mode = "chords";
 
@@ -33,7 +31,12 @@ const stage = () => $("stage");
 const scroller = () => $("stageScroll");
 
 export function initStage() {
-  initMetronome();
+  if (!rhythmTransport.running) {
+    const savedSig = TIME_SIGNATURES.find((x) => x.beats === store.settings.metronomeBeats) || TIME_SIGNATURES[2];
+    rhythmTransport.setSignature(savedSig.id);
+    rhythmTransport.setBpm(store.settings.metronomeBpm);
+  }
+  rhythmTransport.setVolume(Math.max(0.25, store.settings.metronomeVolume));
   $("stageExit").addEventListener("click", closeStage);
   $("stageSwitchBtn")?.addEventListener("click", () => openSongSwitcher());
   $("stagePrev").addEventListener("click", () => stepSetlist(-1));
@@ -47,9 +50,8 @@ export function initStage() {
   $("stageScrollBtn").addEventListener("click", () => toggleScroll());
   $("stageSpeed").addEventListener("input", (e) => { store.settings.autoScrollSpeed = Number(/** @type {HTMLInputElement} */ (e.target).value); store.changed("settings"); });
   $("stageMetroBtn").addEventListener("click", () => {
-    if (clickEngine.running) { clickEngine.stop(); syncStageClickPill(null); syncWakeLock(); return; }
-    metronome.toggle();
-    syncMetroButton();
+    if (rhythmTransport.mode === "track") { rhythmTransport.stop(); return; }
+    rhythmTransport.toggle("click");
   });
   $("stageThemeBtn").addEventListener("click", () => {
     const i = (THEMES.indexOf(store.settings.presTheme) + 1) % THEMES.length;
@@ -88,7 +90,7 @@ export function initStage() {
   $("stageFsBtn").addEventListener("click", toggleFullscreen);
   document.addEventListener("fullscreenchange", syncFullscreen);
   document.addEventListener("webkitfullscreenchange", syncFullscreen);
-  document.addEventListener("visibilitychange", () => { if ((open || clickEngine.running) && document.visibilityState === "visible") lockScreen(); });
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") rhythmTransport.reacquireWakeLock(); });
   // Live Click Track section & bar pill inside #stageDock
   const dock = $("stageDock");
   if (dock && !document.getElementById("stageClickPill")) {
@@ -101,29 +103,29 @@ export function initStage() {
     if (beatEl && beatEl.nextSibling) dock.insertBefore(pill, beatEl.nextSibling);
     else dock.appendChild(pill);
   }
-  clickEngine.onEvent((ev) => {
-    if (ev.type === "stop" || ev.type === "done") {
+  rhythmTransport.onEvent((ev) => {
+    if (ev.type === "state") {
+      const bpmEl = document.getElementById("stageBpm");
+      if (bpmEl) bpmEl.textContent = String(rhythmTransport.bpm);
+      return;
+    }
+    if (ev.type === "start") {
+      $("stageMetroBtn").classList.toggle("on", rhythmTransport.running);
+      syncStageClickPill(ev.mode === "track" ? ev : null);
+    } else if (ev.type === "stop" || ev.type === "done") {
+      $("stageMetroBtn").classList.toggle("on", rhythmTransport.running);
       syncStageClickPill(null);
-      syncWakeLock();
-    } else if (ev.type === "start") {
-      lockScreen();
-      syncStageClickPill(ev);
-    } else if (ev.type === "beat" || ev.type === "section" || ev.type === "countin" || ev.type === "cue") {
+    } else if (ev.type === "beat" || ev.type === "section" || ev.type === "countin") {
+      pulseStageBeat(ev.beat);
+      if (ev.mode === "track") syncStageClickPill(ev);
+    } else if (ev.type === "cue" && ev.mode === "track") {
       syncStageClickPill(ev);
     }
   });
-  app.beatListeners.add((b) => {
-    const el = $("stageBeat");
-    el.classList.toggle("down", b === 0);
-    if (typeof el.animate === "function") {
-      el.classList.add("on");
-      el.animate([{ opacity: 1, transform: "scale(1.28)" }, { opacity: 0.2, transform: "scale(0.9)" }], { duration: 220, easing: "ease-out" });
-    } else {
-      el.classList.remove("on");
-      requestAnimationFrame(() => el.classList.add("on"));
-    }
+  store.on("change", (/** @type {string} */ kind) => {
+    if (kind === "settings") rhythmTransport.setVolume(Math.max(0.25, store.settings.metronomeVolume));
+    if (open && kind !== "settings") renderStage();
   });
-  store.on("change", (/** @type {string} */ kind) => { if (open && kind !== "settings") renderStage(); });
   store.on("song-open", () => { if (open) { scroller().scrollTop = 0; renderStage(); } });
   store.on("setlist", () => { if (open) renderStage(); });
   if ("ResizeObserver" in window) {
@@ -195,25 +197,24 @@ function wake() {
   if (scrolling) hideTimer = setTimeout(() => stage().classList.add("chrome-hidden"), 3500);
 }
 
-async function lockScreen() {
-  try { if ("wakeLock" in navigator && !wakeLock) { wakeLock = await /** @type {any} */ (navigator).wakeLock.request("screen"); wakeLock.addEventListener?.("release", () => { wakeLock = null; }); } } catch { wakeLock = null; }
-}
-
-/** Keep screen awake while either Stage view or a Click Track is active. */
-function syncWakeLock() {
-  if (open || clickEngine.running) {
-    lockScreen();
-  } else if (wakeLock) {
-    try { wakeLock.release(); } catch { /* ignore */ }
-    wakeLock = null;
+/** @param {number} b */
+function pulseStageBeat(b) {
+  const el = $("stageBeat");
+  el.classList.toggle("down", b === 0);
+  if (typeof el.animate === "function") {
+    el.classList.add("on");
+    el.animate([{ opacity: 1, transform: "scale(1.28)" }, { opacity: 0.2, transform: "scale(0.9)" }], { duration: 220, easing: "ease-out" });
+  } else {
+    el.classList.remove("on");
+    requestAnimationFrame(() => el.classList.add("on"));
   }
 }
 
-/** @param {import("../core/clicktrack.js").ClickEvent|null} ev */
+/** @param {import("../core/rhythm.js").ClickEvent|null} ev */
 function syncStageClickPill(ev) {
   const pill = document.getElementById("stageClickPill");
   if (!pill) return;
-  if (!ev || !clickEngine.running) {
+  if (!ev || rhythmTransport.mode !== "track") {
     pill.hidden = true;
     pill.textContent = "";
     return;
@@ -270,11 +271,12 @@ export function openStage() {
   stage().classList.remove("chrome-hidden");
   document.body.classList.add("stage-open");
   scroller().scrollTop = 0;
-  if (s.bpm && !metronome.running) metronome.setBpm(s.bpm);
+  if (s.bpm && !rhythmTransport.running) rhythmTransport.setBpm(s.bpm);
   renderStage();
   paintIcons(stage());
   syncFullscreen();
-  lockScreen();
+  $("stageMetroBtn").classList.toggle("on", rhythmTransport.running);
+  rhythmTransport.acquireWakeLock("stage");
   scroller().focus({ preventScroll: true });
   if (store.currentSetlist()?.set?.source) import("./liveset.js").then((m) => m.checkActiveLiveSet({ prompt: true })).catch(() => {});
   stageListener?.(true);
@@ -287,9 +289,9 @@ export function closeStage() {
   stage().hidden = true;
   document.body.classList.remove("stage-open");
   if (fsElement()) toggleFullscreen();
-  syncWakeLock();
+  rhythmTransport.releaseWakeLock("stage");
   // A click started from the stage dock should not keep ticking after you leave.
-  if (metronome.running && app.view !== "play") { metronome.stop(); syncMetroButton(); }
+  if (rhythmTransport.mode === "click" && app.view !== "play") rhythmTransport.stop();
   stageListener?.(false);
 }
 
@@ -308,7 +310,7 @@ function renderStage() {
   if (themeLbl) themeLbl.textContent = themeName;
   const themeBtn = document.getElementById("stageThemeBtn");
   if (themeBtn) { const a = `${t("stageColors", "Stage colors")}: ${themeName}`; themeBtn.setAttribute("aria-label", a); themeBtn.title = a; }
-  $("stageBpm").textContent = String(metronome.bpm);
+  $("stageBpm").textContent = String(rhythmTransport.bpm);
   const cur = store.currentSetlist();
   const canStep = Boolean(cur) || (!s.readonly && store.songs.length > 1);
   // Setlist / library steppers sit at the ends of the bottom dock, under the thumbs.

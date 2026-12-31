@@ -1,5 +1,16 @@
 [
   {
+    "version": "8.3.0",
+    "date": "2026-12-31",
+    "whatsNew": "Dynamic light/dark Sonata brand mark & 7 adaptive spot illustrations, instant /c/ Click Track sharing with rich link previews, unified RhythmTransport & DriveSync architecture, Tuner-to-Fretboard tuning sync, automatic default arranger name on new songs, and QA polish.",
+    "changes": [
+      "Dynamic brand kit & spot illustrations: theme-adaptive inline and favicon Sonata mark, refreshed maskable/monochrome app icons and studio OG banner, plus 7 adaptive spot illustrations across Tools Hub cards and empty states.",
+      "Click Track sharing & unified RhythmTransport: opening a /c/ Click Track link now lands directly in Click Track mode with the track ready to play and generates rich link preview cards; metronome, click tracks, MD cues, IEM pan split, and Screen Wake Lock now share one clean transport.",
+      "Leaner DriveSync & automatic Arranger name: extracted DriveSync Ports & Adapters and standalone lazy Trash to trim startup JS, and wired your Profile Display/Arranger name to auto-fill new songs automatically.",
+      "Tuner-to-Fretboard sync & QA polish: picking Guitar, Drop D, Bass, or Ukulele in the Tuner now syncs the Fretboard tuning too, Eb Minor Pentatonic Pattern 5 highlights its octave wrap cleanly, and the mobile Tuner Lock button meets 44px touch ergonomics."
+    ]
+  },
+  {
     "version": "8.2.0",
     "date": "2026-12-31",
     "whatsNew": "17-fret Pentatonic Pattern 1→5→1 loop, simplified 2-mode Fretboard, Click Tracks with MD voice cues & IEM L/R split, Strobe/Cent Tuner, dedicated Shared container, official 6-color Google Drive icon, collapsible sidebar rail, and 4-platform native readiness.",

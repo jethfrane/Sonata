@@ -43,6 +43,7 @@ export const app = {
 
 /** The signed-in person's name for "arranged by", without loading Drive. */
 export function profileName() {
+  if (store.settings.arrangerName) return store.settings.arrangerName;
   if (app.drive) return app.drive.profile.name || "";
   try { return String(JSON.parse(localStorage.getItem("sonata_user_profile") || "{}")?.name || ""); } catch { return ""; }
 }

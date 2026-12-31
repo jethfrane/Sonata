@@ -460,7 +460,7 @@ test("mcp endpoint: GET/SSE/OPTIONS, initialize, public vs auth tools, SSRF refu
   const health = JSON.parse(getHealth.body);
   assert.equal(health.tools, 18);
   assert.equal(health.publicTools, 7);
-  assert.equal(health.version, "8.2.0");
+  assert.equal(health.version, "8.3.0");
 
   const getSse = await callApi(handler, { url: "/api/mcp", method: "GET", headers: { accept: "text/event-stream" } });
   assert.equal(getSse.status, 405);
@@ -808,4 +808,32 @@ test("v7.10.0 short /bank & /set OG previews canonicalize cleanly and ?fresh=1 s
   assert.equal(bFresh.headers["cache-control"], "no-store");
   const sFresh = await call(setHandler, "/api/set?id=invalid!&fresh=1");
   assert.equal(sFresh.headers["cache-control"], "no-store");
+});
+
+test("v8.3.0 api/page.js /c/<clicktrack> OG title, description & metronome card", { skip: !existsSync("dist/index.html") && "build first" }, async () => {
+  const { default: pageHandler } = await import("../api/page.js");
+  const { packClickTrack, shareUrl } = await import("../js/core/share.js");
+
+  const packed = packClickTrack({
+    name: "Sunday Click",
+    bpm: 122,
+    sig: "4/4",
+    countIn: "123go",
+    voiceCues: true,
+    chimeCue: true,
+    panSplit: true,
+    sections: [
+      { id: "s1", name: "Intro", bars: 4, sig: "4/4", sub: "quarter" },
+      { id: "s2", name: "Chorus", bars: 8, sig: "4/4", sub: "eighth", feel: "build" }
+    ]
+  });
+  const url = await shareUrl("https://sonata.jethrofrane.xyz/", packed);
+  const payload = url.split("/c/")[1];
+  const res = await call(pageHandler, `/api/page?p=/c/${payload}`, { host: "sonata.jethrofrane.xyz" });
+  assert.equal(res.status, 200);
+  assert.match(res.body, /<title>Sunday Click · 122 BPM Click Track · Sonata<\/title>/);
+  assert.match(res.body, /property="og:title" content="Sunday Click · 122 BPM Click Track · Sonata"/);
+  assert.match(res.body, /property="og:description" content="122 BPM \(4\/4\) · 2 sections\. Open in Sonata/);
+  assert.match(res.body, /property="og:image" content="https:\/\/sonata\.jethrofrane\.xyz\/og\/metronome\.png"/);
+  assert.match(res.body, /<meta name="robots" content="noindex">/);
 });

@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none" role="img" aria-label="Setlists">
+  <style>
+    :root {
+      --sp-surface: var(--surface, #FFFFFF);
+      --sp-surface2: var(--surface-2, #EFECE5);
+      --sp-line: var(--line, #E0DDD4);
+      --sp-line-strong: var(--line-strong, #C9C4B8);
+      --sp-text: var(--text, #17181A);
+      --sp-text2: var(--text-2, #34373D);
+      --sp-muted: var(--muted, #5A5E66);
+      --sp-accent: var(--accent, #0D6B5F);
+      --sp-accent-soft: var(--accent-soft, #E6F3F1);
+      --sp-chord: var(--chord, #B4430E);
+      --sp-board: #23201E;
+      --sp-nut: #EFECE5;
+      --sp-fret: #8F8B84;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --sp-surface: var(--surface, #191B1F);
+        --sp-surface2: var(--surface-2, #22252A);
+        --sp-line: var(--line, #2B2E35);
+        --sp-line-strong: var(--line-strong, #3C404A);
+        --sp-text: var(--text, #ECEEF2);
+        --sp-text2: var(--text-2, #C7CBD4);
+        --sp-muted: var(--muted, #9BA1AE);
+        --sp-accent: var(--accent, #4AC7B5);
+        --sp-accent-soft: var(--accent-soft, rgba(74, 199, 181, 0.16));
+        --sp-chord: var(--chord, #F5AD4C);
+        --sp-board: #1B1D22;
+        --sp-nut: #C9C4B8;
+        --sp-fret: #5A5E66;
+      }
+    }
+  </style>
+  <!-- Clipboard card -->
+  <rect x="24" y="20" width="80" height="94" rx="12" fill="var(--sp-surface)" stroke="var(--sp-line)" stroke-width="2.5"/>
+  <!-- Top stage clip -->
+  <rect x="44" y="13" width="40" height="13" rx="6.5" fill="var(--sp-text)"/>
+  <circle cx="64" cy="19.5" r="2.2" fill="var(--sp-surface)"/>
+  <!-- Row 1 -->
+  <rect x="35" y="38" width="12" height="12" rx="3.5" fill="var(--sp-surface2)" stroke="var(--sp-line)" stroke-width="1.5"/>
+  <rect x="54" y="42" width="32" height="4" rx="2" fill="var(--sp-text2)"/>
+  <rect x="90" y="42" width="7" height="4" rx="2" fill="var(--sp-line-strong)"/>
+  <!-- Active Row 2 (Sonata soft-teal highlight + left accent bar) -->
+  <rect x="25.5" y="57" width="77" height="22" fill="var(--sp-accent-soft)"/>
+  <rect x="25.5" y="57" width="3.5" height="22" rx="1.5" fill="var(--sp-accent)"/>
+  <rect x="35" y="62" width="12" height="12" rx="3.5" fill="var(--sp-surface)" stroke="var(--sp-accent)" stroke-width="1.5"/>
+  <circle cx="41" cy="68" r="2.6" fill="var(--sp-chord)"/>
+  <rect x="54" y="66" width="34" height="4.5" rx="2.25" fill="var(--sp-accent)"/>
+  <rect x="91" y="66" width="6" height="4.5" rx="2.25" fill="var(--sp-accent)" opacity="0.55"/>
+  <!-- Row 3 -->
+  <rect x="35" y="87" width="12" height="12" rx="3.5" fill="var(--sp-surface2)" stroke="var(--sp-line)" stroke-width="1.5"/>
+  <rect x="54" y="91" width="26" height="4" rx="2" fill="var(--sp-text2)"/>
+  <rect x="84" y="91" width="13" height="4" rx="2" fill="var(--sp-line-strong)"/>
+</svg>

@@ -48,6 +48,47 @@ export const startTour = async () => (await helpModule())?.startTour();
 export const chordsModule = () => chunk(() => import("./chords.js"));
 /** Direct chord audio player for Chart View, Peek, Stage, and Song Bank. */
 export const chordHearModule = () => chunk(() => import("./chord-hear.js"));
+/**
+ * Attach direct-play single-tap + long-press/right-click diagram seam on `.ch` elements
+ * without eagerly fetching `chord-hear.js` until the first chord tap.
+ * @param {HTMLElement|null} container
+ * @param {{ canPlay?: () => boolean, onDiagram?: (name: string) => void }} [o]
+ */
+export function bindChordTaps(container, { canPlay = () => true, onDiagram } = {}) {
+  if (!container || container.dataset.chordBound === "1") return;
+  container.dataset.chordBound = "1";
+  let press = /** @type {ReturnType<typeof setTimeout>|null} */ (null);
+  let long = false;
+  const cancel = () => { if (press) { clearTimeout(press); press = null; } };
+  const hitOf = (/** @type {EventTarget|null} */ tg) => {
+    if (!canPlay() || !(tg instanceof Element)) return null;
+    const el = /** @type {HTMLElement|null} */ (tg.closest(".ch"));
+    const name = el?.textContent?.trim() || "";
+    return el && name ? { el, name } : null;
+  };
+  container.addEventListener("pointerdown", (e) => {
+    long = false;
+    if ((e.pointerType === "mouse" && e.button !== 0) || !onDiagram) return;
+    const h = hitOf(e.target);
+    if (!h) return;
+    cancel();
+    press = setTimeout(() => { long = true; onDiagram(h.name); }, 450);
+  });
+  for (const ev of ["pointerup", "pointercancel", "pointerleave"]) container.addEventListener(ev, cancel, { passive: true });
+  container.addEventListener("click", (e) => {
+    if (long) { long = false; e.preventDefault(); return; }
+    const h = hitOf(e.target);
+    if (!h) return;
+    h.el.classList.remove("ringing"); void h.el.offsetWidth; h.el.classList.add("ringing");
+    setTimeout(() => h.el.classList.remove("ringing"), 380);
+    chordHearModule().then((m) => m?.hearChord(h.name));
+  });
+  container.addEventListener("contextmenu", (e) => {
+    const h = hitOf(e.target);
+    if (!h || !onDiagram) return;
+    e.preventDefault(); cancel(); onDiagram(h.name);
+  });
+}
 /** Song Bank: manager and public page. */
 export const bankModule = () => chunk(() => import("./bank.js"));
 /** @param {string} name */ export const openChordSheet = async (name) => (await chordsModule())?.openChordSheet(name);

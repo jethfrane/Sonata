@@ -27,7 +27,7 @@ export async function publishLiveSong(song) {
   }
   const pseudoSet = { title: song.title || "Song", description: song.description || "", links: song.links || [] };
   const existingId = String(/** @type {any} */ (song).liveId || "");
-  const r = await d.publishBank(buildSetFile(pseudoSet, [song]), existingId, `sonata_song_${bankSlug(song.title) || "live"}.json`);
+  const r = await d.publishPublic(buildSetFile(pseudoSet, [song]), existingId, `sonata_song_${bankSlug(song.title) || "live"}.json`);
   if (!r.ok) {
     toast(t("livePublishFailed", "Couldn't publish the live link. Please try again."), "error", { ms: 5000 });
     return "";
@@ -94,7 +94,7 @@ export async function publishLiveSet(setId, o = {}) {
   const songs = setlistSongsEffective(curSet);
   if (!songs.length) { if (!o.quiet) toast(t("liveEmpty", "Add a song to this setlist first."), "error"); return false; }
   const text = fileText(curSet);
-  const r = await d.publishBank(buildSetFile(curSet, songs), curSet.liveId || "", `sonata_setlist_${bankSlug(curSet.title) || "live"}.json`);
+  const r = await d.publishPublic(buildSetFile(curSet, songs), curSet.liveId || "", `sonata_setlist_${bankSlug(curSet.title) || "live"}.json`);
   if (!r.ok) {
     if (!o.quiet) toast(r.reason === "signin" ? t("reconnectText", "Your Google session expired. Reconnect to keep syncing.") : r.reason === "offline" ? t("offlineNote", "You're offline. Songs still save on this device.") : t("livePublishFailed", "Couldn't publish the live link. Please try again."), "error", { ms: 5000 });
     return false;
@@ -112,7 +112,7 @@ export async function stopLiveSet(setId) {
   if (d && (!d.token || !d.tokenValid())) await d.signIn();
   set = store.setlists.find((s) => s.id === setId);
   if (!set?.liveId || !d || !d.token || !d.tokenValid()) return false;
-  if (!(await d.unpublishBank(set.liveId))) return false;
+  if (!(await d.unpublishPublic(set.liveId))) return false;
   const { liveId, ...rest } = set;
   Object.assign(set, rest); delete set.liveId;
   published.delete(set.id);

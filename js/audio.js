@@ -4,6 +4,9 @@
 // playback, velocity tone shaping, stereo studio room reverb, physical-modeling
 // instant fallback, and a sample-accurate woodblock metronome.
 import { midiToFreq } from "./core/music.js";
+import { TIME_SIGNATURES, RhythmTransport } from "./core/rhythm.js";
+
+export { TIME_SIGNATURES };
 
 /** @typedef {{ stop: (release?: number) => void }} Voice */
 /** @typedef {"piano"|"guitar"|"bass"|"uke"} InstrumentKind */
@@ -877,15 +880,6 @@ export function tone(freq, seconds = 2.5) {
   };
 }
 
-export const TIME_SIGNATURES = [
-  { id: "2/4", beats: 2, accents: [0] },
-  { id: "3/4", beats: 3, accents: [0] },
-  { id: "4/4", beats: 4, accents: [0] },
-  { id: "5/4", beats: 5, accents: [0, 3] },
-  { id: "6/8", beats: 6, accents: [0, 3] },
-  { id: "12/8", beats: 12, accents: [0, 3, 6, 9] }
-];
-
 /**
  * Metronome with a look-ahead scheduler: clicks are booked on the audio clock,
  * so timing stays steady even when the page is busy.
@@ -956,37 +950,12 @@ export class Metronome {
   }
 
   /**
-   * Crisp studio woodblock click (pitched wood resonator + transient rim click).
+   * Crisp studio woodblock click (delegates to shared scheduleWoodblock).
    * @param {number} t @param {"strong"|"medium"|"weak"} accent
    */
   click(t, accent) {
     if (!ctx || !master) return;
-    const f0 = accent === "strong" ? 1620 : accent === "medium" ? 1240 : 940;
-    const peak = this.volume * (accent === "strong" ? 0.92 : accent === "medium" ? 0.68 : 0.48);
-    const o = ctx.createOscillator();
-    const g = ctx.createGain();
-    o.type = "triangle";
-    o.frequency.setValueAtTime(f0 * 1.18, t);
-    o.frequency.exponentialRampToValueAtTime(f0, t + 0.008);
-    g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(Math.max(0.001, peak), t + 0.0015);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.042);
-    o.connect(g).connect(master);
-    o.start(t);
-    o.stop(t + 0.05);
-
-    // Subtle wood transient
-    const n = ctx.createBufferSource();
-    n.buffer = noiseBuffer(ctx, 0.015);
-    const bp = ctx.createBiquadFilter();
-    bp.type = "bandpass";
-    bp.frequency.value = f0 * 1.8;
-    bp.Q.value = 2.4;
-    const ng = ctx.createGain();
-    ng.gain.setValueAtTime(Math.max(0.0001, peak * 0.28), t);
-    ng.gain.exponentialRampToValueAtTime(0.0001, t + 0.012);
-    n.connect(bp).connect(ng).connect(master);
-    n.start(t);
+    scheduleWoodblock(ctx, master, t, accent, this.volume);
   }
 
   /** Tap tempo; returns the new BPM once there are two taps. */
@@ -1333,6 +1302,108 @@ export class DrumLooper {
     }
   }
 }
+
+/**
+ * Browser Web Audio + SpeechSynthesis + Screen Wake Lock adapter for RhythmTransport.
+ * Keeps js/core/rhythm.js 100% pure & DOM-free for deterministic Node unit testing.
+ * @returns {import("./core/rhythm.js").RhythmAdapter}
+ */
+export function createRhythmAdapter() {
+  /** @type {GainNode|null} */
+  let clickBus = null;
+  /** @type {StereoPannerNode|null} */
+  let clickPan = null;
+  /** @type {GainNode|null} */
+  let cueBus = null;
+  /** @type {StereoPannerNode|null} */
+  let cuePan = null;
+  let desiredClickPan = 0;
+  let desiredCuePan = 0;
+
+  const ensureBuses = () => {
+    const ac = audio();
+    if (!ac) return false;
+    if (!clickBus) {
+      clickBus = ac.createGain();
+      clickBus.gain.value = 1;
+      clickPan = addPanSupport(clickBus, desiredClickPan);
+    }
+    if (!cueBus) {
+      cueBus = ac.createGain();
+      cueBus.gain.value = 1;
+      cuePan = addPanSupport(cueBus, desiredCuePan);
+    }
+    setBusPan(clickPan, desiredClickPan);
+    setBusPan(cuePan, desiredCuePan);
+    return true;
+  };
+
+  const speechSupported = () =>
+    typeof window !== "undefined" &&
+    typeof window.speechSynthesis !== "undefined" &&
+    typeof SpeechSynthesisUtterance !== "undefined";
+
+  return {
+    clock: {
+      now: () => ctx?.currentTime || 0,
+      perfNow: () => (typeof performance !== "undefined" ? performance.now() : Date.now()),
+      setInterval: (fn, ms) => setInterval(fn, ms),
+      clearInterval: (id) => clearInterval(id),
+      setTimeout: (fn, ms) => setTimeout(fn, ms),
+      clearTimeout: (id) => clearTimeout(id)
+    },
+    audio: {
+      ensure: ensureBuses,
+      currentTime: () => ctx?.currentTime || 0,
+      click: (t, accent, vol) => {
+        if (ctx && clickBus) scheduleWoodblock(ctx, clickBus, t, accent, vol);
+      },
+      chime: (t, freq, vol) => {
+        if (ctx && cueBus) scheduleCueChime(ctx, cueBus, t, freq, vol);
+      },
+      setPan: (cPan, qPan) => {
+        desiredClickPan = cPan;
+        desiredCuePan = qPan;
+        setBusPan(clickPan, cPan);
+        setBusPan(cuePan, qPan);
+      }
+    },
+    speech: {
+      supported: speechSupported,
+      speak: (text, opts = {}) => {
+        if (!text || !speechSupported()) return false;
+        try {
+          const ss = window.speechSynthesis;
+          ss.cancel();
+          const u = new SpeechSynthesisUtterance(text);
+          u.rate = opts.rate ?? 1.08;
+          u.pitch = opts.pitch ?? 1.0;
+          u.volume = opts.volume ?? 0.8;
+          ss.speak(u);
+          return true;
+        } catch {
+          return false;
+        }
+      },
+      cancel: () => {
+        if (!speechSupported()) return;
+        try { window.speechSynthesis.cancel(); } catch { /* ignore */ }
+      }
+    },
+    wakeLock: {
+      request: (type = "screen") => {
+        try {
+          const wl = typeof navigator !== "undefined" ? /** @type {any} */ (navigator).wakeLock : null;
+          if (wl && typeof wl.request === "function") return wl.request(type);
+        } catch { /* unsupported */ }
+        return Promise.resolve(null);
+      }
+    }
+  };
+}
+
+/** Shared RhythmTransport singleton consumed by both Metronome and Stage views. */
+export const rhythmTransport = new RhythmTransport(createRhythmAdapter());
 
 // The engine loads the first time a screen needs sound; from then on keep the audio session awake.
 if (typeof document !== "undefined") keepAlive();

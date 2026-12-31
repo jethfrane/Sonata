@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none" role="img" aria-label="Pentatonic Fretboard">
+  <style>
+    :root {
+      --sp-surface: var(--surface, #FFFFFF);
+      --sp-surface2: var(--surface-2, #EFECE5);
+      --sp-line: var(--line, #E0DDD4);
+      --sp-line-strong: var(--line-strong, #C9C4B8);
+      --sp-text: var(--text, #17181A);
+      --sp-text2: var(--text-2, #34373D);
+      --sp-muted: var(--muted, #5A5E66);
+      --sp-accent: var(--accent, #0D6B5F);
+      --sp-accent-soft: var(--accent-soft, #E6F3F1);
+      --sp-chord: var(--chord, #B4430E);
+      --sp-board: #23201E;
+      --sp-nut: #EFECE5;
+      --sp-fret: #8F8B84;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --sp-surface: var(--surface, #191B1F);
+        --sp-surface2: var(--surface-2, #22252A);
+        --sp-line: var(--line, #2B2E35);
+        --sp-line-strong: var(--line-strong, #3C404A);
+        --sp-text: var(--text, #ECEEF2);
+        --sp-text2: var(--text-2, #C7CBD4);
+        --sp-muted: var(--muted, #9BA1AE);
+        --sp-accent: var(--accent, #4AC7B5);
+        --sp-accent-soft: var(--accent-soft, rgba(74, 199, 181, 0.16));
+        --sp-chord: var(--chord, #F5AD4C);
+        --sp-board: #1B1D22;
+        --sp-nut: #C9C4B8;
+        --sp-fret: #5A5E66;
+      }
+    }
+  </style>
+  <!-- Horizontal matte fretboard -->
+  <rect x="10" y="34" width="108" height="60" rx="10" fill="var(--sp-board)" stroke="var(--sp-line-strong)" stroke-width="2"/>
+  <!-- Warm cream nut on left -->
+  <path d="M 18 35 H 21 V 93 H 18 C 13.6 93 11 90.4 11 86 V 42 C 11 37.6 13.6 35 18 35 Z" fill="var(--sp-nut)"/>
+  <!-- Highlighted 3-fret Studio Teal scale box zone -->
+  <rect x="43" y="35" width="46" height="58" fill="var(--sp-accent)" opacity="0.26"/>
+  <rect x="43" y="35" width="46" height="58" stroke="var(--sp-accent)" stroke-width="1.8" opacity="0.85"/>
+  <!-- Silver vertical frets -->
+  <line x1="43" y1="35" x2="43" y2="93" stroke="var(--sp-fret)" stroke-width="2"/>
+  <line x1="66" y1="35" x2="66" y2="93" stroke="var(--sp-fret)" stroke-width="2"/>
+  <line x1="89" y1="35" x2="89" y2="93" stroke="var(--sp-fret)" stroke-width="2"/>
+  <line x1="106" y1="35" x2="106" y2="93" stroke="var(--sp-fret)" stroke-width="2"/>
+  <!-- 6 horizontal strings -->
+  <line x1="11" y1="42" x2="117" y2="42" stroke="#C9C4B8" stroke-width="1.1" opacity="0.7"/>
+  <line x1="11" y1="50.8" x2="117" y2="50.8" stroke="#C9C4B8" stroke-width="1.2" opacity="0.72"/>
+  <line x1="11" y1="59.6" x2="117" y2="59.6" stroke="#C9C4B8" stroke-width="1.35" opacity="0.75"/>
+  <line x1="11" y1="68.4" x2="117" y2="68.4" stroke="#C9C4B8" stroke-width="1.5" opacity="0.78"/>
+  <line x1="11" y1="77.2" x2="117" y2="77.2" stroke="#C9C4B8" stroke-width="1.7" opacity="0.82"/>
+  <line x1="11" y1="86" x2="117" y2="86" stroke="#C9C4B8" stroke-width="1.9" opacity="0.85"/>
+  <!-- 5 boxed pentatonic dots: 1 copper root + 4 teal scale degrees -->
+  <circle cx="54.5" cy="77.2" r="5.2" fill="#F5AD4C" stroke="#121316" stroke-width="1.6"/>
+  <circle cx="77.5" cy="86" r="4.8" fill="#4AC7B5" stroke="#121316" stroke-width="1.6"/>
+  <circle cx="54.5" cy="59.6" r="4.8" fill="#4AC7B5" stroke="#121316" stroke-width="1.6"/>
+  <circle cx="77.5" cy="50.8" r="4.8" fill="#4AC7B5" stroke="#121316" stroke-width="1.6"/>
+  <circle cx="54.5" cy="42" r="4.8" fill="#4AC7B5" stroke="#121316" stroke-width="1.6"/>
+</svg>

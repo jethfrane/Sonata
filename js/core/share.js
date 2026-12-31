@@ -1,6 +1,7 @@
 // @ts-check
 // Share links carry the song itself, compressed into the URL (/c/... or legacy ?s=...).
 // Older v1/v3/v4 links and /q/ QR codes remain supported.
+import { normalizeClickTrack } from "./rhythm.js";
 
 /**
  * @typedef {import("./store.js").Song} Song
@@ -104,30 +105,27 @@ export function unpackSong(d) {
  * @returns {SharedClickTrack}
  */
 export function packClickTrack(track) {
-  const bpm = Math.min(300, Math.max(30, Math.round(Number(track?.bpm) || 120)));
-  const sig = ["4/4", "3/4", "6/8", "2/4"].includes(track?.sig) ? track.sig : "4/4";
-  const countIn = ["1234", "123go", "none"].includes(track?.countIn) ? track.countIn : "1234";
-  const sections = (Array.isArray(track?.sections) ? track.sections : []).map((s, idx) => ({
-    id: String(s?.id || `sec-${idx + 1}`).slice(0, 32),
-    name: String(s?.name || `Section ${idx + 1}`).trim().slice(0, 40),
-    ...(s?.cue ? { cue: String(s.cue).trim().slice(0, 60) } : {}),
-    bars: Math.min(128, Math.max(1, Math.round(Number(s?.bars) || 4))),
-    sig: ["4/4", "3/4", "6/8", "2/4"].includes(s?.sig) ? s.sig : sig,
-    ...(Number(s?.bpm) >= 30 && Number(s?.bpm) <= 300 ? { bpm: Math.round(Number(s.bpm)) } : {}),
-    sub: ["quarter", "eighth", "triplet"].includes(s?.sub) ? s.sub : "quarter",
-    feel: ["normal", "half-time", "double-time", "build", "breakdown"].includes(s?.feel) ? s.feel : "normal"
-  }));
+  const n = normalizeClickTrack(track);
   return {
     type: "clicktrack",
-    ...(track?.id ? { id: String(track.id).slice(0, 40) } : {}),
-    name: String(track?.name || "Click Track").trim().slice(0, 60),
-    bpm,
-    sig,
-    countIn,
-    voiceCues: track?.voiceCues !== false,
-    chimeCue: track?.chimeCue !== false,
-    panSplit: Boolean(track?.panSplit),
-    sections
+    ...(n.id ? { id: n.id.slice(0, 40) } : {}),
+    name: n.name.slice(0, 60),
+    bpm: n.bpm,
+    sig: n.sig,
+    countIn: n.countIn,
+    voiceCues: n.voiceCues,
+    chimeCue: n.chimeCue,
+    panSplit: n.panSplit,
+    sections: n.sections.map((s) => ({
+      id: s.id.slice(0, 32),
+      name: s.name.slice(0, 40),
+      ...(s.cue ? { cue: s.cue.slice(0, 60) } : {}),
+      bars: s.bars,
+      sig: s.sig,
+      ...(s.bpm ? { bpm: s.bpm } : {}),
+      sub: s.sub,
+      feel: s.feel || "normal"
+    }))
   };
 }
 
@@ -138,18 +136,7 @@ export function packClickTrack(track) {
 export function unpackClickTrack(payload) {
   const raw = Array.isArray(payload) ? fromCompact(payload) : payload;
   if (!raw || typeof raw !== "object") return null;
-  const p = packClickTrack(raw);
-  return {
-    id: p.id || `ct-${Date.now().toString(36)}`,
-    name: p.name,
-    bpm: p.bpm,
-    sig: p.sig,
-    countIn: p.countIn,
-    voiceCues: p.voiceCues,
-    chimeCue: p.chimeCue,
-    panSplit: p.panSplit,
-    sections: p.sections
-  };
+  return normalizeClickTrack(raw);
 }
 
 /** @param {Uint8Array} bytes */
@@ -392,7 +379,34 @@ export async function shareUrl(base, data) {
   return `${origin}c/${await encodeShare(data)}`;
 }
 
-/** Sonata links in any text: ?s= links (any path), /q/ QR links and old ?share= links. */
+/**
+ * Decode any Sonata share URL or path (`/c/`, `/q/`, `/set/`, `?s=`, `?share=`) into a typed result.
+ * @param {string} urlOrPath
+ * @returns {Promise<{ kind: "song", data: SharedSong } | { kind: "set", data: SharedSet } | { kind: "clicktrack", data: ReturnType<typeof normalizeClickTrack> } | { kind: "live-set", data: { id: string } } | null>}
+ */
+export async function decodeShareLink(urlOrPath) {
+  const raw = String(urlOrPath || "").trim();
+  if (!raw) return null;
+  let u;
+  try { u = new URL(raw, "https://sonata.jethrofrane.xyz"); } catch { return null; }
+  const live = u.pathname.match(/^\/set\/([\w-]{20,80})(?:\/|$)/i);
+  if (live) return { kind: "live-set", data: { id: live[1] } };
+  const q = u.pathname.match(/^\/q\/([A-Za-z2-7]+)/i);
+  const c = u.pathname.match(/^\/c\/([A-Za-z0-9_-]+)/);
+  const s = u.searchParams.get("s") || u.searchParams.get("share");
+  if (!q && !c && !s) return null;
+  const d = q ? await decodeQr(q[1]) : c ? await decodeShare(c[1]) : await decodeShare(s || "");
+  if (!d || typeof d !== "object" || Array.isArray(d)) return null;
+  if (d.type === "clicktrack") {
+    const ct = unpackClickTrack(d);
+    return ct ? { kind: "clicktrack", data: ct } : null;
+  }
+  if (d.type === "set") return Array.isArray(d.s) ? { kind: "set", data: d } : null;
+  if (typeof d.t === "string" || typeof d.b === "string") return { kind: "song", data: d };
+  return null;
+}
+
+/** Sonata links in any text: ?s= links (any path), /c/ links, /q/ QR links and old ?share= links. */
 const LINK_RE = /https?:\/\/[^\s<>"')]+/gi;
 
 /**
@@ -406,15 +420,10 @@ export async function parseLinks(text) {
   /** @type {any[]} */ const songs = [];
   /** @type {any[]} */ const sets = [];
   for (const m of src.matchAll(LINK_RE)) {
-    let u;
-    try { u = new URL(m[0].replace(/[.,;:!?]+$/, "")); } catch { continue; }
-    const q = u.pathname.match(/^\/q\/([A-Za-z2-7]+)/i);
-    const c = u.pathname.match(/^\/c\/([A-Za-z0-9_-]+)/);
-    const s = u.searchParams.get("s") || u.searchParams.get("share");
-    const d = q ? await decodeQr(q[1]) : c ? await decodeShare(c[1]) : s ? await decodeShare(s) : null;
-    if (!d || typeof d !== "object") continue;
-    if (d.type === "set" && Array.isArray(d.s)) sets.push(d);
-    else if (typeof d.t === "string" || typeof d.b === "string") songs.push(d);
+    const res = await decodeShareLink(m[0].replace(/[.,;:!?]+$/, ""));
+    if (!res) continue;
+    if (res.kind === "set") sets.push(res.data);
+    else if (res.kind === "song") songs.push(res.data);
   }
   const head = src.split("\n").map((l) => l.trim()).find((l) => /^(setlist|set list|lineup)\s*[:\-–]/i.test(l));
   const title = head ? head.replace(/^(setlist|set list|lineup)\s*[:\-–]\s*/i, "").replace(/\s*[·|].*$/, "").trim() : "";

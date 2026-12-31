@@ -4,7 +4,8 @@ import { t } from "./i18n.js";
 import { store, app, writtenKey, soundingKey, shapeKey, renderOptions, chartForMode, nudgeTranspose, effectiveCapo, effectiveTranspose, signed, tick, findCopy, adoptShared } from "./ctx.js";
 import { buildLines, linesToHtml, linesToText, uniqueChords, friendlyLinkName } from "../core/chart.js";
 import { keyShort, pretty, isChordLine, CHORD_TYPES, chordsForKey, mapChords, transposeChord, prefersFlats } from "../core/music.js";
-import { openKeySheet, openDetails, openShare, openChordSheet, openLinksImport, openSongSwitcher, openConflictsSheet, chordHearModule } from "./sheets-lazy.js";
+import { openKeySheet, openDetails, openShare, openChordSheet, openLinksImport, openSongSwitcher, openConflictsSheet, chordHearModule, bindChordTaps } from "./sheets-lazy.js";
+import { isSonataShareUrl } from "../router.js";
 import { normalizeSongTitle } from "../core/title-norm.js";
 
 export const DEMO_SONG = {
@@ -138,43 +139,7 @@ export function initEditor() {
   document.addEventListener("sonata:media", () => paintLinkChips());
   // Single tap on a chord plays Acoustic Guitar (or Piano/Uke) immediately without opening a popup.
   // Long-press (450ms) or right-click opens the chord diagram sheet.
-  const pvEl = $("preview");
-  let chPress = /** @type {ReturnType<typeof setTimeout>|null} */ (null);
-  let chLong = false;
-  const chCancel = () => { if (chPress) { clearTimeout(chPress); chPress = null; } };
-  const canHearChart = () => store.settings.viewMode === "chords" || store.settings.viewMode === "chords-only";
-  const chordHit = (/** @type {EventTarget|null} */ tg) => {
-    if (!canHearChart() || !(tg instanceof Element)) return null;
-    const c = /** @type {HTMLElement|null} */ (tg.closest(".ch"));
-    const name = c?.textContent?.trim() || "";
-    return c && name ? { c, name } : null;
-  };
-  pvEl.addEventListener("pointerdown", (e) => {
-    chLong = false;
-    if (e.pointerType === "mouse" && e.button !== 0) return;
-    const hit = chordHit(e.target);
-    if (!hit) return;
-    chCancel();
-    chPress = setTimeout(() => { chLong = true; openChordSheet(hit.name); }, 450);
-  });
-  for (const ev of ["pointerup", "pointercancel", "pointerleave"]) pvEl.addEventListener(ev, chCancel, { passive: true });
-  pvEl.addEventListener("click", (e) => {
-    if (chLong) { chLong = false; e.preventDefault(); return; }
-    const hit = chordHit(e.target);
-    if (!hit) return;
-    hit.c.classList.remove("ringing");
-    void hit.c.offsetWidth;
-    hit.c.classList.add("ringing");
-    setTimeout(() => hit.c.classList.remove("ringing"), 380);
-    chordHearModule().then((m) => m?.hearChord(hit.name));
-  });
-  pvEl.addEventListener("contextmenu", (e) => {
-    const hit = chordHit(e.target);
-    if (!hit) return;
-    e.preventDefault();
-    chCancel();
-    openChordSheet(hit.name);
-  });
+  bindChordTaps($("preview"), { canPlay: () => store.settings.viewMode === "chords" || store.settings.viewMode === "chords-only", onDiagram: openChordSheet });
   const voiceBtn = document.getElementById("chartVoiceBtn");
   if (voiceBtn) {
     const VOICES = /** @type {const} */ ([["guitar", "Guitar"], ["piano", "Piano"], ["ukulele", "Uke"]]);
@@ -243,7 +208,7 @@ export function initEditor() {
     const s = store.active();
     if (!s || s.readonly || body().value.trim()) return;
     const pasted = e.clipboardData?.getData("text/plain")?.trim() || "";
-    if (!/https?:\/\//i.test(pasted) || /(\?s=|\/q\/|\/share\/)/i.test(pasted)) return;
+    if (!/https?:\/\//i.test(pasted) || isSonataShareUrl(pasted) || /\/share\//i.test(pasted)) return;
     if (!/^https?:\/\/\S+$/i.test(pasted) && pasted.split(/\r?\n/).filter((l) => l.trim()).length > 4) return;
     e.preventDefault();
     import("../core/import.js").then(({ loneLink }) => {
@@ -644,7 +609,7 @@ export function renderPreview() {
   if (!s) { setHtml(out, ""); return; }
   const mode = /** @type {any} */ (store.settings.viewMode);
   const src = chartForMode(s, mode);
-  const html = src.text.trim() ? linesToHtml(buildLines(src.text, src.opts)) : `<div class="chart-empty">${esc(t("preview", "Preview"))}</div>`;
+  const html = src.text.trim() ? linesToHtml(buildLines(src.text, src.opts)) : `<div class="chart-empty"><img class="spot-art" src="/icons/spot/chart-view.svg" alt="" width="72" height="72" loading="lazy"><span>${esc(t("preview", "Preview"))}</span></div>`;
   // Replacing identical markup would restart the page's layout and drop a tapped chord's highlight.
   setHtml(out, html);
   fitPreview();

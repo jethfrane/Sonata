@@ -9,9 +9,8 @@ import { store, app, storageBlocked, findCopy, profileName, soundingKey, renderO
 import { keyShort, pretty } from "./core/music.js";
 import { uniqueChords } from "./core/chart.js";
 import { initEditor, refreshEditor } from "./ui/editor.js";
-import { normalizeProfile, parseBankFile } from "./core/bank.js";
 import { initLibrary, renderLibrary, renderRecent, newSong, setLibraryFilter } from "./ui/library.js";
-import { parsePath, buildPath, findSong, PAGE_META, SECTIONS } from "./router.js";
+import { parsePath, buildPath, findSong, isSonataShareUrl, PAGE_META, SECTIONS } from "./router.js";
 import { openSettings, openImportSet, openSongSwitcher, chordsModule, bankModule, openLinksImport, playModule, theoryModule, stageModule, driveModule, openBackup, openHelp, startTour } from "./ui/sheets-lazy.js";
 
 /** @typedef {import("./ui/ctx.js").View} View */
@@ -289,51 +288,37 @@ function onDriveStatus(status) {
   markUnprotected();
   lastDriveStatus = status;
   store.emit("drive-status", status);
-  if (status === "synced") restoreBank();
+  if (status === "synced") {
+    app.drive?.restoreBankIfMissing().then((restored) => {
+      if (restored) bankModule().then((m) => m?.watchBank());
+    });
+  }
 }
 
-/** New device, same Google account: bring back the song bank profile from Drive. */
-let bankChecked = false;
-async function restoreBank() {
-  if (bankChecked || store.bank.fileId || !app.drive) return;
-  bankChecked = true;
-  const found = await app.drive.findBank();
-  const file = found && parseBankFile(found.body);
-  if (!found || !file) return;
-  store.bank = normalizeProfile({ ...store.bank, title: file.title, name: file.name, bio: file.bio, theme: file.theme, gigs: file.gigs, charts: file.songs.some((x) => x.b), fileId: found.id, publishedAt: file.updatedAt });
-  store.changed("settings");
-  (await bankModule())?.watchBank();
-}
 /** @type {string} */
 let lastDriveStatus = "";
 
 async function handleShareLink() {
+  const url = location.href;
   // A live setlist link: /set/<drive file id>/<name>.
   const live = location.pathname.match(/^\/set\/([\w-]{20,80})/i);
   if (live) { history.replaceState(null, "", "/songs"); show("songs"); (await import("./ui/liveset.js")).openLiveSet(live[1]); return true; }
   const params = new URLSearchParams(location.search);
-  const raw = params.get("s") || params.get("share");
-  // Short path-based links use /c/<payload>; QR codes use /Q/<CODE>; legacy links use ?s=.
-  const compact = location.pathname.match(/^\/c\/([A-Za-z0-9_-]+)/);
-  const qr = location.pathname.match(/^\/q\/([A-Za-z2-7]+)/i);
-  if (!raw && !qr && !compact) return false;
-  history.replaceState(null, "", qr || compact ? "/" : location.pathname);
-  const { decodeShare, decodeQr, unpackSong, unpackClickTrack } = await import("./core/share.js");
-  const data = qr ? await decodeQr(qr[1]) : await decodeShare(compact ? compact[1] : raw || "");
-  if (data?.type === "clicktrack") {
-    const ct = unpackClickTrack(data);
-    if (ct) {
-      sessionStorage.setItem("sonata_incoming_clicktrack", JSON.stringify(ct));
-      store.clickPresets = [ct, ...store.clickPresets.filter((x) => x.id !== ct.id && x.name !== ct.name)];
-      store.changed(); show("play", { sub: "metronome" }); return true;
-    }
+  const hasShare = Boolean(params.get("s") || params.get("share") || /^\/(?:c|q)\//i.test(location.pathname));
+  if (!hasShare) return false;
+  history.replaceState(null, "", /^\/(?:c|q)\//i.test(location.pathname) ? "/" : location.pathname);
+  const { decodeShareLink, unpackSong } = await import("./core/share.js");
+  const decoded = await decodeShareLink(url);
+  if (!decoded) { toast(t("badLink", "This link couldn't be opened. It may be cut off."), "error", { ms: 5000 }); return false; }
+  if (decoded.kind === "clicktrack") {
+    store.saveClickPreset(decoded.data, { activate: true });
+    show("play", { sub: "metronome" });
+    return true;
   }
-  const isObj = Boolean(data) && typeof data === "object" && !Array.isArray(data);
-  const valid = isObj && (data.type === "set" ? Array.isArray(data.s) : typeof data.t === "string" || typeof data.b === "string");
-  if (!valid) { toast(t("badLink", "This link couldn't be opened. It may be cut off."), "error", { ms: 5000 }); return false; }
-  if (data.type === "set") { show("songs"); openImportSet(data); return true; }
+  if (decoded.kind === "set") { show("songs"); openImportSet(decoded.data); return true; }
+  if (decoded.kind === "live-set") { show("songs"); (await import("./ui/liveset.js")).openLiveSet(decoded.data.id); return true; }
   // Already saved? open it; otherwise preview read-only with a Save button.
-  const u = unpackSong(data);
+  const u = unpackSong(decoded.data);
   // My own song, or a copy that is already the same: open it. A copy that is behind: show the
   // new version with "Update my copy".
   const copy = findCopy(u);
@@ -520,7 +505,7 @@ async function boot() {
   // Pasting Sonata links into the song search offers to add them.
   $("librarySearch").addEventListener("paste", (e) => {
     const text = /** @type {ClipboardEvent} */ (e).clipboardData?.getData("text") || "";
-    if (/^\s*https?:\/\/\S+\s*$/i.test(text) || /https?:\/\/\S+(\?s=|\/q\/)/i.test(text)) { e.preventDefault(); openLinksImport(text.trim()); }
+    if (/^\s*https?:\/\/\S+\s*$/i.test(text) || isSonataShareUrl(text)) { e.preventDefault(); openLinksImport(text.trim()); }
   });
   app.onChordChange = () => { if (app.view === "chords") syncUrl("replace"); };
   if (store.bank.fileId) bankModule().then((m) => m?.watchBank());

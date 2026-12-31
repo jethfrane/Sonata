@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none" role="img" aria-label="Chord Finder">
+  <style>
+    :root {
+      --sp-surface: var(--surface, #FFFFFF);
+      --sp-surface2: var(--surface-2, #EFECE5);
+      --sp-line: var(--line, #E0DDD4);
+      --sp-line-strong: var(--line-strong, #C9C4B8);
+      --sp-text: var(--text, #17181A);
+      --sp-text2: var(--text-2, #34373D);
+      --sp-muted: var(--muted, #5A5E66);
+      --sp-accent: var(--accent, #0D6B5F);
+      --sp-accent-soft: var(--accent-soft, #E6F3F1);
+      --sp-chord: var(--chord, #B4430E);
+      --sp-board: #23201E;
+      --sp-nut: #EFECE5;
+      --sp-fret: #8F8B84;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --sp-surface: var(--surface, #191B1F);
+        --sp-surface2: var(--surface-2, #22252A);
+        --sp-line: var(--line, #2B2E35);
+        --sp-line-strong: var(--line-strong, #3C404A);
+        --sp-text: var(--text, #ECEEF2);
+        --sp-text2: var(--text-2, #C7CBD4);
+        --sp-muted: var(--muted, #9BA1AE);
+        --sp-accent: var(--accent, #4AC7B5);
+        --sp-accent-soft: var(--accent-soft, rgba(74, 199, 181, 0.16));
+        --sp-chord: var(--chord, #F5AD4C);
+        --sp-board: #1B1D22;
+        --sp-nut: #C9C4B8;
+        --sp-fret: #5A5E66;
+      }
+    }
+  </style>
+  <!-- Clean rounded card -->
+  <rect x="18" y="16" width="92" height="96" rx="14" fill="var(--sp-surface)" stroke="var(--sp-line)" stroke-width="2.5"/>
+  <!-- Open-string circles above nut -->
+  <circle cx="48" cy="29" r="3.6" stroke="var(--sp-text)" stroke-width="2.2"/>
+  <circle cx="72" cy="29" r="3.6" stroke="var(--sp-text)" stroke-width="2.2"/>
+  <!-- Bold charcoal top nut -->
+  <rect x="35" y="38" width="58" height="5.5" rx="2" fill="var(--sp-text)"/>
+  <!-- 6 vertical strings -->
+  <line x1="36" y1="43" x2="36" y2="96" stroke="var(--sp-line-strong)" stroke-width="2"/>
+  <line x1="47.2" y1="43" x2="47.2" y2="96" stroke="var(--sp-line-strong)" stroke-width="2"/>
+  <line x1="58.4" y1="43" x2="58.4" y2="96" stroke="var(--sp-line-strong)" stroke-width="2"/>
+  <line x1="69.6" y1="43" x2="69.6" y2="96" stroke="var(--sp-line-strong)" stroke-width="2"/>
+  <line x1="80.8" y1="43" x2="80.8" y2="96" stroke="var(--sp-line-strong)" stroke-width="2"/>
+  <line x1="92" y1="43" x2="92" y2="96" stroke="var(--sp-line-strong)" stroke-width="2"/>
+  <!-- 4 horizontal frets -->
+  <line x1="35" y1="56.5" x2="93" y2="56.5" stroke="var(--sp-line-strong)" stroke-width="2"/>
+  <line x1="35" y1="70" x2="93" y2="70" stroke="var(--sp-line-strong)" stroke-width="2"/>
+  <line x1="35" y1="83.5" x2="93" y2="83.5" stroke="var(--sp-line-strong)" stroke-width="2"/>
+  <line x1="35" y1="96" x2="93" y2="96" stroke="var(--sp-line-strong)" stroke-width="2"/>
+  <!-- 1 Warm Copper root finger dot + 2 Deep Studio Teal finger dots -->
+  <circle cx="47.2" cy="76.7" r="6.8" fill="var(--sp-chord)"/>
+  <circle cx="58.4" cy="63.2" r="6.2" fill="var(--sp-accent)"/>
+  <circle cx="80.8" cy="49.7" r="6.2" fill="var(--sp-accent)"/>
+</svg>

@@ -1,12 +1,9 @@
 // @ts-check
-// Google Drive backup. One file (sonata_library.json) that only Sonata can
-// see (drive.file scope). Every sync downloads, merges, then uploads, so two
-// devices never overwrite each other's edits.
+// Lazy browser/GIS adapter implementing DriveTransport over core/drive-sync.js.
+// One private library file (sonata_library.json) under drive.file scope.
 
-import { libraryFingerprint, normalizeSettings } from "./core/store.js";
-
-const SETTINGS_AT_KEY = "sonata_settings_updated_at";
-const DEVICE_KEY = "sonata_last_device";
+import { DriveSync, BANK_NAME } from "./core/drive-sync.js";
+import { parseBankFile, normalizeProfile } from "./core/bank.js";
 
 /** Compact human-readable device label for cross-device sync info (no private IDs). */
 function currentDevice() {
@@ -18,16 +15,13 @@ function currentDevice() {
 
 const CLIENT_ID = "158653989463-6dicjrekd70pp2mh39scp05skr6ilcl6.apps.googleusercontent.com";
 const SCOPES = "https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/userinfo.email";
-const FILE_NAME = "sonata_library.json";
-/** The public song bank (shared "anyone with the link can view"). */
-const BANK_NAME = "sonata_songbank.json";
 const TOKEN_KEY = "sonata_google_token";
 const EXPIRY_KEY = "sonata_google_token_expiry";
 const PROFILE_KEY = "sonata_user_profile";
 const FILE_KEY = "sonata_drive_file_id";
 
 /**
- * @typedef {"signed-out"|"connecting"|"syncing"|"synced"|"expired"|"error"|"offline"} DriveStatus
+ * @typedef {import("./core/drive-sync.js").DriveStatus} DriveStatus
  * @typedef {{ email?: string|null, name?: string|null, givenName?: string|null, picture?: string|null }} Profile
  */
 
@@ -56,21 +50,84 @@ export class Drive {
   constructor(store, onStatus) {
     this.store = store;
     this.onStatus = onStatus;
-    /** @type {DriveStatus} */ this.status = "signed-out";
     /** @type {string|null} */ this.token = null;
     /** @type {Profile} */ this.profile = {};
-    /** @type {string|null} */ this.fileId = null;
-    /** @type {string|null} */ this.error = null;
-    this.busy = false;
-    this.queued = false;
     /** @type {ReturnType<typeof setTimeout>|undefined} */ this.timer = undefined;
-    this.lastSync = 0;
-    /** Failed syncs in a row; sets the wait before the next try. */
-    this.failures = 0;
-    /** @type {ReturnType<typeof setTimeout>|undefined} */ this.retryTimer = undefined;
     /** @type {Promise<boolean>|null} */ this.refreshPromise = null;
     this.lastSilentFailAt = 0;
+
+    /** @type {import("./core/drive-sync.js").DriveTransport} */
+    const transport = {
+      findFiles: async (name) => {
+        const q = encodeURIComponent(`name='${name}' and trashed=false`);
+        const r = await this.rawApi(`https://www.googleapis.com/drive/v3/files?q=${q}&orderBy=createdTime&fields=files(id,md5Checksum,modifiedTime)&spaces=drive`);
+        const d = await r.json();
+        return Array.isArray(d.files) ? d.files : [];
+      },
+      getFileMeta: async (id) => {
+        const r = await this.rawApi(`https://www.googleapis.com/drive/v3/files/${id}?fields=id,trashed`);
+        return r.json();
+      },
+      getFileVersion: async (id) => {
+        const r = await this.rawApi(`https://www.googleapis.com/drive/v3/files/${id}?fields=md5Checksum,modifiedTime`);
+        return r.json();
+      },
+      readFile: async (id) => {
+        const r = await this.rawApi(`https://www.googleapis.com/drive/v3/files/${id}?alt=media`);
+        return r.json();
+      },
+      uploadMultipart: async (id, body, filename) => {
+        const boundary = "sonata" + Math.random().toString(36).slice(2);
+        const meta = JSON.stringify(id ? {} : { name: filename, mimeType: "application/json" });
+        const multipart = `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${meta}\r\n--${boundary}\r\nContent-Type: application/json\r\n\r\n${body}\r\n--${boundary}--`;
+        const url = id
+          ? `https://www.googleapis.com/upload/drive/v3/files/${id}?uploadType=multipart&fields=id`
+          : "https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id";
+        const up = await this.rawApi(url, {
+          method: id ? "PATCH" : "POST",
+          headers: { "Content-Type": `multipart/related; boundary=${boundary}` },
+          body: multipart
+        });
+        return (await up.json()).id || id || "";
+      },
+      deleteFile: async (id) => {
+        await this.rawApi(`https://www.googleapis.com/drive/v3/files/${id}`, { method: "DELETE" });
+      },
+      setPublicRead: async (id) => {
+        await this.rawApi(`https://www.googleapis.com/drive/v3/files/${id}/permissions?fields=id`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ role: "reader", type: "anyone", allowFileDiscovery: false })
+        });
+      },
+      revokePublicRead: async (id) => {
+        await this.rawApi(`https://www.googleapis.com/drive/v3/files/${id}/permissions/anyoneWithLink`, { method: "DELETE" });
+      },
+      getAuth: () => ({ token: this.token, email: this.profile?.email || null, valid: this.tokenValid() }),
+      refreshAuth: () => this.silentRefresh(),
+      clearAuth: () => this.clearToken(),
+      storage: window.localStorage,
+      isOnline: () => navigator.onLine,
+      now: () => Date.now(),
+      deviceInfo: currentDevice,
+      onStatus: (s) => this.onStatus(s),
+      parseBankFile,
+      normalizeBankProfile: normalizeProfile
+    };
+
+    this.engine = new DriveSync(store, transport);
   }
+
+  get status() { return this.engine.status; }
+  set status(v) { this.engine.status = v; }
+  get fileId() { return this.engine.fileId; }
+  set fileId(v) { this.engine.fileId = v; }
+  get error() { return this.engine.error; }
+  set error(v) { this.engine.error = v; }
+  get busy() { return this.engine.busy; }
+  get lastSync() { return this.engine.lastSync; }
+  get failures() { return this.engine.failures; }
+  get retryTimer() { return this.engine.retryHandle; }
 
   /** Read token & expiry from sessionStorage or localStorage so reloads/updates don't drop sessions. */
   readToken() {
@@ -109,13 +166,20 @@ export class Drive {
     }
   }
 
-  /** After a failed sync (Drive busy, rate limit, flaky network), try again: 20s, 40s, 80s… up to 10 min. */
-  retryLater() {
-    clearTimeout(this.retryTimer);
-    this.failures++;
-    const wait = Math.min(10 * 60_000, 20_000 * 2 ** (this.failures - 1));
-    this.retryTimer = setTimeout(() => { if (this.token && this.status === "error") this.sync(); }, wait);
-    return wait;
+  /** @param {number} [bufferMs] */
+  tokenValid(bufferMs = 15_000) {
+    try {
+      const exp = Number(sessionStorage.getItem(EXPIRY_KEY) || localStorage.getItem(EXPIRY_KEY) || 0);
+      return Boolean(this.token) && (!exp || exp > Date.now() + bufferMs);
+    } catch { return Boolean(this.token); }
+  }
+
+  /** Raw authenticated Drive fetch; throws `{ status: 401 }` on unauthorized so DriveSync handles refresh-retry. @param {string} url @param {RequestInit} [init] */
+  async rawApi(url, init = {}) {
+    const r = await fetch(url, { ...init, headers: { ...(init.headers || {}), Authorization: `Bearer ${this.token}` } });
+    if (r.status === 401) throw Object.assign(new Error("Unauthorized"), { status: 401, expired: true });
+    if (!r.ok) throw new Error(`Drive ${r.status}`);
+    return r;
   }
 
   /** Silently renew the Google access token in the background (no popup) when signed in before. @returns {Promise<boolean>} */
@@ -181,9 +245,8 @@ export class Drive {
     } catch { /* storage blocked */ }
     this.store.on("library-change", () => this.schedule());
     this.store.on("change", (/** @type {string} */ kind) => {
-      if (kind !== "settings" || this.applyingRemoteSettings) return;
-      try { localStorage.setItem(SETTINGS_AT_KEY, new Date().toISOString()); } catch { /* ignore */ }
-      this.schedule();
+      if (kind !== "settings") return;
+      if (this.engine.noteLocalSettingsChange()) this.schedule();
     });
     document.addEventListener("visibilitychange", async () => {
       if (document.visibilityState !== "visible") return;
@@ -201,25 +264,17 @@ export class Drive {
       if (this.token) this.sync();
     });
     window.addEventListener("offline", () => { if (this.token && this.status !== "expired") this.set("offline"); });
-    // Gentle background sync while active so edits/settings from other devices stay fresh.
     setInterval(() => {
       if (document.visibilityState === "visible" && navigator.onLine && this.token && !this.busy && Date.now() - this.lastSync > 180_000) this.sync();
     }, 60_000);
   }
 
   get signedIn() { return Boolean(this.token || this.profile.email); }
-
-  get lastSynced() { try { return localStorage.getItem("sonata:v12:last_synced"); } catch { return null; } }
-
-  /** @returns {{ label: string, at?: string }|null} */
-  get lastDevice() { try { return JSON.parse(localStorage.getItem(DEVICE_KEY) || "null"); } catch { return null; } }
+  get lastSynced() { return this.engine.lastSynced; }
+  get lastDevice() { return this.engine.lastDevice; }
 
   /** @param {DriveStatus} s @param {string|null} [error] */
-  set(s, error = null) {
-    this.status = s;
-    this.error = error;
-    this.onStatus(s);
-  }
+  set(s, error = null) { this.engine.set(s, error); }
 
   /** Sign in with a Google popup (must be called from a tap/click). */
   async signIn() {
@@ -248,7 +303,6 @@ export class Drive {
           resolve(await this.sync());
         },
         error_callback: (/** @type {any} */ err) => {
-          // Popup closed or blocked.
           this.set(this.profile.email ? "expired" : "signed-out", err?.type === "popup_failed_to_open" ? "Your browser blocked the Google window. Allow pop-ups for this site and try again." : null);
           resolve(false);
         }
@@ -273,12 +327,9 @@ export class Drive {
     if (this.token && g?.accounts?.oauth2) { try { g.accounts.oauth2.revoke(this.token, () => {}); } catch { /* ignore */ } }
     this.clearToken();
     this.profile = {};
-    this.fileId = null;
     this.lastSilentFailAt = 0;
-    clearTimeout(this.retryTimer);
-    this.failures = 0;
     for (const k of [PROFILE_KEY, FILE_KEY, "sonata_reconnect_toast_at"]) { try { localStorage.removeItem(k); } catch { /* ignore */ } }
-    this.set("signed-out");
+    this.engine.reset();
   }
 
   /** Debounced auto-sync after edits or settings changes. */
@@ -288,204 +339,22 @@ export class Drive {
     this.timer = setTimeout(() => this.sync(), 2500);
   }
 
-  /** @param {number} [bufferMs] */
-  tokenValid(bufferMs = 15_000) {
-    try {
-      const exp = Number(sessionStorage.getItem(EXPIRY_KEY) || localStorage.getItem(EXPIRY_KEY) || 0);
-      return Boolean(this.token) && (!exp || exp > Date.now() + bufferMs);
-    } catch { return Boolean(this.token); }
-  }
+  retryLater() { return this.engine.retryLater(); }
 
-  /** @param {string} url @param {RequestInit & { _retried?: boolean }} [init] */
-  async api(url, init = {}) {
-    const { _retried, ...reqInit } = init;
-    const r = await fetch(url, { ...reqInit, headers: { ...(reqInit.headers || {}), Authorization: `Bearer ${this.token}` } });
-    if (r.status === 401) {
-      this.clearToken();
-      if (!_retried && this.profile?.email && await this.silentRefresh()) {
-        return this.api(url, { ...reqInit, _retried: true });
-      }
-      throw Object.assign(new Error("expired"), { expired: true });
-    }
-    if (!r.ok) throw new Error(`Drive ${r.status}`);
-    return r;
-  }
-
-  /** The library file. With several (two devices created one at once) the oldest wins, so every device agrees. */
-  async findFile() {
-    if (this.fileId) {
-      try {
-        const r = await this.api(`https://www.googleapis.com/drive/v3/files/${this.fileId}?fields=id,trashed`);
-        const d = await r.json();
-        if (d.id && !d.trashed) return d.id;
-      } catch (e) { if (/** @type {any} */ (e).expired) throw e; }
-    }
-    const q = encodeURIComponent(`name='${FILE_NAME}' and trashed=false`);
-    const r = await this.api(`https://www.googleapis.com/drive/v3/files?q=${q}&orderBy=createdTime&fields=files(id)&spaces=drive`);
-    const d = await r.json();
-    return d.files?.[0]?.id || null;
-  }
-
-  /** Fingerprint of the file's content on Drive, to notice a write by another device. @param {string} id */
-  async remoteVersion(id) {
-    const r = await this.api(`https://www.googleapis.com/drive/v3/files/${id}?fields=md5Checksum,modifiedTime`);
-    const d = await r.json();
-    return `${d.md5Checksum || ""}|${d.modifiedTime || ""}`;
-  }
-
-  /** @param {string|null} id @param {string} body @param {string} [name] @returns {Promise<string>} the file id */
-  async upload(id, body, name = FILE_NAME) {
-    const boundary = "sonata" + Math.random().toString(36).slice(2);
-    const meta = JSON.stringify(id ? {} : { name, mimeType: "application/json" });
-    const multipart = `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${meta}\r\n--${boundary}\r\nContent-Type: application/json\r\n\r\n${body}\r\n--${boundary}--`;
-    const url = id
-      ? `https://www.googleapis.com/upload/drive/v3/files/${id}?uploadType=multipart&fields=id`
-      : "https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id";
-    const up = await this.api(url, { method: id ? "PATCH" : "POST", headers: { "Content-Type": `multipart/related; boundary=${boundary}` }, body: multipart });
-    return (await up.json()).id || id || "";
-  }
-
-  /**
-   * Publish the song bank: write sonata_songbank.json and let anyone with the link read it.
-   * Only this one file is shared; the library file stays private.
-   * @param {object} file the public JSON @param {string} [fileId] existing file to update
-   * @param {string} [name] file name (live setlists use their own)
-   * @returns {Promise<{ ok: true, id: string } | { ok: false, reason: "signin"|"offline"|"error" }>}
-   */
-  async publishBank(file, fileId = "", name = BANK_NAME) {
-    if (!this.token || !this.tokenValid()) {
-      if (!(await this.silentRefresh())) return { ok: false, reason: "signin" };
-    }
-    if (!navigator.onLine) return { ok: false, reason: "offline" };
-    try {
-      let id = fileId;
-      if (id) {
-        try { const r = await this.api(`https://www.googleapis.com/drive/v3/files/${id}?fields=id,trashed`); const d = await r.json(); if (!d.id || d.trashed) id = ""; } catch (e) { if (/** @type {any} */ (e).expired) throw e; id = ""; }
-      }
-      id = await this.upload(id || null, JSON.stringify(file), name);
-      await this.api(`https://www.googleapis.com/drive/v3/files/${id}/permissions?fields=id`, {
-        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ role: "reader", type: "anyone", allowFileDiscovery: false })
-      });
-      return { ok: true, id };
-    } catch (e) {
-      if (/** @type {any} */ (e).expired) { this.set("expired"); return { ok: false, reason: "signin" }; }
-      return { ok: false, reason: navigator.onLine ? "error" : "offline" };
-    }
-  }
-
-  /** Stop sharing the song bank (the file stays in Drive, private again). @param {string} fileId */
-  async unpublishBank(fileId) {
-    if (!this.token || !fileId) return false;
-    try { await this.api(`https://www.googleapis.com/drive/v3/files/${fileId}/permissions/anyoneWithLink`, { method: "DELETE" }); return true; }
-    catch { return false; }
-  }
-
-  /** The bank file made on another device, if any (to restore the profile here). */
-  async findBank() {
-    if (!this.token) return null;
-    try {
-      const q = encodeURIComponent(`name='${BANK_NAME}' and trashed=false`);
-      const r = await this.api(`https://www.googleapis.com/drive/v3/files?q=${q}&orderBy=createdTime&fields=files(id)&spaces=drive`);
-      const id = (await r.json()).files?.[0]?.id;
-      if (!id) return null;
-      const body = await (await this.api(`https://www.googleapis.com/drive/v3/files/${id}?alt=media`)).json();
-      return { id, body };
-    } catch { return null; }
-  }
-
-  /** Remember the sync; a full or blocked storage must not turn a good sync into an error. */
-  markSynced() {
-    this.lastSync = Date.now();
-    try {
-      if (this.fileId) localStorage.setItem(FILE_KEY, this.fileId);
-      localStorage.setItem("sonata:v12:last_synced", new Date().toISOString());
-    } catch { /* storage blocked or full */ }
-  }
-
-  /** Download, merge, upload. Returns true on success. */
   async sync() {
-    if (!this.token || !this.tokenValid()) {
-      if (!(await this.silentRefresh())) {
-        if (this.token || this.profile?.email) {
-          this.clearToken();
-          this.set("expired");
-        }
-        return false;
-      }
-    }
-    if (!navigator.onLine) { this.set("offline"); return false; }
-    if (this.busy) { this.queued = true; return false; }
-    this.busy = true;
-    this.set("syncing");
-    try {
-      let id = await this.findFile();
-      // Download, merge, upload. If another device wrote in between, merge again (up to 3 rounds).
-      for (let round = 0; round < 3; round++) {
-        /** @type {any} */
-        let remote = null;
-        let version = "";
-        if (id) {
-          version = await this.remoteVersion(id);
-          const r = await this.api(`https://www.googleapis.com/drive/v3/files/${id}?alt=media`);
-          remote = await r.json().catch(() => null);
-          if (remote && typeof remote === "object") {
-            this.store.mergeIn(remote);
-            if (remote.lastDevice?.label) {
-              try { localStorage.setItem(DEVICE_KEY, JSON.stringify(remote.lastDevice)); } catch { /* ignore */ }
-            }
-            const remAt = Date.parse(remote.settingsUpdatedAt || "") || 0;
-            const locAt = Date.parse((() => { try { return localStorage.getItem(SETTINGS_AT_KEY) || ""; } catch { return ""; } })()) || 0;
-            if (remote.settings && typeof remote.settings === "object" && remAt > locAt) {
-              this.applyingRemoteSettings = true;
-              this.store.settings = normalizeSettings(remote.settings);
-              if (this.store.settings.arrangerName) {
-                try { localStorage.setItem("sonata_arranger_name", this.store.settings.arrangerName); } catch { /* ignore */ }
-              }
-              this.store.persist();
-              try { localStorage.setItem(SETTINGS_AT_KEY, remote.settingsUpdatedAt); } catch { /* ignore */ }
-              this.store.emit("change", "settings");
-              this.applyingRemoteSettings = false;
-            }
-          } else remote = null;
-        }
-        const snap = this.store.snapshot();
-        const locSettingsAt = (() => { try { return localStorage.getItem(SETTINGS_AT_KEY) || ""; } catch { return ""; } })();
-        const sameLib = Boolean(id && remote && libraryFingerprint(remote) === libraryFingerprint(snap));
-        const sameSettings = Boolean(remote && remote.settings && JSON.stringify(normalizeSettings(remote.settings)) === JSON.stringify(normalizeSettings(this.store.settings)));
-        if (sameLib && sameSettings) break; // Drive already holds this library & settings
-        if (id && round < 2 && await this.remoteVersion(id) !== version) continue; // changed while merging
-        const dev = currentDevice();
-        try { localStorage.setItem(DEVICE_KEY, JSON.stringify(dev)); } catch { /* ignore */ }
-        const payload = { ...snap, settings: this.store.settings, settingsUpdatedAt: locSettingsAt || new Date().toISOString(), lastDevice: dev };
-        id = await this.upload(id, JSON.stringify(payload));
-        // A second device may have created its own file at the same moment: keep only the oldest.
-        const canon = await this.findFile();
-        if (canon && canon !== id) {
-          // Fold our copy into the oldest file on the next round, then remove ours.
-          const extra = id;
-          id = canon;
-          await this.api(`https://www.googleapis.com/drive/v3/files/${extra}`, { method: "DELETE" }).catch(() => {});
-          continue;
-        }
-        break;
-      }
-      this.fileId = id;
-      this.markSynced();
-      this.failures = 0;
-      clearTimeout(this.retryTimer);
-      this.set("synced");
-      return true;
-    } catch (e) {
-      if (/** @type {any} */ (e).expired) this.set("expired");
-      else if (!navigator.onLine) this.set("offline");
-      else {
-        this.set("error", "Sync didn't finish. Your songs are safe on this device; Sonata will try again.");
-        this.retryLater();
-      }
-      return false;
-    } finally {
-      this.busy = false;
-      if (this.queued) { this.queued = false; this.schedule(); }
-    }
+    const ok = await this.engine.sync();
+    if (this.engine.queued) { this.engine.queued = false; this.schedule(); }
+    return ok;
   }
+
+  /** @param {object} file @param {string} [fileId] @param {string} [name] */
+  publishPublic(file, fileId = "", name = BANK_NAME) { return this.engine.publishPublic(file, fileId, name); }
+  /** @param {string} fileId */
+  unpublishPublic(fileId) { return this.engine.unpublishPublic(fileId); }
+  /** @param {object} file @param {string} [fileId] @param {string} [name] */
+  publishBank(file, fileId = "", name = BANK_NAME) { return this.publishPublic(file, fileId, name); }
+  /** @param {string} fileId */
+  unpublishBank(fileId) { return this.unpublishPublic(fileId); }
+  findBank() { return this.engine.findBank(); }
+  restoreBankIfMissing() { return this.engine.restoreBankIfMissing(); }
 }

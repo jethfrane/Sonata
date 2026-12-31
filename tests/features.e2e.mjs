@@ -135,8 +135,8 @@ ok((await p.textContent("#guitarReadout .ro-name")) === "C", "Build chord on gui
 // Floating popover dropdown opens anchored over the card
 await p.dispatchEvent("#tuningSelect", "mousedown"); await p.waitForTimeout(100);
 ok(await p.locator(".ui-select-menu").isVisible(), "clicking a select opens an anchored floating option menu");
-await p.click('.ui-select-menu .ui-select-opt[data-val="uke"]'); await p.waitForTimeout(120);
-ok((await p.inputValue("#tuningSelect")) === "uke", "choosing an option in the floating menu updates the select and fretboard");
+await p.click('.ui-select-menu .ui-select-opt[data-val="ukulele"]'); await p.waitForTimeout(120);
+ok((await p.inputValue("#tuningSelect")) === "ukulele", "choosing an option in the floating menu updates the select and fretboard");
 // Unified Studio Fretboard: 5-box Major & Minor Pentatonic explorer + /play/drums redirect
 await p.selectOption("#tuningSelect", "guitar"); await p.waitForTimeout(120);
 await p.click('#guitarPlayer [data-role="fb-mode"][data-mode="scales"]'); await p.waitForTimeout(120);
@@ -1215,6 +1215,73 @@ console.log("v8.2.0: 17-fret Pentatonic loop, Click Track Builder, Tuner LED bar
   await p.dispatchEvent("#arrangerNameInput", "change"); await p.waitForTimeout(250);
   ok(await p.evaluate(() => localStorage.getItem("sonata_arranger_name") === "Jethro QA"), "Profile Display / Default Arranger Name persists to localStorage");
   await p.close();
+}
+
+console.log("v8.3.0: /c/<clicktrack> open, mobile 44px Tuner Lock, Tuner->Fretboard sync, dynamic brand mark & Tools Hub spot SVGs");
+{
+  const { packClickTrack, shareUrl } = await import("../js/core/share.js");
+  const ctUrl = await shareUrl(BASE + "/", packClickTrack({
+    name: "Shared MD Click",
+    bpm: 126,
+    sig: "4/4",
+    countIn: "123go",
+    voiceCues: true,
+    chimeCue: true,
+    panSplit: true,
+    sections: [
+      { id: "c1", name: "Intro", bars: 4, sig: "4/4", sub: "quarter", feel: "normal" },
+      { id: "c2", name: "Chorus", bars: 8, sig: "4/4", sub: "eighth", feel: "build" }
+    ]
+  }));
+  const ctPath = new URL(ctUrl).pathname;
+
+  // 1. Opening a /c/<clicktrack> URL lands in Click Track mode with the shared track loaded
+  const p = await open(ctPath);
+  await p.waitForTimeout(300);
+  const ctOpen = await p.evaluate(() => ({
+    path: location.pathname,
+    trackActive: Boolean(document.querySelector('[data-metro-mode="track"].active')),
+    name: /** @type {HTMLInputElement|null} */ (document.querySelector(".ct-name"))?.value || "",
+    sections: document.querySelectorAll('.ct-sections [data-ct-act="remove-sec"]').length,
+    bpm: /** @type {HTMLInputElement|null} */ (document.getElementById("bpmInput"))?.value || ""
+  }));
+  ok(
+    ctOpen.path === "/play/metronome" && ctOpen.trackActive && ctOpen.name === "Shared MD Click" && ctOpen.sections === 2 && ctOpen.bpm === "126",
+    `/c/<clicktrack> opens directly in Click Track mode with track loaded (${JSON.stringify(ctOpen)})`
+  );
+
+  // 2. Tuner tuning preset click syncs #tuningSelect on Fretboard
+  await p.click('button[data-inst="tuner"]'); await p.waitForTimeout(200);
+  await p.click('#tuner [data-tuner-preset="dropd"]'); await p.waitForTimeout(150);
+  await p.click('button[data-inst="guitar"]'); await p.waitForTimeout(200);
+  ok((await p.inputValue("#tuningSelect")) === "dropd", "Tuner Drop D preset syncs #tuningSelect on Fretboard");
+  await p.click('button[data-inst="tuner"]'); await p.waitForTimeout(150);
+  await p.click('#tuner [data-tuner-preset="ukulele"]'); await p.waitForTimeout(150);
+  await p.click('button[data-inst="guitar"]'); await p.waitForTimeout(200);
+  ok((await p.inputValue("#tuningSelect")) === "ukulele", "Tuner Ukulele preset syncs #tuningSelect on Fretboard");
+
+  // 3. Dynamic inline Sonata SVG brand mark renders in header & Tools Hub spot SVGs load cleanly
+  const brandBox = await p.locator("svg.brand-mark").first().boundingBox();
+  ok(Boolean(brandBox && brandBox.width >= 20 && brandBox.height >= 20), "Dynamic inline Sonata SVG brand mark renders in header");
+  await p.click('button.tab[data-view="tools"]'); await p.waitForTimeout(300);
+  const spots = await p.evaluate(async () => {
+    const imgs = [...document.querySelectorAll(".tool-card-ico.has-spot img")];
+    await Promise.all(imgs.map((img) => img.complete ? Promise.resolve() : new Promise((res) => { img.onload = res; img.onerror = res; })));
+    return imgs.map((img) => ({ src: img.getAttribute("src"), complete: img.complete, w: img.naturalWidth, h: img.naturalHeight }));
+  });
+  ok(spots.length === 4 && spots.every((s) => s.complete && s.w > 0 && s.h > 0), `Tools Hub spot SVGs load with naturalWidth > 0 (${spots.length}/4)`);
+  await p.close();
+
+  // 4. Mobile #tunerLockBtn >= 44px touch target height
+  const mctx = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true });
+  const mp = await mctx.newPage();
+  mp.on("pageerror", (e) => errors.push(e.message));
+  await mp.goto(BASE + "/play/tuner");
+  await mp.waitForTimeout(450);
+  const lockBox = await mp.locator("#tunerLockBtn").boundingBox();
+  ok(Boolean(lockBox && lockBox.height >= 44), `Mobile #tunerLockBtn height >= 44px (${lockBox?.height?.toFixed(1) || 0}px)`);
+  await mp.close();
+  await mctx.close();
 }
 
 console.log(`\n${pass} passed, ${fail} failed; page errors: ${errors.length ? errors.join(" | ") : "none"}`);

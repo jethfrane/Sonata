@@ -7,10 +7,12 @@ import { t } from "./i18n.js";
 import { store, app, tick, renderOptions } from "./ctx.js";
 import { pretty, noteName, NOTE_TO_PC } from "../core/music.js";
 import { uniqueChords } from "../core/chart.js";
-import { QUALITIES, QUALITY_GROUPS, describeChord, voicings, bassMap, pianoVoicing, inversions, TUNINGS, ROOTS } from "../core/chords.js";
+import { QUALITIES, QUALITY_GROUPS, describeChord, voicings, bassMap, pianoVoicing, inversions, ROOTS } from "../core/chords.js";
+import { TUNINGS } from "../core/tunings.js";
 import { buildZip } from "../lib/zip.js";
 import { chordBox, neckMap, pianoKeys } from "./diagrams.js";
-import { playChord, pluck, piano, preloadSamples } from "../audio.js";
+import { preloadSamples } from "../audio.js";
+import { hearChord } from "./chord-hear.js";
 
 const KEY = "sonata_chord";
 let current = "C";
@@ -20,42 +22,11 @@ const shape = { guitar: 0, ukulele: 0 };
 /** @param {string} name */
 const flatsFor = (name) => /^[A-G]b|\/[A-G]b/.test(name) || /^(F|Bb|Eb|Ab|Db|Gb)(?![#])/.test(name) || /^(D|G|C|F)m/.test(name);
 
-/** @type {import("../audio.js").Voice[]} */
-let activeVoices = [];
-function stopActiveVoices() {
-  for (const v of activeVoices) v.stop(0.12);
-  activeVoices = [];
-}
-
-/** Hear a chord with balanced voicing and clean voice choking. @param {string} name @param {"piano"|"guitar"|"ukulele"|"bass"|"arpeggio"} [voice] */
+/** Hear a chord via unified chord-hear engine using the currently selected voicing shape. @param {string} name @param {"piano"|"guitar"|"ukulele"|"bass"|"arpeggio"} [voice] */
 export function hear(name, voice = "piano") {
-  const d = describeChord(name);
-  if (!d) return;
   tick();
-  stopActiveVoices();
-  if (voice === "piano") {
-    const v = pianoVoicing(name);
-    if (v) {
-      activeVoices.push(piano(v.bass, 0.64, 0));
-      v.notes.forEach((m, i) => activeVoices.push(piano(m, i === v.notes.length - 1 ? 0.60 : 0.52, (i + 1) * 0.016)));
-    }
-    return;
-  }
-  if (voice === "bass") { const v = pianoVoicing(name); if (v) activeVoices.push(pluck(v.bass - 12, "bass", 0.78)); return; }
-  const tun = voice === "ukulele" ? TUNINGS.ukulele.strings : TUNINGS.guitar.strings;
-  const vs = voicings(name, tun);
-  const v = vs[Math.min(shape[voice], vs.length - 1)];
-  if (!v) { activeVoices.push(playChord(d.pcs, "guitar", d.bassPc)); return; }
-  // Natural acoustic strum low to high (ukulele: string order, its high G rings first).
-  let n = 0;
-  const step = voice === "arpeggio" ? 0.14 : 0.022;
-  const delay0 = voice === "arpeggio" ? 0 : 0;
-  v.frets.forEach((f, i) => {
-    if (f < 0) return;
-    const vel = Math.max(0.56, 0.74 - n * 0.025);
-    activeVoices.push(pluck(tun[i] + f, voice === "ukulele" ? "uke" : "guitar", vel, delay0 + n * step));
-    n++;
-  });
+  const shapeIndex = voice === "ukulele" ? shape.ukulele : voice === "guitar" || voice === "arpeggio" ? shape.guitar : 0;
+  hearChord(name, voice, { shapeIndex });
 }
 
 /** Chord diagrams for one chord, as HTML. @param {string} name @param {{ compact?: boolean }} [o] */

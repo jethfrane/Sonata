@@ -96,7 +96,7 @@ html[data-theme="dark"] .wedge:hover path { filter: brightness(1.25); }
 /* ---------- Play ---------- */
 .play-controls { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .play-controls .select { width: auto; min-width: 150px; }
-#view-play[data-inst="tuner"] .play-controls, #view-play[data-inst="metronome"] .play-controls, #view-play[data-inst="drums"] .play-controls { display: none; }
+#view-play[data-inst="tuner"] .play-controls, #view-play[data-inst="metronome"] .play-controls { display: none; }
 .inst-tabs { margin-bottom: 12px; }
 .inst-tabs .icon { width: 16px; height: 16px; }
 .song-chords { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 14px; }
@@ -271,7 +271,7 @@ html[data-theme="dark"] .pk.white { background: linear-gradient(#ecebef, #d6d5db
   .diatonic { grid-template-columns: repeat(4, 1fr); }
   .play-controls { width: 100%; }
   .play-controls .select { flex: 1; }
-  #view-play[data-inst="tuner"] .play-controls, #view-play[data-inst="metronome"] .play-controls, #view-play[data-inst="drums"] .play-controls { display: none; }
+  #view-play[data-inst="tuner"] .play-controls, #view-play[data-inst="metronome"] .play-controls { display: none; }
   /* Compact phone instrument switcher: crisp icon + label without excess height. */
   .segmented.full.inst-tabs { padding: 3px; border-radius: 11px; }
   .segmented.full.inst-tabs button { flex: 1 1 auto; flex-direction: column; gap: 2px; min-width: 0; min-height: 40px; padding: 4px 2px; font-size: 10.5px; line-height: 1.1; border-radius: 8px; }
@@ -329,6 +329,7 @@ html[data-theme="dark"] .pk.white { background: linear-gradient(#ecebef, #d6d5db
 .tuner-led.on.near { background: #D98A1C; box-shadow: 0 0 6px rgba(217, 138, 28, .45); }
 .tuner-led.on.ok { background: var(--success); box-shadow: 0 0 8px color-mix(in srgb, var(--success) 60%, transparent); transform: scaleY(1.12); }
 .tuner-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.tuner-lock-btn { min-height: 44px; }
 .tuner-lock-btn.on { background: var(--accent-soft); border-color: var(--accent); color: var(--accent-strong); }
 .string-btn.locked { box-shadow: inset 0 0 0 2px var(--accent); }
 .tuner-gauge .needle { transition: transform .1s cubic-bezier(.22, 1, .36, 1); }
@@ -368,4 +369,8 @@ html[data-theme="dark"] .pk.white { background: linear-gradient(#ecebef, #d6d5db
   .tuner-presets { justify-content: center; }
   .tuner-led-bar { margin: 10px auto 0; }
   .tuner-actions { justify-content: center; }
+  #tunerLockBtn { min-height: 44px; }
+}
+@media (pointer: coarse) {
+  #tunerLockBtn { min-height: 44px; }
 }

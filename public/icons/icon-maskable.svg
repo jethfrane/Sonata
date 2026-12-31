@@ -1,16 +1,44 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#1E2229"/>
-      <stop offset="1" stop-color="#121418"/>
-    </linearGradient>
-  </defs>
-  <rect width="512" height="512" fill="url(#bg)"/>
-  <g transform="translate(256 256) scale(.70) translate(-256 -256)">
-    <path d="M196 154 L356 122 V316" fill="none" stroke="#F7F5F0" stroke-width="34" stroke-linecap="round" stroke-linejoin="round"/>
-    <path d="M196 154 V348" stroke="#F7F5F0" stroke-width="34" stroke-linecap="round"/>
-    <path d="M196 196 L356 164" stroke="#4AC7B5" stroke-width="18" stroke-linecap="round"/>
-    <ellipse cx="160" cy="350" rx="52" ry="40" transform="rotate(-20 160 350)" fill="#F7F5F0"/>
-    <ellipse cx="320" cy="318" rx="52" ry="40" transform="rotate(-20 320 318)" fill="#F5AD4C"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Sonata">
+  <style>
+    .s-bg { fill: #121316; }
+    .s-ink { fill: #F7F5F0; }
+    .s-accent { fill: #4AC7B5; }
+    .s-chord { fill: #F5AD4C; }
+  </style>
+  <rect class="s-bg" width="512" height="512"/>
+  <!-- Centered inside Android's 80% safe-zone circle with generous margin -->
+  <g transform="translate(256 256) scale(0.72) translate(-243 -254)">
+    <!-- Left stem & primary top harmonic beam -->
+    <path class="s-ink" d="
+      M 192 344
+      L 192 152
+      C 192 138, 201 128, 215 125
+      L 343 99
+      C 358 96, 370 106, 370 121
+      L 370 304
+      C 370 315, 361 324, 350 324
+      L 346 324
+      C 335 324, 326 315, 326 304
+      L 326 148
+      L 236 166
+      L 236 344
+      C 236 355, 227 364, 216 364
+      L 212 364
+      C 201 364, 192 355, 192 344
+      Z"/>
+
+    <!-- Signature Studio Teal secondary fret/harmonic bar -->
+    <path class="s-accent" d="
+      M 192 195
+      L 370 159
+      L 370 192
+      L 192 228
+      Z"/>
+
+    <!-- Left note head (primary ink) -->
+    <ellipse class="s-ink" cx="176" cy="364" rx="60" ry="44" transform="rotate(-17 176 364)"/>
+
+    <!-- Right note head (Warm Studio Copper root/chord accent) -->
+    <ellipse class="s-chord" cx="310" cy="322" rx="60" ry="44" transform="rotate(-17 310 322)"/>
   </g>
 </svg>

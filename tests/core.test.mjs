@@ -1795,3 +1795,490 @@ test("v8.2.0 shared container schema, duplicateSharedSong, clickPresets & finger
   assert.equal(typeof fpBefore, "string");
   assert.ok(fpBefore.length > 0);
 });
+
+test("v8.3.0 RhythmTransport: count-in, 1-bar-ahead MD cues + chime fallback, feel dynamics, IEM pan split, mutual exclusion, tap tempo & ref-counted wakeLock", async () => {
+  const { RhythmTransport } = await import("../js/core/rhythm.js");
+
+  let nowSec = 0;
+  let perfMs = 1000;
+  let nextTimerId = 1;
+  /** @type {Map<number, { fn: () => void, ms: number, nextAt: number }>} */
+  const intervals = new Map();
+  /** @type {Map<number, { fn: () => void, at: number }>} */
+  const timeouts = new Map();
+
+  const advance = (ms) => {
+    const target = nowSec * 1000 + ms;
+    while (true) {
+      let earliest = target + 1;
+      /** @type {{ kind: "i"|"t", id: number, fn: () => void, ms?: number }|null} */
+      let pick = null;
+      for (const [id, iv] of intervals) {
+        if (iv.nextAt <= target && iv.nextAt < earliest) {
+          earliest = iv.nextAt;
+          pick = { kind: "i", id, fn: iv.fn, ms: iv.ms };
+        }
+      }
+      for (const [id, to] of timeouts) {
+        if (to.at <= target && to.at < earliest) {
+          earliest = to.at;
+          pick = { kind: "t", id, fn: to.fn };
+        }
+      }
+      if (!pick) break;
+      nowSec = earliest / 1000;
+      if (pick.kind === "i") {
+        const cur = intervals.get(pick.id);
+        if (cur) cur.nextAt += cur.ms;
+        pick.fn();
+      } else {
+        timeouts.delete(pick.id);
+        pick.fn();
+      }
+    }
+    nowSec = target / 1000;
+  };
+
+  /** @type {Array<{ time: number, accent: string, volume: number }>} */
+  const clicks = [];
+  /** @type {Array<{ time: number, freq: number, volume: number }>} */
+  const chimes = [];
+  /** @type {Array<[number, number]>} */
+  const pans = [];
+  /** @type {string[]} */
+  const spoken = [];
+  let speechSupported = true;
+  let speechCancels = 0;
+  let wakeAcquires = 0;
+  let wakeReleases = 0;
+
+  const transport = new RhythmTransport({
+    clock: {
+      now: () => nowSec,
+      perfNow: () => perfMs,
+      setInterval: (fn, ms) => {
+        const id = nextTimerId++;
+        intervals.set(id, { fn, ms, nextAt: nowSec * 1000 + ms });
+        return id;
+      },
+      clearInterval: (id) => { intervals.delete(id); },
+      setTimeout: (fn, ms) => {
+        const id = nextTimerId++;
+        timeouts.set(id, { fn, at: nowSec * 1000 + Math.max(0, ms) });
+        return id;
+      },
+      clearTimeout: (id) => { timeouts.delete(id); }
+    },
+    audio: {
+      ensure: () => true,
+      currentTime: () => nowSec,
+      click: (time, accent, volume) => { clicks.push({ time, accent, volume }); },
+      chime: (time, freq, volume) => { chimes.push({ time, freq, volume }); },
+      setPan: (c, q) => { pans.push([c, q]); }
+    },
+    speech: {
+      supported: () => speechSupported,
+      speak: (text) => { spoken.push(text); return true; },
+      cancel: () => { speechCancels++; }
+    },
+    wakeLock: {
+      acquire: () => { wakeAcquires++; },
+      release: () => { wakeReleases++; }
+    }
+  });
+
+  /** @type {any[]} */
+  const events = [];
+  transport.onEvent((ev) => events.push(ev));
+
+  // Ref-counted WakeLock across stage + clicktrack
+  transport.acquireWakeLock("stage");
+  assert.equal(wakeAcquires, 1);
+  assert.equal(wakeReleases, 0);
+
+  transport.loadTrack({
+    name: "Sunday Opener",
+    bpm: 120,
+    sig: "4/4",
+    countIn: "123go",
+    voiceCues: true,
+    chimeCue: true,
+    panSplit: true,
+    sections: [
+      { id: "s1", name: "Intro", bars: 2, sig: "4/4", sub: "quarter", feel: "half-time" },
+      { id: "s2", name: "Chorus", bars: 1, sig: "4/4", sub: "quarter", feel: "double-time" }
+    ]
+  });
+
+  assert.equal(transport.start("track"), true);
+  assert.equal(wakeAcquires, 1, "already held by stage; does not double-request");
+  assert.deepEqual(transport.state.wakeLockOwners.sort(), ["clicktrack", "stage"]);
+  assert.deepEqual(pans.at(-1), [-1, 1], "panSplit routes click -1 (L) and cues +1 (R)");
+
+  // Count-in (2s) + Intro 2 bars (4s) + Chorus 1 bar (2s) + finish margin
+  advance(8500);
+  assert.ok(spoken.includes("1, 2, 3, go"), "speaks 1-2-3-go count-in");
+  assert.ok(spoken.some((s) => /Chorus.*double time/i.test(s)), "speaks 1-bar-ahead MD cue for Chorus");
+  assert.ok(chimes.length >= 2, "fires chimes alongside count-in and upcoming cue");
+
+  const cueIdx = events.findIndex((e) => e.type === "cue" && /Chorus/i.test(e.cueText || ""));
+  const chorusStartIdx = events.findIndex((e) => e.type === "section" && e.section?.name === "Chorus");
+  assert.ok(cueIdx >= 0 && chorusStartIdx > cueIdx, "MD cue fires 1 bar before Chorus starts");
+
+  const halfTimeBeat2 = events.find((e) => e.type === "beat" && e.section?.name === "Intro" && e.beat === 2);
+  assert.equal(halfTimeBeat2?.accent, "medium", "half-time accents beat 3 (0-indexed 2) as medium in 4/4");
+  assert.ok(clicks.some((c) => c.accent === "sub"), "double-time automatically subdivides quarter into eighth clicks");
+  assert.ok(events.some((e) => e.type === "done"), "emits done at end of last section");
+  assert.equal(transport.mode, "idle");
+  assert.equal(wakeReleases, 0, "stage still holds wakeLock after clicktrack stops");
+  transport.releaseWakeLock("stage");
+  assert.equal(wakeReleases, 1, "releases underlying wakeLock once last owner releases");
+
+  // 1-2-3-4 count-in + chime fallback when speech is unavailable even if chimeCue=false
+  speechSupported = false;
+  chimes.length = 0;
+  events.length = 0;
+  transport.loadTrack({
+    name: "Fallback Test",
+    bpm: 120,
+    sig: "4/4",
+    countIn: "1234",
+    voiceCues: true,
+    chimeCue: false,
+    panSplit: false,
+    sections: [{ id: "s1", name: "Verse", bars: 1, sig: "4/4", sub: "quarter", feel: "normal" }]
+  });
+  transport.start("track");
+  assert.deepEqual(pans.at(-1), [0, 0], "panSplit=false keeps both buses centered");
+  advance(100);
+  assert.ok(chimes.length >= 1, "falls back to Web Audio chime when speechSynthesis is unsupported");
+  assert.ok(events.some((e) => e.type === "cue" && e.cueText === "1, 2, 3, 4"), "emits 1-2-3-4 count-in cue");
+
+  // Mutual exclusion between "click" and "track"
+  assert.equal(transport.start("click"), true);
+  assert.equal(transport.mode, "click");
+  assert.ok(speechCancels >= 1, "switching from track to click cancels speech");
+  assert.equal(wakeReleases, 2, "stopping track releases its wakeLock");
+  assert.equal(transport.start("track"), true);
+  assert.equal(transport.mode, "track");
+  transport.stop();
+  assert.equal(transport.mode, "idle");
+
+  // Tap tempo
+  perfMs = 1000;
+  assert.equal(transport.tap(), null);
+  perfMs = 1500;
+  assert.equal(transport.tap(), 120);
+  perfMs = 2000;
+  assert.equal(transport.tap(), 120);
+  perfMs = 6000; // >2500ms stale gap resets tap buffer
+  assert.equal(transport.tap(), null);
+  perfMs = 6600;
+  assert.equal(transport.tap(), 100);
+});
+
+test("v8.3.0 DriveSync Ports & Adapters: 3-round merge race, duplicate-file dedup, 401 silent retry, publishPublic/unpublishPublic & store.createSong arrangerName", async () => {
+  const { DriveSync, FILE_NAME } = await import("../js/core/drive-sync.js");
+
+  const makeMemStorage = () => {
+    const m = new Map();
+    return {
+      getItem: (k) => m.get(k) ?? null,
+      setItem: (k, v) => m.set(k, String(v)),
+      removeItem: (k) => m.delete(k)
+    };
+  };
+
+  const makeCloud = () => {
+    let idSeq = 1;
+    /** @type {Array<{ id: string, name: string, trashed: boolean, version: number, content: any, publicRead: boolean }>} */
+    const files = [];
+    /** @type {string[]} */
+    const deleted = [];
+    let uploads = 0;
+    return { files, deleted, get uploads() { return uploads; }, incUploads: () => ++uploads, nextId: () => `drv-${idSeq++}` };
+  };
+
+  const makeTransport = (cloud, storage, hooks = {}) => {
+    let token = "tok-1";
+    let refreshCount = 0;
+    /** @type {string[]} */
+    const statuses = [];
+    const transport = {
+      findFiles: async (name) => {
+        if (hooks.onFind) await hooks.onFind(name);
+        return cloud.files.filter((f) => f.name === name && !f.trashed).map((f) => ({ id: f.id, trashed: f.trashed, version: String(f.version) }));
+      },
+      getFileMeta: async (id) => {
+        const f = cloud.files.find((x) => x.id === id);
+        return f ? { id: f.id, trashed: f.trashed, version: String(f.version) } : null;
+      },
+      readFile: async (id) => {
+        const f = cloud.files.find((x) => x.id === id);
+        const snap = f ? structuredClone(f.content) : null;
+        if (hooks.onRead) await hooks.onRead(id, f);
+        return snap;
+      },
+      uploadMultipart: async (id, body, filename) => {
+        cloud.incUploads();
+        const parsed = JSON.parse(body);
+        if (id) {
+          const f = cloud.files.find((x) => x.id === id);
+          if (f) {
+            f.content = parsed;
+            f.version++;
+            return f.id;
+          }
+        }
+        const nid = cloud.nextId();
+        cloud.files.push({ id: nid, name: filename, trashed: false, version: 1, content: parsed, publicRead: false });
+        return nid;
+      },
+      deleteFile: async (id) => {
+        deletedPush(cloud, id);
+      },
+      setPublicRead: async (id) => {
+        const f = cloud.files.find((x) => x.id === id);
+        if (f) f.publicRead = true;
+      },
+      revokePublicRead: async (id) => {
+        const f = cloud.files.find((x) => x.id === id);
+        if (f) f.publicRead = false;
+      },
+      getAuth: () => ({ token, valid: Boolean(token), email: "musician@example.com" }),
+      refreshAuth: async () => {
+        refreshCount++;
+        token = `tok-refreshed-${refreshCount}`;
+        return true;
+      },
+      clearAuth: () => { token = ""; },
+      storage,
+      isOnline: () => true,
+      now: () => Date.parse("2026-12-31T12:00:00.000Z"),
+      scheduleRetry: () => 0,
+      cancelRetry: () => {},
+      onStatus: (s) => statuses.push(s)
+    };
+    return { transport, get refreshCount() { return refreshCount; }, statuses };
+  };
+  const deletedPush = (cloud, id) => {
+    cloud.deleted.push(id);
+    const idx = cloud.files.findIndex((x) => x.id === id);
+    if (idx >= 0) cloud.files.splice(idx, 1);
+  };
+
+  // 1. 3-round optimistic merge race
+  {
+    const cloud = makeCloud();
+    const st = new Store(/** @type {any} */ (makeMemStorage())).load();
+    st.songs = [];
+    st.createSong({ id: "loc1", title: "Local Song", body: "G C D" });
+    cloud.files.push({
+      id: "f1",
+      name: FILE_NAME,
+      trashed: false,
+      version: 1,
+      publicRead: false,
+      content: { version: 12, songs: [{ id: "rem1", title: "Remote 1", body: "C F G", updatedAt: "2026-12-31T10:00:00.000Z" }], setlists: [], trash: [], deleted: {}, clickPresets: [] }
+    });
+    let raceInjected = false;
+    const { transport } = makeTransport(cloud, makeMemStorage(), {
+      onRead: async (_id, file) => {
+        if (!raceInjected && file) {
+          raceInjected = true;
+          file.version = 2;
+          file.content.songs.push({ id: "rem2", title: "Remote Concurrent", body: "D A Bm G", updatedAt: "2026-12-31T11:00:00.000Z" });
+        }
+      }
+    });
+    const ds = new DriveSync(st, /** @type {any} */ (transport));
+    assert.equal(await ds.sync(), true);
+    assert.equal(ds.status, "synced");
+    assert.equal(cloud.uploads, 1, "aborted stale round 0 upload and uploaded merged round 1 once");
+    const titles = st.songs.map((s) => s.title).sort();
+    assert.deepEqual(titles, ["Local Song", "Remote 1", "Remote Concurrent"]);
+  }
+
+  // 2. Duplicate-file dedup (merges data from extra files before deleting them)
+  {
+    const cloud = makeCloud();
+    cloud.files.push(
+      { id: "canon", name: FILE_NAME, trashed: false, version: 1, publicRead: false, content: { version: 12, songs: [{ id: "a1", title: "Canon Song", body: "G C", updatedAt: "2026-12-31T08:00:00.000Z" }], setlists: [], trash: [], deleted: {}, clickPresets: [] } },
+      { id: "dup2", name: FILE_NAME, trashed: false, version: 1, publicRead: false, content: { version: 12, songs: [{ id: "b2", title: "Dup Song", body: "D G", updatedAt: "2026-12-31T09:00:00.000Z" }], setlists: [], trash: [], deleted: {}, clickPresets: [] } }
+    );
+    const st = new Store(/** @type {any} */ (makeMemStorage())).load();
+    st.songs = [];
+    const { transport } = makeTransport(cloud, makeMemStorage());
+    const ds = new DriveSync(st, /** @type {any} */ (transport));
+    assert.equal(await ds.sync(), true);
+    assert.equal(ds.fileId, "canon");
+    assert.ok(cloud.deleted.includes("dup2"), "duplicate library file deleted after merge");
+    assert.deepEqual(st.songs.map((s) => s.title).sort(), ["Canon Song", "Dup Song"]);
+  }
+
+  // 3. 401 silent refresh retry + publishPublic / unpublishPublic
+  {
+    const cloud = makeCloud();
+    const st = new Store(/** @type {any} */ (makeMemStorage())).load();
+    st.songs = [];
+    st.createSong({ id: "s401", title: "Retry Song", body: "A D E" });
+    let failedOnce = false;
+    const h = makeTransport(cloud, makeMemStorage(), {
+      onFind: async () => {
+        if (!failedOnce) {
+          failedOnce = true;
+          throw Object.assign(new Error("Unauthorized"), { status: 401 });
+        }
+      }
+    });
+    const ds = new DriveSync(st, /** @type {any} */ (h.transport));
+    assert.equal(await ds.sync(), true);
+    assert.equal(h.refreshCount, 1, "performed silent auth refresh on 401");
+    assert.equal(ds.status, "synced");
+
+    const pub = await ds.publishPublic({ type: "sonata-set", t: "Sunday Set", s: [] }, "", "sonata_set_test.json");
+    assert.equal(pub.ok, true);
+    if (pub.ok) {
+      assert.equal(cloud.files.find((f) => f.id === pub.id)?.publicRead, true);
+      assert.equal(await ds.unpublishPublic(pub.id), true);
+      assert.equal(cloud.files.find((f) => f.id === pub.id)?.publicRead, false);
+    }
+  }
+
+  // 4. store.createSong() applies store.settings.arrangerName + saveClickPreset / consumePendingClickTrack
+  {
+    const st = new Store(/** @type {any} */ (makeMemStorage())).load();
+    st.settings.autoFillArranger = true;
+    st.settings.arrangerName = "Jethro Arranger";
+    const s1 = st.createSong({ title: "Grace" });
+    assert.equal(s1.creator, "Jethro Arranger", "createSong defaults creator from store.settings.arrangerName");
+    const s2 = st.createSong({ title: "Guest Chart" }, "Guest MD");
+    assert.equal(s2.creator, "Guest MD", "explicit arranger overrides default arrangerName");
+
+    const saved = st.saveClickPreset({ name: "Live Opener", bpm: 124, sections: [{ name: "Intro", bars: 4 }] }, { activate: true });
+    assert.equal(saved?.name, "Live Opener");
+    assert.equal(st.clickPresets[0].name, "Live Opener");
+    assert.equal(st.consumePendingClickTrack()?.name, "Live Opener");
+    assert.equal(st.consumePendingClickTrack(), null, "consumePendingClickTrack clears pending track on read");
+  }
+});
+
+test("v8.3.0 TunerTracker, PlaySession, canonical tunings, Eb Minor Pentatonic Pattern 5, isSonataShareUrl & brand/tokens hex parity", async () => {
+  const { readFileSync } = await import("node:fs");
+  const { TUNINGS, normalizeTuningId, displayOrder } = await import("../js/core/tunings.js");
+  const { TunerTracker, LED_COUNT } = await import("../js/core/pitch.js");
+  const { PlaySession, PIANO_LOW, PIANO_HIGH } = await import("../js/core/play-model.js");
+  const { patternMeta } = await import("../js/core/scales.js");
+  const { keyFromTonic } = await import("../js/core/music.js");
+  const { isSonataShareUrl } = await import("../js/router.js");
+  const { packClickTrack, shareUrl, decodeShareLink } = await import("../js/core/share.js");
+  const { BRAND_CONFIG } = await import("../js/core/brand.js");
+
+  // Canonical tunings
+  assert.equal(normalizeTuningId("uke"), "ukulele");
+  assert.equal(normalizeTuningId("Drop-D"), "dropd");
+  assert.equal(normalizeTuningId("unknown"), "guitar");
+  assert.deepEqual(displayOrder("guitar"), [64, 59, 55, 50, 45, 40]);
+  assert.deepEqual(displayOrder("ukulele"), [69, 64, 60, 67]);
+
+  // TunerTracker: median smoothing, EMA damping, lock string, 21 LEDs
+  const tracker = new TunerTracker("uke");
+  assert.equal(tracker.tuningId, "ukulele");
+  tracker.setTuning("guitar");
+  let reading = null;
+  for (const f of [440, 440, 999, 440, 440]) reading = tracker.feed(f, 440);
+  assert.ok(reading);
+  assert.equal(reading.freq, 440, "5-sample median rejects single 999 Hz spike");
+  assert.equal(reading.name, "A");
+  assert.equal(reading.cents, 0);
+  assert.equal(reading.good, true);
+  assert.equal(reading.leds.length, LED_COUNT);
+  assert.equal(LED_COUNT, 21);
+  assert.equal(reading.leds[10].isZero, true);
+  assert.equal(reading.leds[10].on, true);
+  assert.equal(reading.leds[10].zone, "ok");
+  assert.equal(reading.leds.filter((l) => l.on).length, 1, "in-tune lights only center 0 ct LED");
+
+  const damped = tracker.feed(445, 440); // median still 440 until 3 high samples
+  tracker.feed(445, 440);
+  const damped2 = tracker.feed(445, 440);
+  assert.ok(damped && damped2 && damped2.smoothCents > 0 && damped2.smoothCents < damped2.rawCents, "EMA damps sudden cent jumps");
+
+  tracker.reset();
+  tracker.setLock(true, 40); // Lock low E2 (82.41 Hz)
+  const locked = tracker.feed(110, 440); // Feed A2
+  assert.ok(locked && locked.locked && locked.midi === 40 && locked.name === "E", "locked string keeps target E2 even when A2 is played");
+
+  // PlaySession: note pinning, transpose clamping, vocal warm-up, highlight resolution, pattern stepping
+  const session = new PlaySession();
+  const cMaj = keyFromTonic(0, "major");
+  assert.equal(session.setTuning("uke"), "ukulele");
+  assert.equal(session.setTuning("guitar"), "guitar");
+
+  session.players.piano.build = true;
+  session.toggleBuiltNote("piano", 60);
+  session.toggleBuiltNote("piano", 64);
+  session.toggleBuiltNote("piano", 67);
+  assert.equal(session.identifyBuilt("piano", cMaj), "C");
+  const buildHi = session.resolveHighlight("piano", cMaj);
+  assert.equal(buildHi.mode, "build");
+  assert.equal(buildHi.chordName, "C");
+
+  session.stepSemitone("piano", 100, cMaj);
+  assert.ok(session.builtMidis("piano").every((m) => m <= PIANO_HIGH), "piano transpose clamps to PIANO_HIGH");
+  session.stepSemitone("piano", -100, cMaj);
+  assert.ok(session.builtMidis("piano").every((m) => m >= PIANO_LOW), "piano transpose clamps to PIANO_LOW");
+
+  session.players.piano.build = false;
+  session.players.piano.chord = "Am";
+  assert.deepEqual(session.warmupMidis("piano", cMaj), [57, 60, 64, 69, 64, 60, 57], "Am warm-up uses minor 3rd in vocal register");
+  session.players.piano.chord = null;
+  assert.deepEqual(session.warmupMidis("piano", cMaj), [60, 64, 67, 72, 67, 64, 60], "C major warm-up uses major 3rd");
+
+  session.fbScale.id = "minor-pentatonic";
+  session.fbScale.pos = -1;
+  const steps = Array.from({ length: 6 }, () => session.stepPattern(1, keyFromTonic(9, "minor"), 17));
+  assert.deepEqual(steps, [0, 1, 2, 3, 4, 0], "stepPattern cycles 0->1->2->3->4->0");
+
+  // QA P2 #1: Eb Minor Pentatonic Pattern 5 octave wrap
+  const ebMeta = patternMeta(3, "minor-pentatonic", TUNINGS.guitar.strings, 17);
+  assert.equal(ebMeta.length, 5);
+  assert.equal(ebMeta[4].wrapsToOctave, true);
+  assert.ok(ebMeta[4].octaveRepeatSet.size > 0, "Eb Minor Pentatonic Pattern 5 marks octave repeat notes");
+  assert.deepEqual(ebMeta[4].octaveFretSpan, [11, 14], "Eb Minor Pentatonic Pattern 5 octaveFretSpan is [11, 14]");
+
+  // isSonataShareUrl & decodeShareLink
+  assert.equal(isSonataShareUrl("https://sonata.jethrofrane.xyz/c/abc123"), true);
+  assert.equal(isSonataShareUrl("/c/abc123"), true);
+  assert.equal(isSonataShareUrl("Setlist: https://sonata.jethrofrane.xyz/set/12345678901234567890"), true);
+  assert.equal(isSonataShareUrl("https://sonata.jethrofrane.xyz/?s=xyz"), true);
+  assert.equal(isSonataShareUrl("https://example.com/songs"), false);
+
+  const ctUrl = await shareUrl("https://sonata.jethrofrane.xyz/", packClickTrack({
+    name: "Click Codec Check",
+    bpm: 110,
+    sig: "4/4",
+    sections: [{ name: "Intro", bars: 4, sig: "4/4", sub: "quarter" }]
+  }));
+  const decodedLink = await decodeShareLink(ctUrl);
+  assert.equal(decodedLink?.kind, "clicktrack");
+  if (decodedLink?.kind === "clicktrack") {
+    assert.equal(decodedLink.data.name, "Click Codec Check");
+    assert.equal(decodedLink.data.bpm, 110);
+  }
+
+  // brand.js <-> css/tokens.css hex parity guard
+  const tokensCss = readFileSync(new URL("../css/tokens.css", import.meta.url), "utf8");
+  const lightBlock = tokensCss.match(/:root\s*\{([\s\S]*?)\}/)?.[1] || "";
+  const darkBlock = tokensCss.match(/html\[data-theme="dark"\]\s*\{([\s\S]*?)\}/)?.[1] || "";
+  const cssVar = (block, prop) => block.match(new RegExp(`${prop}:\\s*(#[0-9a-fA-F]{6})\\b`))?.[1]?.toUpperCase() || "";
+  assert.equal(BRAND_CONFIG.version, "8.3.0");
+  assert.equal(BRAND_CONFIG.colors.backgroundLight.toUpperCase(), cssVar(lightBlock, "--bg"));
+  assert.equal(BRAND_CONFIG.colors.surfaceLight.toUpperCase(), cssVar(lightBlock, "--surface"));
+  assert.equal(BRAND_CONFIG.colors.accent.toUpperCase(), cssVar(lightBlock, "--accent"));
+  assert.equal(BRAND_CONFIG.colors.chord.toUpperCase(), cssVar(lightBlock, "--chord"));
+  assert.equal(BRAND_CONFIG.colors.backgroundDark.toUpperCase(), cssVar(darkBlock, "--bg"));
+  assert.equal(BRAND_CONFIG.colors.surfaceDark.toUpperCase(), cssVar(darkBlock, "--surface"));
+  assert.equal(BRAND_CONFIG.colors.accentDark.toUpperCase(), cssVar(darkBlock, "--accent"));
+  assert.equal(BRAND_CONFIG.colors.chordDark.toUpperCase(), cssVar(darkBlock, "--chord"));
+});

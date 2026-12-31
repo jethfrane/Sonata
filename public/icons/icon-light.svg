@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Sonata">
+  <style>
+    .s-bg { fill: #F7F5F0; }
+    .s-ring { fill: none; stroke: #E0DDD4; stroke-width: 6; }
+    .s-ink { fill: #17181A; }
+    .s-accent { fill: #0D6B5F; }
+    .s-chord { fill: #B4430E; }
+  </style>
+  <rect class="s-bg" width="512" height="512"/>
+  <rect class="s-ring" x="20" y="20" width="472" height="472" rx="96"/>
+
+  <!-- Left stem & primary top harmonic beam (unified clean geometric path) -->
+  <path class="s-ink" d="
+    M 192 344
+    L 192 152
+    C 192 138, 201 128, 215 125
+    L 343 99
+    C 358 96, 370 106, 370 121
+    L 370 304
+    C 370 315, 361 324, 350 324
+    L 346 324
+    C 335 324, 326 315, 326 304
+    L 326 148
+    L 236 166
+    L 236 344
+    C 236 355, 227 364, 216 364
+    L 212 364
+    C 201 364, 192 355, 192 344
+    Z"/>
+
+  <!-- Signature Studio Teal secondary fret/harmonic bar -->
+  <path class="s-accent" d="
+    M 192 195
+    L 370 159
+    L 370 192
+    L 192 228
+    Z"/>
+
+  <!-- Left note head (primary ink) -->
+  <ellipse class="s-ink" cx="176" cy="364" rx="60" ry="44" transform="rotate(-17 176 364)"/>
+
+  <!-- Right note head (Warm Studio Copper root/chord accent) -->
+  <ellipse class="s-chord" cx="310" cy="322" rx="60" ry="44" transform="rotate(-17 310 322)"/>
+
+</svg>

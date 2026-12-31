@@ -11,7 +11,7 @@ import { keyShort, pretty, parseKey, keyFromTonic, detectKey, mod12 } from "../c
 import { buildLines, linesToHtml } from "../core/chart.js";
 import { normalizeProfile, buildBankFile, parseBankFile, genres, searchBank, validBankId, THEMES, FONTS, upcomingGigs } from "../core/bank.js";
 import { cardHtml, coverData, themeVars } from "./bankcard.js";
-import { resolveSaveConflict, chordHearModule, openChordSheet } from "./sheets-lazy.js";
+import { resolveSaveConflict, bindChordTaps, openChordSheet } from "./sheets-lazy.js";
 
 /** Short, clean Song Bank link (/bank/<id>) for easy sharing and crisp OG link previews. */
 export const bankUrl = (/** @type {string} */ id) => `${location.origin}/bank/${id}`;
@@ -30,7 +30,7 @@ export async function publishBank() {
   if (!d || !d.token) { toast(t("bankNeedsDrive", "Sign in with Google first. Your Song Bank is shared from your own Drive."), "info", { ms: 6000, action: t("signIn", "Sign in"), onAction: () => d?.signIn() }); return false; }
   if (!bankSongs().length) { toast(t("bankEmpty", "Add at least one song to your Song Bank first."), "error"); return false; }
   const file = buildBankFile(store.bank, store.songs, keyOf);
-  const r = await d.publishBank(file, store.bank.fileId);
+  const r = await d.publishPublic(file, store.bank.fileId);
   if (!r.ok) {
     toast(r.reason === "signin" ? t("reconnectText", "Your Google session expired. Reconnect to keep syncing.") : r.reason === "offline" ? t("offlineNote", "You're offline. Songs still save on this device.") : t("bankPublishFailed", "Couldn't publish your Song Bank. Try again."), "error", { ms: 6000 });
     return false;
@@ -171,7 +171,7 @@ export function openBankManager() {
     if (b.id === "bankOpen") { closeSheet(); app.show("bank", { sub: store.bank.fileId }); }
     if (b.id === "bankShareNative") { try { await navigator.share({ title: store.bank.title || t("songBank", "Song Bank"), text: t("bankShareText", "See the songs I play:"), url: bankUrl(store.bank.fileId) }); } catch { /* cancelled */ } }
     if (b.id === "bankUnpublish") {
-      if (await app.drive?.unpublishBank(store.bank.fileId)) { store.bank = { ...store.bank, fileId: "", publishedAt: "" }; store.changed("settings"); toast(t("bankStopped", "Your Song Bank is private again."), "info"); redraw(); }
+      if (await app.drive?.unpublishPublic(store.bank.fileId)) { store.bank = { ...store.bank, fileId: "", publishedAt: "" }; store.changed("settings"); toast(t("bankStopped", "Your Song Bank is private again."), "info"); redraw(); }
       else toast(t("bankStopFailed", "Couldn't stop sharing. Check your connection and sign-in."), "error");
     }
   });
@@ -274,7 +274,7 @@ function renderBank(loading = false) {
 const songById = (id) => view.data?.songs.find((s) => s.id === id) || null;
 
 export function initBank() {
-  chordHearModule().then((m) => m?.bindChordTaps($("bankBody"), { onDiagram: (name) => openChordSheet(name) }));
+  bindChordTaps($("bankBody"), { onDiagram: (name) => openChordSheet(name) });
   $("bankBody").addEventListener("click", (e) => {
     const el = /** @type {HTMLElement} */ (e.target);
     const b = /** @type {HTMLElement|null} */ (el.closest("button"));

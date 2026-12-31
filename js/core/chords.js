@@ -2,6 +2,9 @@
 // Chord dictionary: every chord type Sonata knows, its notes, and playable
 // shapes for fretted instruments (guitar, ukulele, bass). No DOM; unit-tested.
 import { parseChord, noteName, mod12, chordTones, prefersFlats, keyFromTonic, NOTE_TO_PC } from "./music.js";
+import { TUNINGS } from "./tunings.js";
+
+export { TUNINGS };
 
 /**
  * @typedef {{ id: string, label: string, group: string, iv: number[], optional?: number[] }} Quality
@@ -111,12 +114,7 @@ export function inversions(name) {
   return [...new Set(out)];
 }
 
-/** Standard tunings, low string first (MIDI). */
-export const TUNINGS = {
-  guitar: { label: "Guitar", strings: [40, 45, 50, 55, 59, 64], names: ["E", "A", "D", "G", "B", "E"] },
-  ukulele: { label: "Ukulele", strings: [67, 60, 64, 69], names: ["G", "C", "E", "A"] },
-  bass: { label: "Bass", strings: [28, 33, 38, 43], names: ["E", "A", "D", "G"] }
-};
+/** Standard tunings are defined canonically in ./tunings.js and re-exported above as TUNINGS. */
 
 /**
  * @typedef {{ frets: number[], base: number, fingers: number, barre: number, score: number, notes: number[] }} Voicing

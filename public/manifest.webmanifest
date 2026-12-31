@@ -20,10 +20,16 @@
   ],
   "icons": [
     {
-      "src": "/icons/icon.svg",
+      "src": "/icons/icon-dynamic.svg",
       "sizes": "any",
       "type": "image/svg+xml",
       "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-mono.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "monochrome"
     },
     {
       "src": "/icons/icon-192.png",

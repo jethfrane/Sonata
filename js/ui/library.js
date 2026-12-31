@@ -4,7 +4,7 @@ import { t, getLang } from "./i18n.js";
 import { store, app, soundingKey, tick, renderOptions, profileName } from "./ctx.js";
 import { keyShort, pretty } from "../core/music.js";
 import { buildLines, linesToHtml } from "../core/chart.js";
-import { openShare, openSetlistEditor, printSetlist, openBankManager, openLinksImport, startTour, openConflictsSheet, openChordSheet, chordHearModule } from "./sheets-lazy.js";
+import { openShare, openSetlistEditor, printSetlist, openBankManager, openLinksImport, startTour, openConflictsSheet, openChordSheet, bindChordTaps } from "./sheets-lazy.js";
 import { normalizeSongTitle } from "../core/title-norm.js";
 import { addDemoSong } from "./editor.js";
 
@@ -95,38 +95,7 @@ export function initLibrary() {
     peekId = "";
     store.exitSetlist(); store.open(row.getAttribute("data-id") || ""); app.show("editor");
   });
-  const peekEl = $("songPeek");
-  let pkPress = /** @type {ReturnType<typeof setTimeout>|null} */ (null);
-  let pkLong = false;
-  const pkCancel = () => { if (pkPress) { clearTimeout(pkPress); pkPress = null; } };
-  const pkChord = (/** @type {EventTarget|null} */ tg) => {
-    if (store.settings.viewMode === "lyrics" || !(tg instanceof Element)) return null;
-    const c = /** @type {HTMLElement|null} */ (tg.closest(".ch"));
-    const name = c?.textContent?.trim() || "";
-    return c && name ? { c, name } : null;
-  };
-  peekEl.addEventListener("pointerdown", (e) => {
-    pkLong = false;
-    if (e.pointerType === "mouse" && e.button !== 0) return;
-    const hit = pkChord(e.target);
-    if (!hit) return;
-    pkCancel();
-    pkPress = setTimeout(() => { pkLong = true; openChordSheet(hit.name); }, 450);
-  });
-  for (const ev of ["pointerup", "pointercancel", "pointerleave"]) peekEl.addEventListener(ev, pkCancel, { passive: true });
-  peekEl.addEventListener("click", (e) => {
-    if (pkLong) { pkLong = false; e.preventDefault(); return; }
-    const hit = pkChord(e.target);
-    if (!hit) return;
-    hit.c.classList.remove("ringing"); void hit.c.offsetWidth; hit.c.classList.add("ringing");
-    setTimeout(() => hit.c.classList.remove("ringing"), 380);
-    chordHearModule().then((m) => m?.hearChord(hit.name));
-  });
-  peekEl.addEventListener("contextmenu", (e) => {
-    const hit = pkChord(e.target);
-    if (!hit) return;
-    e.preventDefault(); pkCancel(); openChordSheet(hit.name);
-  });
+  bindChordTaps($("songPeek"), { canPlay: () => store.settings.viewMode !== "lyrics", onDiagram: openChordSheet });
   $("songPeek").addEventListener("click", (e) => {
     const b = /** @type {HTMLElement|null} */ (/** @type {HTMLElement} */ (e.target).closest("button"));
     const id = $("songPeek").dataset.id || "";
@@ -347,7 +316,7 @@ async function onListClick(e) {
   else if (act === "set-fav") toggleSetlistFavorite(id);
   else if (act === "set-more") (await ctxMenu()).setlistMenu(id, menuDeps());
   else if (act === "trash-restore" || act === "trash-purge" || act === "trash-empty") {
-    (await import("./backup.js")).handleTrashAction(act, id, renderLibrary);
+    (await import("./trash.js")).handleTrashAction(act, id, renderLibrary);
   }
   else if (act === "create") newSong();
   else if (act === "demo") { addDemoSong(); app.show("editor"); }
@@ -480,7 +449,12 @@ function setlistRowHtml(s, lang) {
 }
 
 /** @param {string} title @param {string} text @param {string} actions @param {string} [ic] */
-const empty = (title, text, actions, ic = "music") => `<div class="empty"><div class="empty-art">${icon(ic)}</div><h2>${esc(title)}</h2><p>${esc(text)}</p><div class="empty-actions">${actions}</div></div>`;
+const empty = (title, text, actions, ic = "music") => {
+  const art = ic.startsWith("spot:")
+    ? `<div class="empty-art has-spot"><img src="/icons/spot/${ic.slice(5)}.svg" alt="" width="72" height="72" loading="lazy"></div>`
+    : `<div class="empty-art">${icon(ic)}</div>`;
+  return `<div class="empty">${art}<h2>${esc(title)}</h2><p>${esc(text)}</p><div class="empty-actions">${actions}</div></div>`;
+};
 
 export function renderLibrary() {
   const list = $("libraryList");
@@ -517,14 +491,13 @@ export function renderLibrary() {
   $("libraryList").closest(".songs-split")?.classList.remove("with-peek");
 
   if (filter === "trash") {
-    const ctx = { list, q, query, ns, nl, lang, fold, paginate, pagerHtml, empty };
-    import("./backup.js").then((m) => { if (filter === "trash") { m.renderTrashList(ctx); paintIcons(list); } });
+    import("./trash.js").then((m) => { if (filter === "trash") m.renderTrashList(list, { query, page, showAll: showAllRows }); });
     return;
   }
 
   if (filter === "setlists") {
     if (!store.setlists.length) {
-      list.innerHTML = empty(t("emptySetlistsTitle", "No setlists yet"), t("emptySetlistsText", "Group songs for a gig, a rehearsal or a service, then play them in order on stage."), `<button class="btn primary" type="button" data-act="create-set">${icon("plus")}${esc(t("createSetlist", "Create a setlist"))}</button>`, "list");
+      list.innerHTML = empty(t("emptySetlistsTitle", "No setlists yet"), t("emptySetlistsText", "Group songs for a gig, a rehearsal or a service, then play them in order on stage."), `<button class="btn primary" type="button" data-act="create-set">${icon("plus")}${esc(t("createSetlist", "Create a setlist"))}</button>`, "spot:setlists");
       return;
     }
     const allTags = [...new Set(store.setlists.flatMap((s) => s.tags || []))];
@@ -607,7 +580,7 @@ export function renderLibrary() {
   const bankCard = filter === "bank" ? `<div class="bank-card"><div><b>${esc(store.bank.fileId ? t("bankIsLive", "Your Song Bank is live") : t("songBank", "Song Bank"))}</b><p class="muted">${esc(store.bank.fileId ? t("bankLiveSub", "{n} songs · people scan your QR to browse", { n: store.songs.filter((x) => x.inBank).length }) : t("bankPitch", "List the songs you know or offer. People scan your QR, browse your songs, read charts in their key and support you."))}</p></div><button class="btn primary" type="button" data-act="bank">${icon(store.bank.fileId ? "share" : "bank")}${esc(store.bank.fileId ? t("manageShare", "Manage & share") : t("setUpBank", "Set up"))}</button></div>` : "";
   if (!songs.length && !favSetlists.length) {
     if (filter === "bank" && !statusFilter && !q) { list.innerHTML = bankCard + empty(t("songBank", "Song Bank"), t("bankNoSongs", "No songs in your Song Bank yet. Open Set up, or use a song's ⋮ menu → Add to Song Bank."), "", "bank"); paintIcons(list); return; }
-    if (filter === "shared" && !statusFilter && !q) { list.innerHTML = sharedBanner + empty(t("sharedEmptyTitle", "No shared songs yet"), t("sharedEmptyText", "Songs from share links or live setlists show up here."), `<button class="btn" type="button" data-act="all">${esc(t("showAllSongs", "Show all songs"))}</button>`, "share"); paintIcons(list); return; }
+    if (filter === "shared" && !statusFilter && !q) { list.innerHTML = sharedBanner + empty(t("sharedEmptyTitle", "No shared songs yet"), t("sharedEmptyText", "Songs from share links or live setlists show up here."), `<button class="btn" type="button" data-act="all">${esc(t("showAllSongs", "Show all songs"))}</button>`, "spot:shared-with-me"); paintIcons(list); return; }
     list.innerHTML = sharedBanner + bankCard + statusBar + (q || statusFilter
       ? empty(t("noMatches", "No matches for \"{q}\"", { q: query || (statusFilter === "draft" ? t("statusDraft", "In progress") : t("statusFinal", "Final")) }), "", `<button class="btn" type="button" data-act="clear">${esc(t("clearSearch", "Clear search"))}</button>`, "search")
       : empty(t("filterFavorites", "Favorites"), t("noFavorites", "No favorites yet. Tap the star on a song."), `<button class="btn" type="button" data-act="all">${esc(t("showAllSongs", "Show all songs"))}</button>`, "star"));
@@ -699,5 +672,5 @@ function renderPeek(shown) {
   host.innerHTML = `<header class="peek-head"><span class="key-badge">${esc(k)}</span><div class="peek-title"><h2>${esc(s.title)}</h2>${stPill || meta.length ? `<div class="peek-meta">${stPill}${meta.map((m) => `<span class="chip static muted">${esc(m)}</span>`).join("")}</div>` : ""}</div></header>
     ${s.description?.trim() ? `<p class="card-hint">${esc(s.description.trim())}</p>` : ""}
     <div class="peek-actions"><button class="btn primary" type="button" id="peekEdit">${icon("edit")}${esc(t("editChart", "Edit chart"))}</button><button class="btn" type="button" id="peekPresent">${icon("present")}${esc(t("present", "Present"))}</button><button class="btn" type="button" id="peekShare">${icon("share")}${esc(t("share", "Share"))}</button></div>
-    <div class="chart peek-chart">${s.body.trim() ? linesToHtml(buildLines(s.body, renderOptions(s))) : `<p class="chart-empty">${esc(t("stageEmpty", "This song has no chart yet."))}</p>`}</div>`;
+    <div class="chart peek-chart">${s.body.trim() ? linesToHtml(buildLines(s.body, renderOptions(s))) : `<div class="chart-empty"><img class="spot-art" src="/icons/spot/chart-view.svg" alt="" width="72" height="72" loading="lazy"><span>${esc(t("stageEmpty", "This song has no chart yet."))}</span></div>`}</div>`;
 }

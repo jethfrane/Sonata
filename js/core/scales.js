@@ -189,7 +189,12 @@ export function patternMeta(rootPc, id, tuning, frets = DEFAULT_FRETS) {
             if (of > oMax) oMax = of;
           }
         }
-        if (octaveRepeatSet.size) octaveFretSpan = [oMin, oMax];
+        if (octaveRepeatSet.size) {
+          octaveFretSpan = [oMin, oMax];
+        } else if (raw[0].minF >= r.maxF) {
+          for (const k of raw[0].set) octaveRepeatSet.add(k);
+          if (octaveRepeatSet.size) octaveFretSpan = [raw[0].minF, raw[0].maxF];
+        }
       }
       return {
         name: `${labelPrefix} ${i + 1}`,
@@ -250,7 +255,14 @@ export function patternMeta(rootPc, id, tuning, frets = DEFAULT_FRETS) {
           if (of > oMax) oMax = of;
         }
       }
-      if (octaveRepeatSet.size) octaveFretSpan = [oMin, oMax];
+      if (octaveRepeatSet.size) {
+        octaveFretSpan = [oMin, oMax];
+      } else if (p0.minF >= r.maxF) {
+        // When Pattern 1 already sits above Pattern 5 (e.g. Eb Minor Pentatonic: P5 8-11, P1 11-14),
+        // Pattern 5 wraps directly into Pattern 1's frets without adding +12 past the 17th fret.
+        for (const k of p0.set) octaveRepeatSet.add(k);
+        if (octaveRepeatSet.size) octaveFretSpan = [p0.minF, p0.maxF];
+      }
     }
     return {
       name: `${labelPrefix} ${i + 1}`,

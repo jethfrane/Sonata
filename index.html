@@ -27,7 +27,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Sonata">
-  <link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
+  <link rel="icon" href="/icons/icon-dynamic.svg" type="image/svg+xml">
   <link rel="icon" href="/icons/icon-32.png" sizes="32x32" type="image/png">
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
   <link rel="manifest" href="/manifest.webmanifest">
@@ -43,7 +43,14 @@
     <aside class="sidebar">
       <div class="side-top">
         <a class="brand" href="/songs" aria-label="Sonata home">
-          <img src="/icons/icon.svg" alt="" width="30" height="30">
+          <svg class="brand-mark" viewBox="0 0 512 512" width="30" height="30" aria-hidden="true" focusable="false">
+            <rect class="s-bg" width="512" height="512" rx="116"/>
+            <rect class="s-ring" x="18" y="18" width="476" height="476" rx="100"/>
+            <path class="s-ink" d="M192 344V152c0-14 9-24 23-27l128-26c15-3 27 7 27 22v183c0 11-9 20-20 20h-4c-11 0-20-9-20-20V148l-90 18v178c0 11-9 20-20 20h-4c-11 0-20-9-20-20z"/>
+            <path class="s-accent" d="M192 195l178-36v33l-178 36z"/>
+            <ellipse class="s-ink" cx="176" cy="364" rx="60" ry="44" transform="rotate(-17 176 364)"/>
+            <ellipse class="s-chord" cx="310" cy="322" rx="60" ry="44" transform="rotate(-17 310 322)"/>
+          </svg>
           <span class="wordmark">Sonata</span>
         </a>
         <button class="icon-btn small rail-toggle" id="railToggleBtn" type="button" aria-label="Collapse sidebar" aria-pressed="false" data-i18n-attr="aria-label:collapseSidebar,title:collapseSidebar"><span data-icon="chevron-left"></span></button>
@@ -227,7 +234,7 @@
               <h2 class="tools-group-title" id="toolsHarmonyHeading" data-i18n="toolsHarmony">Harmony &amp; Reference</h2>
               <div class="tools-grid">
                 <button type="button" class="tool-card" data-open-tool="chords">
-                  <span class="tool-card-ico" data-icon="chord"></span>
+                  <span class="tool-card-ico has-spot"><img src="/icons/spot/chord-finder.svg" alt="" width="44" height="44" loading="lazy"></span>
                   <span class="tool-card-body">
                     <strong class="tool-card-title">Chord Finder</strong>
                     <span class="tool-card-desc" data-i18n="toolChordsDesc">Guitar, ukulele, bass &amp; piano shapes, slash chords included.</span>
@@ -264,7 +271,7 @@
                   <span class="tool-card-go" data-icon="chevron-right"></span>
                 </button>
                 <button type="button" class="tool-card" data-open-tool="play:guitar">
-                  <span class="tool-card-ico" data-icon="guitar"></span>
+                  <span class="tool-card-ico has-spot"><img src="/icons/spot/pentatonic-fretboard.svg" alt="" width="44" height="44" loading="lazy"></span>
                   <span class="tool-card-body">
                     <strong class="tool-card-title" data-i18n="fretboardAndScales">Fretboard &amp; Scales</strong>
                     <span class="tool-card-desc" data-i18n="toolScalesDesc">Major &amp; minor pentatonic boxes, blues &amp; modes on guitar, bass and ukulele.</span>
@@ -272,7 +279,7 @@
                   <span class="tool-card-go" data-icon="chevron-right"></span>
                 </button>
                 <button type="button" class="tool-card" data-open-tool="play:tuner">
-                  <span class="tool-card-ico" data-icon="tuner"></span>
+                  <span class="tool-card-ico has-spot"><img src="/icons/spot/tuner.svg" alt="" width="44" height="44" loading="lazy"></span>
                   <span class="tool-card-body">
                     <strong class="tool-card-title" data-i18n="tuner">Tuner</strong>
                     <span class="tool-card-desc" data-i18n="toolTunerDesc">Chromatic microphone tuner &amp; reference tones.</span>
@@ -280,7 +287,7 @@
                   <span class="tool-card-go" data-icon="chevron-right"></span>
                 </button>
                 <button type="button" class="tool-card" data-open-tool="play:metronome">
-                  <span class="tool-card-ico" data-icon="metronome"></span>
+                  <span class="tool-card-ico has-spot"><img src="/icons/spot/metronome.svg" alt="" width="44" height="44" loading="lazy"></span>
                   <span class="tool-card-body">
                     <strong class="tool-card-title" data-i18n="metronome">Metronome</strong>
                     <span class="tool-card-desc" data-i18n="toolMetronomeDesc">Audio-clock click, time signatures &amp; tap tempo.</span>

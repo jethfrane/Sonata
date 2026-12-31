@@ -1,83 +1,87 @@
 // @ts-check
-// Metronome + Musician Click Track Builder (spoken MD voice cues, IEM L/R split, presets, /c/ share)
-// + Simple Studio Drum Beat Loops (3/4, 4/4, 6/8) & Drum Pads (Play → Metronome).
+// Metronome + Musician Click Track Builder (spoken MD voice cues, IEM L/R split, presets, /c/ share).
 import { $, esc, toast, paintIcons } from "./dom.js";
 import { t } from "./i18n.js";
 import { store, app } from "./ctx.js";
-import { metronome, drumLooper } from "./sound.js";
-import { TIME_SIGNATURES, DRUM_PADS, DRUM_PRESETS, playDrum } from "../audio.js";
+import { rhythmTransport } from "../audio.js";
 import {
+  TIME_SIGNATURES,
   CLICK_SIGS,
   CLICK_SUBS,
   CLICK_FEELS,
-  ClickTrackEngine,
   buildClickTrackFromChart,
   makeClickId,
   normalizeClickSection,
   normalizeClickTrack,
   cuePhrase
-} from "../core/clicktrack.js";
+} from "../core/rhythm.js";
 
-/** @typedef {import("../core/clicktrack.js").ClickTrack} ClickTrack */
-/** @typedef {import("../core/clicktrack.js").ClickSection} ClickSection */
-/** @typedef {import("../core/clicktrack.js").ClickEvent} ClickEvent */
-
-/** Shared click track engine so Stage view and Metronome stay in sync. */
-export const clickEngine = new ClickTrackEngine();
-
-/** Laptop key for each pad. @type {Record<string, string>} */
-const padKeys = Object.fromEntries(DRUM_PADS.map((p) => [p.id, p.defaultKey]));
+/** @typedef {import("../core/rhythm.js").ClickTrack} ClickTrack */
+/** @typedef {import("../core/rhythm.js").ClickSection} ClickSection */
+/** @typedef {import("../core/rhythm.js").ClickEvent} ClickEvent */
 
 /** @type {"click"|"track"} */
 let metroMode = "click";
-/** @type {any} */
-let clickWakeLock = null;
 /** @type {ClickEvent|null} */
 let lastClickEv = null;
 let ctReady = false;
 let ready = false;
 
-/** Request/release Wake Lock specifically while Click Track runs outside Stage. @param {boolean} on */
-async function setClickWakeLock(on) {
-  if (on) {
-    try {
-      if ("wakeLock" in navigator && !clickWakeLock) {
-        clickWakeLock = await /** @type {any} */ (navigator).wakeLock.request("screen");
-        clickWakeLock.addEventListener?.("release", () => { clickWakeLock = null; });
-      }
-    } catch { clickWakeLock = null; }
-  } else if (clickWakeLock) {
-    try { await clickWakeLock.release(); } catch { /* ignore */ }
-    clickWakeLock = null;
-  }
-}
-
-/** Safe helper to access `store.clickPresets` even while store.js finishes updating. @returns {ClickTrack[]} */
+/** Safe helper to read `store.clickPresets`. @returns {ClickTrack[]} */
 function getClickPresets() {
   const s = /** @type {any} */ (store);
   return Array.isArray(s.clickPresets) ? s.clickPresets : [];
 }
 
-/** Save a preset into `store.clickPresets` (with localStorage fallback if store field is missing). @param {ClickTrack} track */
-function saveClickPreset(track) {
+/** Persist a preset via canonical `store.saveClickPreset` (with safe fallback). @param {ClickTrack} track */
+function savePresetToStore(track) {
   const s = /** @type {any} */ (store);
+  if (typeof s.saveClickPreset === "function") {
+    s.saveClickPreset(track);
+    return;
+  }
   const copy = normalizeClickTrack({ ...track, id: makeClickId("preset") });
   if (Array.isArray(s.clickPresets)) {
     const existing = s.clickPresets.findIndex((p) => p.name.toLowerCase() === copy.name.toLowerCase());
     if (existing >= 0) s.clickPresets[existing] = { ...copy, id: s.clickPresets[existing].id };
     else s.clickPresets.push(copy);
     if (typeof s.persist === "function") s.persist();
-    store.changed("settings");
-  } else {
-    try {
-      const list = JSON.parse(localStorage.getItem("sonata:v12:clickpresets") || "[]");
-      list.push(copy);
-      localStorage.setItem("sonata:v12:clickpresets", JSON.stringify(list));
-    } catch { /* ignore */ }
+    store.changed("library");
   }
 }
 
-/** Wire the metronome once. Play and Stage both need it, whichever opens first. */
+/** Switch visible tab inside `#instPanel-metronome` between simple Click and Click Track. @param {"click"|"track"} next */
+function setMetroMode(next) {
+  metroMode = next === "track" ? "track" : "click";
+  const card = document.getElementById("instPanel-metronome");
+  if (!card) return;
+  card.querySelectorAll("[data-metro-mode]").forEach((el) => {
+    const b = /** @type {HTMLButtonElement} */ (el);
+    const on = b.dataset.metroMode === metroMode;
+    b.classList.toggle("active", on);
+    b.setAttribute("aria-selected", String(on));
+  });
+  const simpleWrap = document.getElementById("metroSimplePane");
+  const builder = document.getElementById("clickTrackPane");
+  if (simpleWrap) simpleWrap.hidden = metroMode !== "click";
+  if (builder) builder.hidden = metroMode !== "track";
+  if (metroMode === "track") renderClickTrackBuilder();
+}
+
+/** Consume any incoming `/c/<clicktrack>` shared track waiting on `store` and open it in Click Track mode. */
+function consumePendingTrack() {
+  const s = /** @type {any} */ (store);
+  if (typeof s.consumePendingClickTrack !== "function") return false;
+  const pending = s.consumePendingClickTrack();
+  if (!pending) return false;
+  rhythmTransport.loadTrack(pending);
+  setMetroMode("track");
+  syncBpm();
+  renderClickTrackBuilder();
+  return true;
+}
+
+/** Wire the metronome once. Play initializes it when first opened. */
 export function initMetronome() {
   if (ready) return;
   ready = true;
@@ -85,86 +89,86 @@ export function initMetronome() {
   sig.innerHTML = TIME_SIGNATURES.map((x) => `<option value="${x.id}">${x.id}</option>`).join("");
   const savedSig = TIME_SIGNATURES.find((x) => x.beats === store.settings.metronomeBeats) || TIME_SIGNATURES[2];
   sig.value = savedSig.id;
-  metronome.setSignature(savedSig.id);
-  drumLooper.syncSignature(savedSig.id);
-  metronome.setBpm(store.settings.metronomeBpm);
-  drumLooper.setBpm(store.settings.metronomeBpm);
-  metronome.volume = store.settings.metronomeVolume;
-  clickEngine.volume = Math.max(0.25, store.settings.metronomeVolume);
-  clickEngine.track.bpm = metronome.bpm;
-  clickEngine.track.sig = /** @type {any} */ (CLICK_SIGS.includes(/** @type {any} */ (savedSig.id)) ? savedSig.id : "4/4");
+  if (!rhythmTransport.running) {
+    rhythmTransport.setSignature(savedSig.id);
+    rhythmTransport.setBpm(store.settings.metronomeBpm);
+  }
+  rhythmTransport.setVolume(Math.max(0.25, store.settings.metronomeVolume));
 
   sig.addEventListener("change", () => {
-    metronome.setSignature(sig.value);
-    store.settings.metronomeBeats = metronome.sig.beats;
+    rhythmTransport.setSignature(sig.value);
+    store.settings.metronomeBeats = rhythmTransport.sig.beats;
     store.changed("settings");
-    drumLooper.syncSignature(sig.value);
-    if (CLICK_SIGS.includes(/** @type {any} */ (sig.value))) {
-      clickEngine.track.sig = /** @type {any} */ (sig.value);
-    }
-    const presetSel = /** @type {HTMLSelectElement|null} */ (document.getElementById("drumPreset"));
-    if (presetSel) presetSel.value = drumLooper.preset;
     renderDots();
   });
   const setBpm = (/** @type {number} */ v) => {
-    metronome.setBpm(v);
-    drumLooper.setBpm(metronome.bpm);
-    clickEngine.track.bpm = metronome.bpm;
-    store.settings.metronomeBpm = metronome.bpm;
+    const next = rhythmTransport.setBpm(v);
+    store.settings.metronomeBpm = next;
     store.changed("settings");
     syncBpm();
   };
-  $("bpmDown").addEventListener("click", () => setBpm(metronome.bpm - 1));
-  $("bpmUp").addEventListener("click", () => setBpm(metronome.bpm + 1));
-  $("drumBpmDown")?.addEventListener("click", () => setBpm(metronome.bpm - 1));
-  $("drumBpmUp")?.addEventListener("click", () => setBpm(metronome.bpm + 1));
-  $("drumBpm")?.addEventListener("change", (e) => setBpm(Number(/** @type {HTMLInputElement} */ (e.target).value)));
+  $("bpmDown").addEventListener("click", () => setBpm(rhythmTransport.bpm - 1));
+  $("bpmUp").addEventListener("click", () => setBpm(rhythmTransport.bpm + 1));
   $("bpmRange").addEventListener("input", (e) => setBpm(Number(/** @type {HTMLInputElement} */ (e.target).value)));
   $("bpmInput").addEventListener("change", (e) => setBpm(Number(/** @type {HTMLInputElement} */ (e.target).value)));
-  $("tapBtn").addEventListener("click", () => { const b = metronome.tap(); if (b) setBpm(b); flash(0, "strong"); });
+  $("tapBtn").addEventListener("click", () => {
+    const b = rhythmTransport.tap();
+    if (b) {
+      store.settings.metronomeBpm = b;
+      store.changed("settings");
+      syncBpm();
+    }
+    flash(0, "strong");
+  });
   $("metroBtn").addEventListener("click", () => {
-    if (clickEngine.running) clickEngine.stop();
-    metronome.toggle();
+    rhythmTransport.toggle("click");
     syncMetroButton();
   });
   $("songTempoBtn").addEventListener("click", () => {
     const s = store.active();
     if (!s || s.readonly) return;
-    store.update(s, { bpm: metronome.bpm });
-    toast(t("tempoSaved", "Saved {bpm} BPM to the song", { bpm: metronome.bpm }), "success");
+    store.update(s, { bpm: rhythmTransport.bpm });
+    toast(t("tempoSaved", "Saved {bpm} BPM to the song", { bpm: rhythmTransport.bpm }), "success");
   });
-  metronome.onBeat((b, accent) => { flash(b, accent); app.beatListeners.forEach((fn) => fn(b, accent)); });
-  clickEngine.onEvent((ev) => {
-    lastClickEv = ev;
+
+  rhythmTransport.onEvent((ev) => {
+    if (ev.type === "state") {
+      syncBpm();
+      if (sig.value !== rhythmTransport.sig.id) {
+        sig.value = rhythmTransport.sig.id;
+        renderDots();
+      }
+      return;
+    }
+    if (ev.mode === "track" || ev.type === "done") {
+      lastClickEv = ev;
+    }
     if (ev.type === "start") {
-      if (metronome.running) { metronome.stop(); syncMetroButton(); }
-      setClickWakeLock(true);
+      syncMetroButton();
       syncClickStatus();
     } else if (ev.type === "stop" || ev.type === "done") {
-      setClickWakeLock(false);
+      syncMetroButton();
       syncClickStatus();
       for (const d of $("beatDots").children) d.classList.remove("on");
     } else if (ev.type === "beat" || ev.type === "section" || ev.type === "countin") {
       flash(ev.beat, ev.accent);
       app.beatListeners.forEach((fn) => fn(ev.beat, ev.accent));
-      syncClickStatus();
+      if (ev.mode === "track") syncClickStatus();
     } else if (ev.type === "cue") {
       syncClickStatus(ev.cueText);
     }
   });
   document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "visible" && clickEngine.running) setClickWakeLock(true);
+    if (document.visibilityState === "visible") rhythmTransport.reacquireWakeLock();
   });
 
   const followSong = (/** @type {any} */ s) => {
-    if (s?.bpm && !metronome.running && !drumLooper.running && !clickEngine.running) {
-      metronome.setBpm(s.bpm);
-      drumLooper.setBpm(s.bpm);
-      clickEngine.track.bpm = s.bpm;
+    if (s?.bpm && !rhythmTransport.running) {
+      rhythmTransport.setBpm(s.bpm);
       syncBpm();
     }
-    if (s?.clickTrack && !clickEngine.running) {
-      clickEngine.load(s.clickTrack);
+    if (s?.clickTrack && !rhythmTransport.running) {
+      rhythmTransport.loadTrack(s.clickTrack);
       renderClickTrackBuilder();
     }
     renderMetronome();
@@ -172,16 +176,14 @@ export function initMetronome() {
   store.on("song-open", followSong);
   store.on("change", (/** @type {string} */ kind) => {
     if (kind === "settings") {
-      metronome.volume = store.settings.metronomeVolume;
-      clickEngine.volume = Math.max(0.25, store.settings.metronomeVolume);
+      rhythmTransport.setVolume(Math.max(0.25, store.settings.metronomeVolume));
     }
   });
 
   initClickTrackUI();
-  initDrumsAndLooper();
   renderDots();
-  // This screen now loads after the app has opened a song, so pick up that song's tempo here.
   followSong(store.active());
+  consumePendingTrack();
 }
 
 /** Dynamically inject the `Click | Click Track` toggle and Click Track Builder inside `#instPanel-metronome`. */
@@ -219,17 +221,7 @@ function initClickTrackUI() {
   modeBar.addEventListener("click", (e) => {
     const btn = /** @type {HTMLElement|null} */ (/** @type {HTMLElement} */ (e.target).closest("[data-metro-mode]"));
     if (!btn) return;
-    const next = btn.dataset.metroMode === "track" ? "track" : "click";
-    metroMode = next;
-    modeBar.querySelectorAll("[data-metro-mode]").forEach((el) => {
-      const b = /** @type {HTMLButtonElement} */ (el);
-      const on = b.dataset.metroMode === next;
-      b.classList.toggle("active", on);
-      b.setAttribute("aria-selected", String(on));
-    });
-    simpleWrap.hidden = next !== "click";
-    builder.hidden = next !== "track";
-    if (next === "track") renderClickTrackBuilder();
+    setMetroMode(btn.dataset.metroMode === "track" ? "track" : "click");
   });
 
   builder.addEventListener("click", onClickTrackAction);
@@ -242,7 +234,7 @@ function initClickTrackUI() {
 function syncClickStatus(cueText) {
   const pill = document.getElementById("ctLiveStatus");
   const playBtn = document.getElementById("ctPlayBtn");
-  const on = clickEngine.running;
+  const on = rhythmTransport.mode === "track";
   if (playBtn) {
     playBtn.innerHTML = `<span data-icon="${on ? "stop" : "play"}"></span><span>${esc(on ? t("stop", "Stop") : t("playTrack", "Play track"))}</span>`;
     playBtn.classList.toggle("danger", on);
@@ -252,10 +244,10 @@ function syncClickStatus(cueText) {
   }
   if (pill) {
     if (!on || !lastClickEv || lastClickEv.type === "stop" || lastClickEv.type === "done") {
-      pill.textContent = t("ctReady", "Ready · {n} sections", { n: clickEngine.track.sections.length });
+      pill.textContent = t("ctReady", "Ready · {n} sections", { n: rhythmTransport.track.sections.length });
       pill.classList.remove("live");
     } else if (lastClickEv.isCountIn) {
-      pill.textContent = `${t("countIn", "Count-in")} · ${cuePhrase(null, clickEngine.track.countIn) || "1, 2, 3, 4"}`;
+      pill.textContent = `${t("countIn", "Count-in")} · ${cuePhrase(null, rhythmTransport.track.countIn) || "1, 2, 3, 4"}`;
       pill.classList.add("live");
     } else {
       const secName = lastClickEv.section?.name || "Section";
@@ -264,7 +256,6 @@ function syncClickStatus(cueText) {
       pill.classList.add("live");
     }
   }
-  // Highlight active section row while playing
   document.querySelectorAll("#clickTrackPane .ct-sec").forEach((el) => {
     const idx = Number(/** @type {HTMLElement} */ (el).dataset.idx);
     el.classList.toggle("active", on && !lastClickEv?.isCountIn && idx === lastClickEv?.sectionIndex);
@@ -277,17 +268,18 @@ async function onClickTrackAction(e) {
   if (!btn) return;
   const act = btn.dataset.ctAct;
   const idx = Number(btn.dataset.idx);
-  const tr = clickEngine.track;
+  const tr = rhythmTransport.track;
 
   if (act === "play") {
-    if (metronome.running) { metronome.stop(); syncMetroButton(); }
-    clickEngine.toggle();
+    rhythmTransport.toggle("track");
+    syncMetroButton();
     syncClickStatus();
     return;
   }
   if (act === "jump" && Number.isFinite(idx)) {
-    if (clickEngine.running) clickEngine.jumpToSection(idx);
-    else clickEngine.start(idx);
+    if (rhythmTransport.mode === "track") rhythmTransport.jumpToSection(idx);
+    else rhythmTransport.start("track", idx);
+    syncMetroButton();
     syncClickStatus();
     return;
   }
@@ -298,12 +290,11 @@ async function onClickTrackAction(e) {
       return;
     }
     const sigEl = /** @type {HTMLSelectElement|null} */ (document.getElementById("sigSelect"));
-    const built = buildClickTrackFromChart(s.body, s.bpm || tr.bpm || metronome.bpm, sigEl?.value || tr.sig, s.title || "Song Click Track");
-    clickEngine.load({ ...built, countIn: tr.countIn, voiceCues: tr.voiceCues, chimeCue: tr.chimeCue, panSplit: tr.panSplit });
-    metronome.setBpm(clickEngine.track.bpm);
+    const built = buildClickTrackFromChart(s.body, s.bpm || tr.bpm || rhythmTransport.bpm, sigEl?.value || tr.sig, s.title || "Song Click Track");
+    rhythmTransport.loadTrack({ ...built, countIn: tr.countIn, voiceCues: tr.voiceCues, chimeCue: tr.chimeCue, panSplit: tr.panSplit });
     syncBpm();
     renderClickTrackBuilder();
-    toast(t("builtClick", "Built {n} sections from chart", { n: clickEngine.track.sections.length }), "success");
+    toast(t("builtClick", "Built {n} sections from chart", { n: rhythmTransport.track.sections.length }), "success");
     return;
   }
   if (act === "add-sec") {
@@ -351,7 +342,7 @@ async function onClickTrackAction(e) {
     return;
   }
   if (act === "save-preset") {
-    saveClickPreset(tr);
+    savePresetToStore(tr);
     renderClickTrackBuilder();
     toast(t("clickSavedPreset", "Saved click preset"), "success");
     return;
@@ -364,16 +355,8 @@ async function onClickTrackAction(e) {
 /** @param {ClickTrack} tr */
 async function shareClickTrack(tr) {
   try {
-    const shareMod = /** @type {any} */ (await import("../core/share.js"));
-    let url = "";
-    if (typeof shareMod.packClickTrack === "function" && typeof shareMod.shareUrl === "function") {
-      url = await shareMod.shareUrl(location.origin, shareMod.packClickTrack(tr));
-    } else if (typeof shareMod.encodeShare === "function") {
-      const enc = await shareMod.encodeShare(tr);
-      url = `${location.origin}/c/${enc}`;
-    } else {
-      url = `${location.origin}/c/${btoa(unescape(encodeURIComponent(JSON.stringify(tr))))}`;
-    }
+    const shareMod = await import("../core/share.js");
+    const url = await shareMod.shareUrl(location.origin, shareMod.packClickTrack(tr));
     await navigator.clipboard?.writeText(url);
     toast(t("clickLinkCopied", "Click track /c/ link copied"), "success");
   } catch {
@@ -384,15 +367,14 @@ async function shareClickTrack(tr) {
 /** @param {Event} e */
 function onClickTrackChange(e) {
   const el = /** @type {HTMLInputElement|HTMLSelectElement} */ (e.target);
-  const tr = clickEngine.track;
+  const tr = rhythmTransport.track;
   const field = el.dataset.ctField;
   if (!field) return;
 
   if (field === "preset") {
     const found = getClickPresets().find((p) => p.id === el.value);
     if (found) {
-      clickEngine.load(found);
-      metronome.setBpm(clickEngine.track.bpm);
+      rhythmTransport.loadTrack(found);
       syncBpm();
       renderClickTrackBuilder();
     }
@@ -400,11 +382,8 @@ function onClickTrackChange(e) {
   }
   if (field === "name") { tr.name = el.value.trim() || "Click Track"; return; }
   if (field === "bpm") {
-    const bpm = Math.min(300, Math.max(30, Math.round(Number(el.value) || 90)));
-    tr.bpm = bpm;
+    const bpm = rhythmTransport.setBpm(Number(el.value) || 90);
     el.value = String(bpm);
-    metronome.setBpm(bpm);
-    drumLooper.setBpm(bpm);
     syncBpm();
     return;
   }
@@ -413,7 +392,7 @@ function onClickTrackChange(e) {
   if (field === "chimeCue") { tr.chimeCue = /** @type {HTMLInputElement} */ (el).checked; return; }
   if (field === "panSplit") {
     tr.panSplit = /** @type {HTMLInputElement} */ (el).checked;
-    clickEngine.syncPan();
+    rhythmTransport.syncPan();
     return;
   }
   const idx = Number(el.dataset.idx);
@@ -434,16 +413,17 @@ function onClickTrackChange(e) {
 /** @param {Event} e */
 function onClickTrackInput(e) {
   const el = /** @type {HTMLInputElement} */ (e.target);
-  if (el.dataset.ctField === "name") clickEngine.track.name = el.value;
+  if (el.dataset.ctField === "name") rhythmTransport.track.name = el.value;
 }
 
 export function renderClickTrackBuilder() {
   const host = document.getElementById("clickTrackPane");
   if (!host) return;
-  const tr = clickEngine.track;
+  const tr = rhythmTransport.track;
   const s = store.active();
   const presets = getClickPresets();
   const canSaveSong = Boolean(s && !s.readonly);
+  const runningTrack = rhythmTransport.mode === "track";
   const feelLabels = /** @type {Record<string, string>} */ ({
     normal: "Normal",
     "half-time": "Half-time",
@@ -457,7 +437,7 @@ export function renderClickTrackBuilder() {
     : "";
 
   const rowsHtml = tr.sections.map((sec, idx) => `
-    <div class="ct-sec${clickEngine.running && !lastClickEv?.isCountIn && lastClickEv?.sectionIndex === idx ? " active" : ""}" data-idx="${idx}">
+    <div class="ct-sec${runningTrack && !lastClickEv?.isCountIn && lastClickEv?.sectionIndex === idx ? " active" : ""}" data-idx="${idx}">
       <div class="ct-sec-top">
         <button type="button" class="ct-sec-badge" data-ct-act="jump" data-idx="${idx}" title="${esc(t("jumpToSection", "Play from here"))}">${idx + 1}</button>
         <input class="input ct-sec-name" type="text" value="${esc(sec.name)}" data-ct-field="sec-name" data-idx="${idx}" aria-label="${esc(t("sectionName", "Section name"))}">
@@ -484,7 +464,7 @@ export function renderClickTrackBuilder() {
       <input class="input ct-name" type="text" value="${esc(tr.name)}" data-ct-field="name" aria-label="${esc(t("trackName", "Click track name"))}">
       <label class="ct-inline-lbl"><span>BPM</span><input class="input tiny ct-bpm" type="number" min="30" max="300" inputmode="numeric" value="${tr.bpm}" data-ct-field="bpm" aria-label="Click track BPM"></label>
       <button type="button" class="btn small" data-ct-act="build-song">${esc(t("buildFromSong", "Build from song"))}</button>
-      <button type="button" class="btn primary small" id="ctPlayBtn" data-ct-act="play"><span data-icon="${clickEngine.running ? "stop" : "play"}"></span><span>${esc(clickEngine.running ? t("stop", "Stop") : t("playTrack", "Play track"))}</span></button>
+      <button type="button" class="btn primary small" id="ctPlayBtn" data-ct-act="play"><span data-icon="${runningTrack ? "stop" : "play"}"></span><span>${esc(runningTrack ? t("stop", "Stop") : t("playTrack", "Play track"))}</span></button>
     </div>
     <div class="ct-live-pill" id="ctLiveStatus" aria-live="polite">${esc(t("ctReady", "Ready · {n} sections", { n: tr.sections.length }))}</div>
     <div class="ct-opts">
@@ -512,115 +492,8 @@ export function renderClickTrackBuilder() {
   syncClickStatus();
 }
 
-function initDrumsAndLooper() {
-  const presetSel = /** @type {HTMLSelectElement|null} */ (document.getElementById("drumPreset"));
-  if (!presetSel) return;
-  presetSel.innerHTML = Object.entries(DRUM_PRESETS).map(([id, p]) => `<option value="${id}">${esc(p.label)}</option>`).join("");
-  presetSel.value = drumLooper.preset;
-  presetSel.addEventListener("change", () => {
-    drumLooper.loadPreset(presetSel.value);
-    const sig = /** @type {HTMLSelectElement|null} */ (document.getElementById("sigSelect"));
-    if (sig && sig.value !== drumLooper.sig && TIME_SIGNATURES.some((x) => x.id === drumLooper.sig)) {
-      sig.value = drumLooper.sig;
-      metronome.setSignature(drumLooper.sig);
-      store.settings.metronomeBeats = metronome.sig.beats;
-      store.changed("settings");
-      renderDots();
-    }
-  });
-
-  const padsEl = document.getElementById("drumPads");
-  padsEl?.addEventListener("pointerdown", (e) => {
-    const btn = /** @type {HTMLElement|null} */ (/** @type {HTMLElement} */ (e.target).closest("[data-pad]"));
-    if (!btn || !btn.dataset.pad) return;
-    e.preventDefault();
-    triggerPad(btn.dataset.pad);
-  });
-  padsEl?.addEventListener("keydown", (e) => {
-    const btn = /** @type {HTMLElement|null} */ (/** @type {HTMLElement} */ (e.target).closest("[data-pad]"));
-    if (!btn || !btn.dataset.pad) return;
-    if (e.key === "Enter" || e.key === " ") {
-      e.preventDefault();
-      triggerPad(btn.dataset.pad);
-    }
-  });
-
-  document.getElementById("loopPlayBtn")?.addEventListener("click", () => {
-    drumLooper.toggle();
-    syncLoopButtons();
-  });
-
-  drumLooper.onStep((beatIdx, pads) => {
-    if (!metronome.running && !clickEngine.running) flash(beatIdx % metronome.sig.beats, beatIdx === 0 ? "strong" : "weak");
-    for (const p of pads) flashPad(p);
-  });
-
-  window.addEventListener("keydown", (e) => {
-    if (app.view !== "play") return;
-    const playView = document.getElementById("view-play");
-    if (playView?.dataset.inst !== "drums") return;
-    if (e.metaKey || e.ctrlKey || e.altKey) return;
-    const tgt = /** @type {HTMLElement|null} */ (e.target);
-    if (tgt && (tgt.closest("input, textarea, select") || tgt.isContentEditable)) return;
-    if (document.querySelector("dialog[open]")) return;
-    const k = e.key.toLowerCase();
-    if (e.repeat) return;
-    const hit = DRUM_PADS.find((p) => padKeys[p.id] === k);
-    if (hit) {
-      e.preventDefault();
-      triggerPad(hit.id);
-    }
-  });
-
-  renderDrumPads();
-  syncLoopButtons();
-}
-
-/** @param {string} padId */
-function triggerPad(padId) {
-  playDrum(padId, 0.88);
-  flashPad(padId);
-}
-
-/** @param {string} padId */
-function flashPad(padId) {
-  const el = document.querySelector(`#drumPads [data-pad="${padId}"]`);
-  if (!el) return;
-  el.classList.add("hit");
-  setTimeout(() => el.classList.remove("hit"), 150);
-}
-
-function renderDrumPads() {
-  const host = document.getElementById("drumPads");
-  if (!host) return;
-  host.innerHTML = DRUM_PADS.map((p) => {
-    const k = (padKeys[p.id] || p.defaultKey).toUpperCase();
-    return `<button type="button" class="drum-pad" data-pad="${p.id}" aria-label="${esc(p.label)} (${esc(k)})">
-      <span class="dp-name">${esc(p.label)}</span>
-      <kbd class="dp-key">${esc(k)}</kbd>
-    </button>`;
-  }).join("");
-}
-
-export function syncLoopButtons() {
-  const playBtn = document.getElementById("loopPlayBtn");
-  const on = drumLooper.running;
-  if (playBtn) {
-    playBtn.innerHTML = `<span data-icon="${on ? "stop" : "play"}"></span><span>${esc(on ? t("stopLoop", "Stop beat") : t("playLoop", "Play beat"))}</span>`;
-    playBtn.classList.toggle("danger", on);
-    playBtn.classList.toggle("primary", !on);
-    playBtn.setAttribute("aria-pressed", String(on));
-    paintIcons(playBtn);
-  }
-  document.querySelectorAll('[data-role="beat"]').forEach((b) => {
-    b.classList.toggle("on", on);
-    b.setAttribute("aria-pressed", String(on));
-  });
-  if (!on && !metronome.running && !clickEngine.running) for (const d of $("beatDots").children) d.classList.remove("on");
-}
-
 function renderDots() {
-  $("beatDots").innerHTML = Array.from({ length: metronome.sig.beats }, (_, i) => `<span class="${i === 0 ? "down" : metronome.sig.accents.includes(i) ? "mid" : ""}"></span>`).join("");
+  $("beatDots").innerHTML = Array.from({ length: rhythmTransport.sig.beats }, (_, i) => `<span class="${i === 0 ? "down" : rhythmTransport.sig.accents.includes(i) ? "mid" : ""}"></span>`).join("");
 }
 
 /** @param {number} b @param {string} accent */
@@ -631,29 +504,25 @@ function flash(b, accent) {
 }
 
 function syncBpm() {
-  /** @type {HTMLInputElement} */ ($("bpmInput")).value = String(metronome.bpm);
-  const dbpm = /** @type {HTMLInputElement|null} */ (document.getElementById("drumBpm"));
-  if (dbpm) dbpm.value = String(metronome.bpm);
-  /** @type {HTMLInputElement} */ ($("bpmRange")).value = String(metronome.bpm);
+  /** @type {HTMLInputElement} */ ($("bpmInput")).value = String(rhythmTransport.bpm);
+  /** @type {HTMLInputElement} */ ($("bpmRange")).value = String(rhythmTransport.bpm);
   const ctBpm = /** @type {HTMLInputElement|null} */ (document.querySelector("#clickTrackPane [data-ct-field='bpm']"));
-  if (ctBpm) ctBpm.value = String(metronome.bpm);
-  const st = document.getElementById("stageBpm");
-  if (st) st.textContent = String(metronome.bpm);
+  if (ctBpm) ctBpm.value = String(rhythmTransport.bpm);
 }
 
 export function syncMetroButton() {
   const b = $("metroBtn");
-  const on = metronome.running;
+  const on = rhythmTransport.mode === "click";
   b.innerHTML = `<span data-icon="${on ? "stop" : "play"}"></span><span>${esc(on ? t("stop", "Stop") : t("start", "Start"))}</span>`;
   b.classList.toggle("danger", on);
   b.classList.toggle("primary", !on);
   b.setAttribute("aria-pressed", String(on));
   paintIcons(b);
-  document.getElementById("stageMetroBtn")?.classList.toggle("on", on);
-  if (!on && !clickEngine.running) for (const d of $("beatDots").children) d.classList.remove("on");
+  if (!rhythmTransport.running) for (const d of $("beatDots").children) d.classList.remove("on");
 }
 
 export function renderMetronome() {
+  consumePendingTrack();
   const s = store.active();
   /** @type {HTMLButtonElement} */ ($("songTempoBtn")).disabled = !s || Boolean(s.readonly);
   syncBpm();

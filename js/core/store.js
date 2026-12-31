@@ -1,7 +1,28 @@
 // @ts-check
 // Library state and persistence. Storage keys are unchanged from v1 so
 // existing libraries load as-is.
-import { normalizeProfile } from "./bank.js";
+
+/** Default Song Bank profile (full normalization runs lazily in core/bank.js). @param {any} [raw] */
+function defaultBankProfile(raw) {
+  const o = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
+  const th = o.theme && typeof o.theme === "object" && !Array.isArray(o.theme) ? o.theme : {};
+  return {
+    title: typeof o.title === "string" ? o.title : "",
+    name: typeof o.name === "string" ? o.name : "",
+    bio: typeof o.bio === "string" ? o.bio : "",
+    charts: o.charts !== false,
+    theme: {
+      preset: typeof th.preset === "string" && th.preset ? th.preset : "auto",
+      accent: typeof th.accent === "string" ? th.accent : "",
+      font: typeof th.font === "string" && th.font ? th.font : "modern",
+      cover: typeof th.cover === "string" ? th.cover : ""
+    },
+    gigs: Array.isArray(o.gigs) ? o.gigs : [],
+    fileId: typeof o.fileId === "string" ? o.fileId : "",
+    publishedAt: typeof o.publishedAt === "string" ? o.publishedAt : "",
+    updatedAt: typeof o.updatedAt === "string" ? o.updatedAt : ""
+  };
+}
 
 export const KEYS = {
   songs: "sonata:v12:songs",
@@ -141,7 +162,37 @@ export function normalizeSong(s) {
 }
 
 /** @param {any} raw */
-export const normalizeClickPreset = (raw) => (isObj(raw) && (Array.isArray(raw.sections) || raw.bpm || raw.name) ? raw : null);
+export function normalizeClickPreset(raw) {
+  if (!isObj(raw) || (!Array.isArray(raw.sections) && !raw.bpm && !raw.name)) return null;
+  const sig = ["4/4", "3/4", "6/8", "2/4"].includes(raw.sig) ? raw.sig : "4/4";
+  const countIn = ["1234", "123go", "none"].includes(raw.countIn) ? raw.countIn : "1234";
+  const sections = (Array.isArray(raw.sections) ? raw.sections.slice(0, 64) : []).map((s, idx) => {
+    const o = isObj(s) ? s : {};
+    const sbpm = Number(o.bpm);
+    const cue = str(o.cue).trim().slice(0, 80);
+    return {
+      id: str(o.id).trim().slice(0, 40) || uid("sec"),
+      name: str(o.name).trim().slice(0, 48) || `Section ${idx + 1}`,
+      bars: int(o.bars, 1, 64, 4),
+      sig: ["4/4", "3/4", "6/8", "2/4"].includes(o.sig) ? o.sig : sig,
+      sub: ["quarter", "eighth", "triplet"].includes(o.sub) ? o.sub : "quarter",
+      feel: ["normal", "half-time", "double-time", "build", "breakdown"].includes(o.feel) ? o.feel : "normal",
+      ...(cue ? { cue } : {}),
+      ...(Number.isFinite(sbpm) && sbpm >= 30 && sbpm <= 300 ? { bpm: Math.round(sbpm) } : {})
+    };
+  });
+  return {
+    id: str(raw.id).trim().slice(0, 48) || uid("ct"),
+    name: str(raw.name).trim().slice(0, 64) || "Click Track",
+    bpm: int(raw.bpm, 30, 300, 90),
+    sig,
+    countIn,
+    voiceCues: raw.voiceCues !== false,
+    chimeCue: raw.chimeCue !== false,
+    panSplit: Boolean(raw.panSplit),
+    sections
+  };
+}
 
 /** @param {unknown} raw @returns {string[]} */
 export function normalizeTags(raw) {
@@ -428,9 +479,10 @@ export class Store {
     /** @type {TrashEntry[]} */ this.trash = [];
     /** @type {string[]} */ this.deletedIds = [];
     /** @type {any[]} */ this.clickPresets = [];
+    /** Pending Click Track queued by a `/c/` share link until Metronome opens. @type {any|null} */ this.pendingClickTrack = null;
     /** @type {Settings} */ this.settings = normalizeSettings({});
     /** Song bank profile (this device; the public copy lives in the musician's Drive). */
-    this.bank = normalizeProfile({});
+    this.bank = defaultBankProfile();
     /** The published song bank is behind the library (re-publish soon). */
     this.bankDirty = false;
     /** @type {string|null} */ this.activeId = null;
@@ -458,7 +510,7 @@ export class Store {
     this.clickPresets = Array.isArray(cp) ? cp.map(normalizeClickPreset).filter(Boolean) : [];
     this.pruneExpiredTrash();
     this.settings = normalizeSettings(readJson(st, KEYS.settings, {}));
-    this.bank = normalizeProfile(readJson(st, KEYS.bank, {}));
+    this.bank = defaultBankProfile(readJson(st, KEYS.bank, {}));
     let active = null;
     try { active = st.getItem(KEYS.active); } catch { /* private mode */ }
     this.activeId = this.songs.some((s) => s.id === active) ? active : this.songs[0]?.id || null;
@@ -477,10 +529,10 @@ export class Store {
    */
   absorbOtherTabs() {
     const now = this.readStamp();
-    if (!now || now === this.stamp) return;
+    if (!this.stamp || !now || now === this.stamp) return;
     const st = this.storage;
     const merged = mergeLibraries(this.snapshot(), {
-      songs: readJson(st, KEYS.songs, []), setlists: readJson(st, KEYS.setlists, []), deletedIds: readJson(st, KEYS.deleted, []), trash: readJson(st, KEYS.trash, [])
+      songs: readJson(st, KEYS.songs, []), setlists: readJson(st, KEYS.setlists, []), deletedIds: readJson(st, KEYS.deleted, []), trash: readJson(st, KEYS.trash, []), clickPresets: readJson(st, KEYS.clickPresets, [])
     });
     const activeBody = this.song(this.activeId || "")?.body;
     this.applyMerged(merged);
@@ -578,7 +630,8 @@ export class Store {
   /** @param {Partial<Song>} [data] @param {string} [arranger] */
   createSong(data = {}, arranger = "") {
     const t = now();
-    const song = /** @type {Song} */ (normalizeSong({ creator: this.settings.autoFillArranger ? arranger : "", ...data, id: uid(), createdAt: t, updatedAt: t, lastOpenedAt: t }));
+    const who = arranger || this.settings.arrangerName || "";
+    const song = /** @type {Song} */ (normalizeSong({ creator: this.settings.autoFillArranger ? who : "", ...data, id: uid(), createdAt: t, updatedAt: t, lastOpenedAt: t }));
     if (!data.title) song.title = "Untitled";
     this.dropBlankSongs();
     this.songs.unshift(song);
@@ -587,6 +640,33 @@ export class Store {
     this.changed();
     this.emit("song-open", song);
     return song;
+  }
+
+  /**
+   * Normalize and save a Click Track preset under `sonata:v12:clickpresets`, triggering Drive sync.
+   * When `activate` is true, also stages it for Metronome to consume on open.
+   * @param {any} raw
+   * @param {{ activate?: boolean }} [opts]
+   */
+  saveClickPreset(raw, { activate = false } = {}) {
+    const preset = normalizeClickPreset(raw);
+    if (!preset) return null;
+    const lowName = preset.name.toLowerCase();
+    this.clickPresets = [
+      preset,
+      ...this.clickPresets.filter((x) => x.id !== preset.id && String(x.name || "").toLowerCase() !== lowName)
+    ].slice(0, 50);
+    if (activate) this.pendingClickTrack = preset;
+    this.changed("library");
+    this.persist();
+    return preset;
+  }
+
+  /** Return and clear any incoming Click Track staged for Metronome. */
+  consumePendingClickTrack() {
+    const ct = this.pendingClickTrack;
+    this.pendingClickTrack = null;
+    return ct;
   }
 
   /**

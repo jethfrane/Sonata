@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none" role="img" aria-label="Click Track and Metronome">
+  <style>
+    :root {
+      --sp-surface: var(--surface, #FFFFFF);
+      --sp-surface2: var(--surface-2, #EFECE5);
+      --sp-line: var(--line, #E0DDD4);
+      --sp-line-strong: var(--line-strong, #C9C4B8);
+      --sp-text: var(--text, #17181A);
+      --sp-text2: var(--text-2, #34373D);
+      --sp-muted: var(--muted, #5A5E66);
+      --sp-accent: var(--accent, #0D6B5F);
+      --sp-accent-soft: var(--accent-soft, #E6F3F1);
+      --sp-chord: var(--chord, #B4430E);
+      --sp-board: #23201E;
+      --sp-nut: #EFECE5;
+      --sp-fret: #8F8B84;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --sp-surface: var(--surface, #191B1F);
+        --sp-surface2: var(--surface-2, #22252A);
+        --sp-line: var(--line, #2B2E35);
+        --sp-line-strong: var(--line-strong, #3C404A);
+        --sp-text: var(--text, #ECEEF2);
+        --sp-text2: var(--text-2, #C7CBD4);
+        --sp-muted: var(--muted, #9BA1AE);
+        --sp-accent: var(--accent, #4AC7B5);
+        --sp-accent-soft: var(--accent-soft, rgba(74, 199, 181, 0.16));
+        --sp-chord: var(--chord, #F5AD4C);
+        --sp-board: #1B1D22;
+        --sp-nut: #C9C4B8;
+        --sp-fret: #5A5E66;
+      }
+    }
+  </style>
+  <!-- Acoustic cue arcs from top right -->
+  <path d="M 80 26 A 20 20 0 0 1 97 44" stroke="var(--sp-accent)" stroke-width="3" stroke-linecap="round"/>
+  <path d="M 82 16 A 30 30 0 0 1 107 43" stroke="var(--sp-accent)" stroke-width="3" stroke-linecap="round" opacity="0.55"/>
+  <!-- Pyramid silhouette -->
+  <path d="M 52 28 C 52.8 24.5 55.6 22 59.2 22 H 68.8 C 72.4 22 75.2 24.5 76 28 L 93 102 C 93.8 105.6 91 109 87.3 109 H 40.7 C 37 109 34.2 105.6 35 102 Z" fill="var(--sp-surface)" stroke="var(--sp-text)" stroke-width="3" stroke-linejoin="round"/>
+  <!-- Base feet -->
+  <rect x="40" y="109" width="11" height="4.5" rx="2" fill="var(--sp-text)"/>
+  <rect x="77" y="109" width="11" height="4.5" rx="2" fill="var(--sp-text)"/>
+  <!-- 4-bar pulse waveform inside -->
+  <rect x="50" y="81" width="4.5" height="15" rx="2.25" fill="var(--sp-accent)"/>
+  <rect x="58" y="74" width="4.5" height="25" rx="2.25" fill="var(--sp-chord)"/>
+  <rect x="66" y="78" width="4.5" height="19" rx="2.25" fill="var(--sp-accent)"/>
+  <rect x="74" y="84" width="4.5" height="11" rx="2.25" fill="var(--sp-chord)"/>
+  <!-- Pendulum arm + copper sliding weight -->
+  <line x1="64" y1="62" x2="88" y2="36" stroke="var(--sp-text)" stroke-width="3" stroke-linecap="round"/>
+  <rect x="76" y="38" width="12" height="8" rx="2.5" transform="rotate(42 82 42)" fill="var(--sp-chord)" stroke="var(--sp-text)" stroke-width="2"/>
+  <circle cx="64" cy="62" r="4.5" fill="var(--sp-text)"/>
+</svg>

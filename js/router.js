@@ -10,6 +10,11 @@
 export const SECTIONS = ["songs", "setlists", "editor", "tools", "chords", "theory", "play", "bank"];
 export const INSTRUMENTS = ["piano", "guitar", "tuner", "metronome"];
 
+/** True when text contains a Sonata share link (`/c/`, `/q/`, `/set/`, `?s=`, or `?share=`). @param {string} text */
+export function isSonataShareUrl(text) {
+  return /(?:^|\s)(?:https?:\/\/\S+?)?(?:\/(?:c|q|set)\/\S+|[?&](?:s|share)=\S+)/i.test(String(text || ""));
+}
+
 /** @param {string} s */
 export function slugify(s) {
   return String(s || "")

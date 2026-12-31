@@ -19,7 +19,12 @@
 html[data-theme="dark"] .sidebar { background: color-mix(in srgb, var(--bg) 70%, #0b0c0f); }
 .side-top { display: flex; align-items: center; justify-content: space-between; gap: 4px; min-width: 0; }
 .brand { display: inline-flex; align-items: center; gap: 10px; padding: 2px 6px; color: var(--text); text-decoration: none; min-width: 0; }
-.brand img { width: 30px; height: 30px; border-radius: 9px; flex: none; box-shadow: 0 2px 8px color-mix(in srgb, var(--accent) 28%, transparent); }
+.brand-mark { width: 30px; height: 30px; border-radius: 9px; flex: none; box-shadow: 0 2px 8px color-mix(in srgb, var(--accent) 28%, transparent); }
+.brand-mark .s-bg { fill: var(--bg); }
+.brand-mark .s-ring { fill: none; stroke: var(--line); stroke-width: 6; }
+.brand-mark .s-ink { fill: var(--text); }
+.brand-mark .s-accent { fill: var(--accent); }
+.brand-mark .s-chord { fill: var(--chord); }
 .wordmark { font-weight: 750; font-size: 19px; letter-spacing: -.03em; }
 .rail-toggle { width: 28px; height: 28px; color: var(--muted); }
 .rail-toggle .icon { width: 16px; height: 16px; transition: transform .18s var(--ease); }
@@ -116,9 +121,11 @@ html[data-theme="dark"] .tab.active { background: color-mix(in srgb, var(--accen
 .tool-card:hover { border-color: var(--line-strong); box-shadow: var(--shadow); transform: translateY(-1px); }
 .tool-card:active { transform: translateY(0); }
 .tool-card-ico {
-  flex: none; display: grid; place-items: center; width: 40px; height: 40px;
+  flex: none; display: grid; place-items: center; width: 44px; height: 44px;
   border-radius: 11px; background: var(--accent-soft); color: var(--accent-strong);
 }
+.tool-card-ico.has-spot { background: var(--surface-2); border: 1px solid var(--line); overflow: hidden; }
+.tool-card-ico img { width: 100%; height: 100%; }
 .tool-card-ico .icon { width: 20px; height: 20px; }
 .tool-card-body { flex: 1; min-width: 0; display: grid; gap: 3px; }
 .tool-card-title { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; font-size: var(--fs-md); font-weight: 650; letter-spacing: -.01em; color: var(--text); line-height: 1.25; }
@@ -157,7 +164,7 @@ html[data-theme="dark"] .tab.active { background: color-mix(in srgb, var(--accen
     background: color-mix(in srgb, var(--surface) 92%, var(--bg));
   }
   .brand { padding: 0; gap: 8px; }
-  .brand img { width: 26px; height: 26px; border-radius: 8px; }
+  .brand-mark { width: 26px; height: 26px; border-radius: 8px; }
   .tabs, .side-recent, .rail-toggle { display: none; }
   .side-foot { margin-left: auto; padding: 0; border: 0; gap: 2px; }
   .account-btn { flex: none; padding: 3px 10px 3px 4px; gap: 7px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); height: 36px; }
@@ -189,7 +196,7 @@ html[data-theme="dark"] .tab.active { background: color-mix(in srgb, var(--accen
 @media (max-width: 640px) {
   :root { --top-h: 46px; --nav-h: 52px; --gutter: 10px; --fs-2xl: calc(18px * var(--ts)); --fs-3xl: calc(18px * var(--ts)); --fs-xl: calc(16px * var(--ts)); }
   .brand { gap: 6px; min-height: 44px; }
-  .brand img { width: 23px; height: 23px; border-radius: 7px; }
+  .brand-mark { width: 23px; height: 23px; border-radius: 7px; }
   .wordmark { font-size: 15px; }
   #helpBtn { display: none; }
   .side-foot .icon-btn { width: 44px; height: 44px; }
@@ -213,7 +220,7 @@ html[data-theme="dark"] .tab.active { background: color-mix(in srgb, var(--accen
   .tools-group-title { font-size: 10.5px; }
   .tools-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
   .tool-card { flex-direction: column; align-items: flex-start; gap: 7px; padding: 10px 11px; border-radius: 12px; }
-  .tool-card-ico { width: 30px; height: 30px; border-radius: 8px; }
+  .tool-card-ico { width: 34px; height: 34px; border-radius: 9px; }
   .tool-card-ico .icon { width: 16px; height: 16px; }
   .tool-card-body { width: 100%; gap: 2px; }
   .tool-card-title { font-size: 12.5px; line-height: 1.25; gap: 4px; }

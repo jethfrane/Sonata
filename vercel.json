@@ -16,7 +16,7 @@
     { "source": "/manifest.json", "destination": "/manifest.webmanifest", "permanent": true },
     { "source": "/icon.png", "destination": "/icons/icon-512.png", "permanent": true },
     { "source": "/icon_dark.png", "destination": "/icons/icon-512.png", "permanent": true },
-    { "source": "/icon_light.png", "destination": "/icons/icon-512.png", "permanent": true }
+    { "source": "/icon_light.png", "destination": "/icons/icon-light-512.png", "permanent": true }
   ],
   "headers": [
     {

@@ -3,24 +3,17 @@ import { $, esc, toast, paintIcons } from "./dom.js";
 import { t } from "./i18n.js";
 import { store } from "./ctx.js";
 import { audio, pluck } from "../audio.js";
-import { detectPitch, noteFromFreq } from "../core/pitch.js";
-import { midiToFreq, pretty, SHARP_NOTES } from "../core/music.js";
+import { detectPitch, TunerTracker, tunerLeds, LED_COUNT } from "../core/pitch.js";
+import { TUNINGS, TUNER_PRESET_IDS, normalizeTuningId } from "../core/tunings.js";
+import { pretty, SHARP_NOTES } from "../core/music.js";
 
-/** @typedef {{ label: string, kind: string, strings: number[] }} Tuning */
+/** @typedef {import("../core/tunings.js").TuningId} TuningId */
+/** @typedef {import("../core/tunings.js").TuningDef} TuningDef */
 
-/** On-card quick tuning presets for studio convenience (no extra scrolling or dropdown). @type {Array<{ id: string, label: string, kind: string, strings: number[] }>} */
-const TUNER_PRESETS = [
-  { id: "guitar", label: "Guitar", kind: "guitar", strings: [64, 59, 55, 50, 45, 40] },
-  { id: "dropd", label: "Drop D", kind: "guitar", strings: [64, 59, 55, 50, 45, 38] },
-  { id: "bass", label: "Bass", kind: "bass", strings: [43, 38, 33, 28] },
-  { id: "uke", label: "Ukulele", kind: "uke", strings: [69, 64, 60, 67] }
-];
+const tracker = new TunerTracker("guitar");
+/** @type {((id: TuningId) => void)|null} */
+let tuningChangeCb = null;
 
-const LED_COUNT = 21; // -50 ct .. 0 ct .. +50 ct (5 ct per LED)
-
-/** @type {Tuning} */
-let tuning = { label: "", kind: "guitar", strings: [64, 59, 55, 50, 45, 40] };
-let activePreset = "guitar";
 /** @type {MediaStream|null} */
 let stream = null;
 /** @type {MediaStreamAudioSourceNode|null} */
@@ -29,26 +22,12 @@ let sourceNode = null;
 let analyser = null;
 /** @type {ReturnType<typeof setInterval>|undefined} */
 let timer;
-/** @type {number[]} */
-let recent = [];
-/** @type {number[]} */
-const scratch = [];
 /** Cached needle element so the 45ms loop never rebuilds the static gauge SVG. @type {SVGGElement|null} */
 let needleEl = null;
 /** Cached LED segments inside the ±50 ct strobe/cent meter bar. @type {HTMLElement[]} */
 let ledEls = [];
-let smoothCents = 0;
 let lastHeard = 0;
-let targetMidi = -1;
-let lockedMidi = -1;
-let lockString = false;
 let enhanced = false;
-
-/** Detect matching quick-preset id for a string array. @param {number[]} strs */
-function detectPreset(strs) {
-  const sig = strs.join(",");
-  return TUNER_PRESETS.find((p) => p.strings.join(",") === sig)?.id || "";
-}
 
 /** Dynamically inject tuning preset pills, ±50 ct LED cent bar, and Lock string toggle without breaking index.html IDs. */
 function enhanceTunerUI() {
@@ -62,21 +41,19 @@ function enhanceTunerUI() {
   presetRow.className = "tuner-presets";
   presetRow.setAttribute("role", "group");
   presetRow.setAttribute("aria-label", t("tuningPresets", "Tuning presets"));
-  presetRow.innerHTML = TUNER_PRESETS.map((p) =>
-    `<button type="button" class="chip tuner-preset" data-tuner-preset="${p.id}" aria-pressed="${p.id === activePreset}">${esc(p.label)}</button>`
-  ).join("");
+  presetRow.innerHTML = TUNER_PRESET_IDS.map((id) => {
+    const p = TUNINGS[id];
+    return `<button type="button" class="chip tuner-preset" data-tuner-preset="${p.id}" aria-pressed="${p.id === tracker.tuningId}">${esc(p.label)}</button>`;
+  }).join("");
   presetRow.addEventListener("click", (e) => {
     const btn = /** @type {HTMLElement|null} */ (/** @type {HTMLElement} */ (e.target).closest("[data-tuner-preset]"));
-    if (!btn) return;
-    const found = TUNER_PRESETS.find((p) => p.id === btn.dataset.tunerPreset);
-    if (!found) return;
-    activePreset = found.id;
-    tuning = { label: found.label, kind: found.kind, strings: [...found.strings] };
-    lockedMidi = -1;
-    targetMidi = -1;
+    if (!btn || !btn.dataset.tunerPreset) return;
+    const nextId = normalizeTuningId(btn.dataset.tunerPreset);
+    tracker.setTuning(nextId);
     syncPresetPills();
     renderTunerStrings();
     syncLockBtn();
+    tuningChangeCb?.(tracker.tuningId);
   });
   host.insertBefore(presetRow, host.firstChild);
 
@@ -107,12 +84,7 @@ function enhanceTunerUI() {
     lockBtn.setAttribute("aria-pressed", "false");
     lockBtn.textContent = t("lockString", "Lock string");
     lockBtn.addEventListener("click", () => {
-      lockString = !lockString;
-      if (lockString) {
-        lockedMidi = targetMidi >= 0 ? targetMidi : tuning.strings[tuning.strings.length - 1];
-      } else {
-        lockedMidi = -1;
-      }
+      tracker.setLock(!tracker.lockString);
       syncLockBtn();
       renderTunerStrings();
     });
@@ -123,7 +95,7 @@ function enhanceTunerUI() {
 function syncPresetPills() {
   document.querySelectorAll("#tuner .tuner-preset").forEach((el) => {
     const btn = /** @type {HTMLButtonElement} */ (el);
-    const on = btn.dataset.tunerPreset === activePreset;
+    const on = btn.dataset.tunerPreset === tracker.tuningId;
     btn.classList.toggle("on", on);
     btn.setAttribute("aria-pressed", String(on));
   });
@@ -132,45 +104,41 @@ function syncPresetPills() {
 function syncLockBtn() {
   const btn = /** @type {HTMLButtonElement|null} */ (document.getElementById("tunerLockBtn"));
   if (!btn) return;
-  btn.classList.toggle("on", lockString);
-  btn.setAttribute("aria-pressed", String(lockString));
-  if (lockString && lockedMidi >= 0) {
-    const lbl = `${pretty(SHARP_NOTES[lockedMidi % 12])}${Math.floor(lockedMidi / 12) - 1}`;
+  btn.classList.toggle("on", tracker.lockString);
+  btn.setAttribute("aria-pressed", String(tracker.lockString));
+  if (tracker.lockString && tracker.lockedMidi >= 0) {
+    const lbl = `${pretty(SHARP_NOTES[tracker.lockedMidi % 12])}${Math.floor(tracker.lockedMidi / 12) - 1}`;
     btn.textContent = `${t("lockedTo", "Locked")}: ${lbl}`;
   } else {
     btn.textContent = t("lockString", "Lock string");
   }
 }
 
-/** Light the ±50 ct LED bar transitioning amber/copper -> teal/green inside ±3 ct. @param {number|null} cents */
-function updateLedBar(cents) {
+/** Paint the 21-LED ±50 ct bar from pure TunerTracker LED descriptors. @param {ReturnType<typeof tunerLeds>|null} leds @param {boolean} [good] */
+function paintLedBar(leds, good = false) {
   if (!ledEls.length) return;
   const bar = document.getElementById("tunerLedBar");
-  if (cents === null) {
+  if (!leds) {
     bar?.classList.remove("live", "good");
     for (const el of ledEls) el.className = `tuner-led${el.dataset.ct === "0" ? " zero" : ""}`;
     return;
   }
-  const clamped = Math.max(-50, Math.min(50, cents));
-  const abs = Math.abs(clamped);
-  const locked = abs <= 3;
   bar?.classList.add("live");
-  bar?.classList.toggle("good", locked);
-  const activeIdx = Math.round((clamped + 50) / 5);
-  for (let i = 0; i < ledEls.length; i++) {
-    const ct = (i - 10) * 5;
-    const isZero = ct === 0;
-    const on = locked ? (i === 10 || (abs >= 2 && Math.abs(i - 10) === 0)) : (i === activeIdx || (i > Math.min(10, activeIdx) && i < Math.max(10, activeIdx)));
-    let zone = "far";
-    if (locked || isZero) zone = "ok";
-    else if (Math.abs(ct) <= 15) zone = "near";
-    ledEls[i].className = `tuner-led${isZero ? " zero" : ""}${on ? ` on ${locked ? "ok" : zone}` : ""}`;
+  bar?.classList.toggle("good", good);
+  for (let i = 0; i < ledEls.length && i < leds.length; i++) {
+    const led = leds[i];
+    ledEls[i].className = `tuner-led${led.isZero ? " zero" : ""}${led.on ? ` on ${led.zone}` : ""}`;
   }
 }
 
-export function initTuner(/** @type {Tuning} */ tun) {
-  tuning = tun;
-  activePreset = detectPreset(tun.strings);
+/**
+ * Initialize the Tuner panel and bind optional bidirectional tuning sync back to Fretboard.
+ * @param {TuningId|TuningDef|string} tun
+ * @param {{ onTuningChange?: (id: TuningId) => void }} [opts]
+ */
+export function initTuner(tun, opts = {}) {
+  tracker.setTuning(tun);
+  tuningChangeCb = opts.onTuningChange || null;
   enhanceTunerUI();
   const a4 = /** @type {HTMLInputElement} */ ($("a4Input"));
   a4.value = String(store.settings.a4);
@@ -185,29 +153,24 @@ export function initTuner(/** @type {Tuning} */ tun) {
     const b = /** @type {HTMLElement|null} */ (/** @type {HTMLElement} */ (e.target).closest("[data-midi]"));
     if (!b) return;
     const m = Number(b.dataset.midi);
-    if (lockString) {
-      lockedMidi = m;
-      targetMidi = m;
+    if (tracker.lockString) {
+      tracker.setLock(true, m);
       syncLockBtn();
       renderTunerStrings();
     }
-    pluck(m, /** @type {any} */ (tuning.kind === "uke" ? "uke" : tuning.kind === "bass" ? "bass" : "guitar"), 0.9);
+    pluck(m, tracker.tuning.kind, 0.9);
   });
   document.addEventListener("visibilitychange", () => { if (document.hidden) stopTuner(); });
   syncPresetPills();
   syncLockBtn();
   drawGauge(null);
-  updateLedBar(null);
+  paintLedBar(null);
   renderTunerStrings();
 }
 
-/** @param {Tuning} tun */
+/** Sync Tuner tuning from Fretboard `#tuningSelect`. @param {TuningId|TuningDef|string} tun */
 export function setTuning(tun) {
-  tuning = tun;
-  activePreset = detectPreset(tun.strings);
-  if (lockString && !tun.strings.includes(lockedMidi)) {
-    lockedMidi = tun.strings[tun.strings.length - 1];
-  }
+  tracker.setTuning(tun);
   syncPresetPills();
   syncLockBtn();
   renderTunerStrings();
@@ -216,10 +179,10 @@ export function setTuning(tun) {
 export function renderTunerStrings() {
   const host = $("tunerStrings");
   if (!host) return;
-  const activeMidi = lockString && lockedMidi >= 0 ? lockedMidi : targetMidi;
-  host.innerHTML = [...tuning.strings].reverse().map((m) => {
+  const activeMidi = tracker.lockString && tracker.lockedMidi >= 0 ? tracker.lockedMidi : tracker.targetMidi;
+  host.innerHTML = tracker.tuning.strings.map((m) => {
     const name = SHARP_NOTES[m % 12];
-    const isLocked = lockString && m === lockedMidi;
+    const isLocked = tracker.lockString && m === tracker.lockedMidi;
     return `<button type="button" class="string-btn${m === activeMidi ? " target" : ""}${isLocked ? " locked" : ""}" data-midi="${m}" aria-pressed="${m === activeMidi}"><strong>${esc(pretty(name))}</strong><small>${Math.floor(m / 12) - 1}</small></button>`;
   }).join("");
 }
@@ -255,7 +218,6 @@ async function startTuner() {
   starting = false;
   if (mine !== session) { got.getTracks().forEach((tr) => tr.stop()); return; }
   stream = got;
-  // A call, an unplugged headset or the system can take the microphone away mid-tune.
   got.getAudioTracks().forEach((tr) => tr.addEventListener("ended", () => { if (stream === got) { stopTuner(); toast(t("micLost", "The microphone stopped. Tap Start to tune again."), "info", { ms: 4000 }); } }));
   clearInterval(timer);
   sourceNode?.disconnect();
@@ -265,14 +227,14 @@ async function startTuner() {
   analyser.fftSize = 4096;
   sourceNode.connect(analyser);
   const buf = new Float32Array(analyser.fftSize);
-  recent = [];
+  tracker.reset();
   $("tuner").classList.add("live");
   setButton(true);
   $("tunerDetail").textContent = t("listening", "Listening…");
   timer = setInterval(() => {
     if (!analyser) return;
     analyser.getFloatTimeDomainData(buf);
-    const r = detectPitch(buf, ac.sampleRate, { minFreq: tuning.kind === "bass" ? 28 : 55, maxFreq: 1400 });
+    const r = detectPitch(buf, ac.sampleRate, { minFreq: tracker.tuning.kind === "bass" ? 28 : 55, maxFreq: 1400 });
     if (r && r.clarity > 0.75) { lastHeard = performance.now(); idleShown = false; update(r.freq); }
     else if (!idleShown && performance.now() - lastHeard > 1200) idle();
   }, 45);
@@ -291,7 +253,7 @@ export function stopTuner() {
   analyser = null;
   stream?.getTracks().forEach((tr) => tr.stop());
   stream = null;
-  targetMidi = -1;
+  tracker.reset();
   $("tuner")?.classList.remove("live", "good");
   setButton(false);
   idle(t("tunerIdle", "Tap Start and play one string."));
@@ -310,56 +272,29 @@ function setButton(on) {
 /** @param {string} [text] */
 function idle(text) {
   idleShown = true;
-  recent = [];
+  tracker.reset();
   $("tunerNote").textContent = "—";
   $("tunerNote").className = "tuner-note";
   $("tunerDetail").textContent = text || t("listening", "Listening…");
   $("tuner").classList.remove("good");
   drawGauge(null);
-  updateLedBar(null);
+  paintLedBar(null);
 }
 
 /** @param {number} freq */
 function update(freq) {
-  recent.push(freq);
-  if (recent.length > 5) recent.shift();
-  scratch.length = recent.length;
-  for (let i = 0; i < recent.length; i++) scratch[i] = recent[i];
-  scratch.sort((a, b) => a - b);
-  const med = scratch[Math.floor(scratch.length / 2)];
-  const a4 = store.settings.a4;
-  // Lock string pins the target pitch in noisy rooms; otherwise snap to nearest open string when close.
-  let chosen = -1;
-  let nearCents = 999;
-  if (lockString && lockedMidi >= 0) {
-    chosen = lockedMidi;
-    nearCents = 1200 * Math.log2(med / midiToFreq(chosen, a4));
-  } else {
-    const nearest = tuning.strings.reduce((best, m) => (Math.abs(Math.log2(med / midiToFreq(m, a4))) < Math.abs(Math.log2(med / midiToFreq(best, a4))) ? m : best), tuning.strings[0]);
-    const diff = 1200 * Math.log2(med / midiToFreq(nearest, a4));
-    if (Math.abs(diff) < 120) {
-      chosen = nearest;
-      nearCents = diff;
-    }
-  }
-  const n = noteFromFreq(med, a4);
-  const useTarget = chosen >= 0;
-  const cents = useTarget ? nearCents : n.cents;
-  // Smooth weighted needle damping (stable without sluggish lag)
-  smoothCents = recent.length < 2 ? cents : smoothCents * 0.72 + cents * 0.28;
-  const c = Math.round(smoothCents);
-  const shown = useTarget ? { name: SHARP_NOTES[chosen % 12], octave: Math.floor(chosen / 12) - 1 } : n;
-  const newTarget = useTarget ? chosen : -1;
-  if (newTarget !== targetMidi) { targetMidi = newTarget; renderTunerStrings(); }
-  const good = Math.abs(c) <= 3;
-  $("tunerNote").innerHTML = `${esc(pretty(shown.name))}<sub>${shown.octave}</sub>`;
-  $("tunerNote").className = `tuner-note${good ? " good" : ""}`;
-  $("tuner").classList.toggle("good", good);
-  const signed = `${c > 0 ? "+" : ""}${c} ct`;
-  const hint = good ? t("inTune", "In tune") : c < 0 ? t("tooLow", "Low · tighten") : t("tooHigh", "High · loosen");
-  $("tunerDetail").textContent = `${signed} · ${med.toFixed(1)} Hz · ${hint}`;
-  drawGauge(c);
-  updateLedBar(smoothCents);
+  const prevTarget = tracker.targetMidi;
+  const reading = tracker.feed(freq, store.settings.a4);
+  if (!reading) return;
+  if (reading.targetMidi !== prevTarget) renderTunerStrings();
+  $("tunerNote").innerHTML = `${esc(pretty(reading.name))}<sub>${reading.octave}</sub>`;
+  $("tunerNote").className = `tuner-note${reading.good ? " good" : ""}`;
+  $("tuner").classList.toggle("good", reading.good);
+  const signed = `${reading.cents > 0 ? "+" : ""}${reading.cents} ct`;
+  const hint = reading.good ? t("inTune", "In tune") : reading.direction === "low" ? t("tooLow", "Low · tighten") : t("tooHigh", "High · loosen");
+  $("tunerDetail").textContent = `${signed} · ${reading.freq.toFixed(1)} Hz · ${hint}`;
+  drawGauge(reading.cents);
+  paintLedBar(reading.leds, reading.good);
 }
 
 /** @param {number|null} cents */

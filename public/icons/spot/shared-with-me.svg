@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none" role="img" aria-label="Shared With Me">
+  <style>
+    :root {
+      --sp-surface: var(--surface, #FFFFFF);
+      --sp-surface2: var(--surface-2, #EFECE5);
+      --sp-line: var(--line, #E0DDD4);
+      --sp-line-strong: var(--line-strong, #C9C4B8);
+      --sp-text: var(--text, #17181A);
+      --sp-text2: var(--text-2, #34373D);
+      --sp-muted: var(--muted, #5A5E66);
+      --sp-accent: var(--accent, #0D6B5F);
+      --sp-accent-soft: var(--accent-soft, #E6F3F1);
+      --sp-chord: var(--chord, #B4430E);
+      --sp-board: #23201E;
+      --sp-nut: #EFECE5;
+      --sp-fret: #8F8B84;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --sp-surface: var(--surface, #191B1F);
+        --sp-surface2: var(--surface-2, #22252A);
+        --sp-line: var(--line, #2B2E35);
+        --sp-line-strong: var(--line-strong, #3C404A);
+        --sp-text: var(--text, #ECEEF2);
+        --sp-text2: var(--text-2, #C7CBD4);
+        --sp-muted: var(--muted, #9BA1AE);
+        --sp-accent: var(--accent, #4AC7B5);
+        --sp-accent-soft: var(--accent-soft, rgba(74, 199, 181, 0.16));
+        --sp-chord: var(--chord, #F5AD4C);
+        --sp-board: #1B1D22;
+        --sp-nut: #C9C4B8;
+        --sp-fret: #5A5E66;
+      }
+    }
+  </style>
+  <!-- Soft teal halo -->
+  <circle cx="64" cy="64" r="46" fill="var(--sp-accent-soft)"/>
+  <!-- Back chart card -->
+  <rect x="20" y="28" width="52" height="58" rx="9" fill="var(--sp-surface)" stroke="var(--sp-line)" stroke-width="2.2"/>
+  <rect x="29" y="40" width="12" height="4" rx="2" fill="var(--sp-chord)"/>
+  <rect x="29" y="48" width="32" height="2.8" rx="1.4" fill="var(--sp-muted)"/>
+  <rect x="29" y="57" width="10" height="4" rx="2" fill="var(--sp-chord)"/>
+  <rect x="29" y="65" width="28" height="2.8" rx="1.4" fill="var(--sp-muted)"/>
+  <!-- Front chart card -->
+  <rect x="56" y="42" width="52" height="58" rx="9" fill="var(--sp-surface)" stroke="var(--sp-line)" stroke-width="2.2"/>
+  <!-- Copper shared band corner fold -->
+  <path d="M 94 42 L 108 56 L 98 56 C 95.8 56 94 54.2 94 52 Z" fill="var(--sp-chord)"/>
+  <rect x="65" y="57" width="13" height="4" rx="2" fill="var(--sp-chord)"/>
+  <rect x="65" y="65" width="32" height="2.8" rx="1.4" fill="var(--sp-text2)"/>
+  <rect x="65" y="75" width="11" height="4" rx="2" fill="var(--sp-chord)"/>
+  <rect x="82" y="75" width="10" height="4" rx="2" fill="var(--sp-chord)"/>
+  <rect x="65" y="83" width="28" height="2.8" rx="1.4" fill="var(--sp-text2)"/>
+  <!-- Circular teal link arcs -->
+  <path d="M 46 24 A 40 40 0 0 1 97 34" stroke="var(--sp-accent)" stroke-width="3" stroke-linecap="round"/>
+  <path d="M 90 34 L 98 35 L 96 27" stroke="var(--sp-accent)" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M 82 104 A 40 40 0 0 1 31 94" stroke="var(--sp-accent)" stroke-width="3" stroke-linecap="round"/>
+  <path d="M 38 94 L 30 93 L 32 101" stroke="var(--sp-accent)" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

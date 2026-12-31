@@ -7,6 +7,7 @@ import zlib from "node:zlib";
 import { loadBank } from "./bank.js";
 import { loadSet } from "./set.js";
 import { BRAND_CONFIG } from "../js/core/brand.js";
+import { fromCompact, fromBase32, MAX_LINK, MAX_JSON } from "../js/core/share.js";
 
 const ORIGIN = BRAND_CONFIG.origin;
 /** One preview image per kind of page (public/og/*.png, made by tests/og.mjs). */
@@ -31,25 +32,13 @@ let template = "";
 const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const clip = (s, n) => (s.length > n ? s.slice(0, n - 1).trimEnd() + "…" : s);
 
-// Caps match js/core/share.js: a crafted ?s= value can't make the function inflate gigabytes.
-const MAX_LINK = 64 * 1024;
-const MAX_JSON = 2 * 1024 * 1024;
-
-/** v4/v5/v6/v7 links are positional arrays. */
-function fromCompact(v) {
-  if (!Array.isArray(v)) return v;
-  if (v[0] === 4 || v[0] === 6) return { t: v[1], b: v[2], k: v[3], a: v[6] };
-  if (v[0] === 5 || v[0] === 7) return { type: "set", t: v[1], s: Array.isArray(v[4]) ? v[4] : [] };
-  return null;
-}
-
 function inflate(bytes) {
   try { return zlib.inflateRawSync(bytes, { maxOutputLength: MAX_JSON }).toString("utf8"); } catch { return bytes.length <= MAX_JSON ? bytes.toString("utf8") : "{}"; }
 }
 
 function decodeShare(value) {
   try {
-    if (String(value).length > MAX_LINK) return null;
+    if (!value || String(value).length > MAX_LINK) return null;
     const bytes = Buffer.from(String(value).replace(/-/g, "+").replace(/_/g, "/"), "base64");
     return fromCompact(JSON.parse(inflate(bytes).replace(/^v\d\./, "")));
   } catch { return null; }
@@ -58,18 +47,27 @@ function decodeShare(value) {
 /** The /q/<BASE32> form used in QR codes. */
 function decodeQr(value) {
   try {
-    if (String(value).length > MAX_LINK) return null;
-    const A = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
-    const clean = String(value).toUpperCase().replace(/[^A-Z2-7]/g, "");
-    const out = []; let bits = 0, v = 0;
-    for (const ch of clean) { v = ((v << 5) | A.indexOf(ch)) & 0xffff; bits += 5; if (bits >= 8) { out.push((v >>> (bits - 8)) & 255); bits -= 8; } }
-    return fromCompact(JSON.parse(inflate(Buffer.from(out))));
+    if (!value || String(value).length > MAX_LINK) return null;
+    return fromCompact(JSON.parse(inflate(Buffer.from(fromBase32(value)))));
   } catch { return null; }
 }
 
-/** Title and description for a shared song or setlist. */
+/** Title and description for a shared song, setlist, or click track. */
 function sharedInfo(d) {
-  if (!d || typeof d.t !== "string") return null;
+  if (!d || typeof d !== "object") return null;
+  if (d.type === "clicktrack") {
+    const name = clip(String(d.name || "Click Track"), 55);
+    const bpm = Number(d.bpm) || 90;
+    const sig = String(d.sig || "4/4");
+    const n = Array.isArray(d.sections) ? d.sections.length : 0;
+    return {
+      title: `${name} · ${bpm} BPM Click Track`,
+      desc: `${bpm} BPM (${sig})${n ? ` · ${n} ${n === 1 ? "section" : "sections"}` : ""}. Open in Sonata to play along with MD cues, count-in, and IEM click split.`,
+      robots: true,
+      image: og("metronome")
+    };
+  }
+  if (typeof d.t !== "string") return null;
   if (d.type === "set") return { title: `${clip(d.t, 60)} · Setlist`, desc: `A setlist of ${Array.isArray(d.s) ? d.s.length : 0} songs. Open it in Sonata to see the charts, transpose and present.`, robots: true, image: og("setlist") };
   const k = typeof d.k === "string" ? d.k : "";
   const bits = [d.a ? `by ${clip(String(d.a), 40)}` : "", k ? `in ${clip(k.split(":")[0], 8)}${k.endsWith("minor") ? "m" : ""}` : ""].filter(Boolean).join(" ");

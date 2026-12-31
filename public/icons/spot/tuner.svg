@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none" role="img" aria-label="Chromatic Tuner">
+  <style>
+    :root {
+      --sp-surface: var(--surface, #FFFFFF);
+      --sp-surface2: var(--surface-2, #EFECE5);
+      --sp-line: var(--line, #E0DDD4);
+      --sp-line-strong: var(--line-strong, #C9C4B8);
+      --sp-text: var(--text, #17181A);
+      --sp-text2: var(--text-2, #34373D);
+      --sp-muted: var(--muted, #5A5E66);
+      --sp-accent: var(--accent, #0D6B5F);
+      --sp-accent-soft: var(--accent-soft, #E6F3F1);
+      --sp-chord: var(--chord, #B4430E);
+      --sp-board: #23201E;
+      --sp-nut: #EFECE5;
+      --sp-fret: #8F8B84;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --sp-surface: var(--surface, #191B1F);
+        --sp-surface2: var(--surface-2, #22252A);
+        --sp-line: var(--line, #2B2E35);
+        --sp-line-strong: var(--line-strong, #3C404A);
+        --sp-text: var(--text, #ECEEF2);
+        --sp-text2: var(--text-2, #C7CBD4);
+        --sp-muted: var(--muted, #9BA1AE);
+        --sp-accent: var(--accent, #4AC7B5);
+        --sp-accent-soft: var(--accent-soft, rgba(74, 199, 181, 0.16));
+        --sp-chord: var(--chord, #F5AD4C);
+        --sp-board: #1B1D22;
+        --sp-nut: #C9C4B8;
+        --sp-fret: #5A5E66;
+      }
+    }
+  </style>
+  <!-- Semi-circular dial housing -->
+  <path d="M 14 90 A 50 50 0 0 1 114 90 L 114 96 C 114 98.2 112.2 100 110 100 H 18 C 15.8 100 14 98.2 14 96 Z" fill="var(--sp-surface)" stroke="var(--sp-line)" stroke-width="2.5"/>
+  <!-- Sweet-spot wedge -->
+  <path d="M 64 89 L 51 41.7 A 50 50 0 0 1 77 41.7 Z" fill="var(--sp-accent-soft)"/>
+  <!-- Inner subtle guide arc -->
+  <path d="M 28 90 A 36 36 0 0 1 100 90" stroke="var(--sp-line)" stroke-width="1.8"/>
+  <!-- Precision radial tick marks -->
+  <g stroke-linecap="round">
+    <line x1="21" y1="88" x2="27" y2="88" stroke="var(--sp-text)" stroke-width="2.2"/>
+    <line x1="24" y1="74" x2="29.5" y2="76" stroke="var(--sp-line-strong)" stroke-width="1.8"/>
+    <line x1="31" y1="62" x2="35.8" y2="65.5" stroke="var(--sp-text)" stroke-width="2.2"/>
+    <line x1="41" y1="52" x2="44.8" y2="56.8" stroke="var(--sp-line-strong)" stroke-width="1.8"/>
+    <line x1="52" y1="46" x2="54.2" y2="51.6" stroke="var(--sp-line-strong)" stroke-width="1.8"/>
+    <line x1="76" y1="46" x2="73.8" y2="51.6" stroke="var(--sp-line-strong)" stroke-width="1.8"/>
+    <line x1="87" y1="52" x2="83.2" y2="56.8" stroke="var(--sp-line-strong)" stroke-width="1.8"/>
+    <line x1="97" y1="62" x2="92.2" y2="65.5" stroke="var(--sp-text)" stroke-width="2.2"/>
+    <line x1="104" y1="74" x2="98.5" y2="76" stroke="var(--sp-line-strong)" stroke-width="1.8"/>
+    <line x1="107" y1="88" x2="101" y2="88" stroke="var(--sp-text)" stroke-width="2.2"/>
+  </g>
+  <!-- Bold Deep Studio Teal center target notch -->
+  <path d="M 60.5 40 H 67.5 L 65.5 51 H 62.5 Z" fill="var(--sp-accent)"/>
+  <!-- Sharp Warm Studio Copper needle pointing dead center -->
+  <path d="M 64 53 L 67.2 88 H 60.8 Z" fill="var(--sp-chord)"/>
+  <!-- Pivot hub -->
+  <circle cx="64" cy="89" r="6.5" fill="var(--sp-text)"/>
+  <circle cx="64" cy="89" r="2.2" fill="var(--sp-surface)"/>
+</svg>
