@@ -2,6 +2,15 @@
 
 All notable changes to **Sonata** are documented here, following [Semantic Versioning](https://semver.org/).
 
+## [8.1.0] - 2026-12-31
+
+### Added & Improved
+- **Non-Purple Studio Color System & Carbon App Icon (`css/tokens.css`, `public/icons/`, `public/og/`)**: Replaced indigo/purple with Warm Sheet Paper (`#F7F5F0`), Studio Carbon (`#121316`), Deep Studio Teal (`#0D6B5F` light / `#4AC7B5` dark) for controls, and Studio Copper (`#B4430E` light / `#F5AD4C` dark) for chords. Regenerated app icons and OG previews.
+- **Direct Clickable Chords in Chart View (`js/ui/chord-hear.js`, `js/ui/editor.js`, `js/ui/stage.js`, `js/ui/library.js`, `js/ui/bank.js`)**: Single-tapping any chord plays realistic Acoustic Guitar, Piano, or Ukulele audio immediately (with a `.ch.ringing` pulse and `#chartVoiceBtn` switcher) without opening a popup. Long-press (450 ms) or right-click opens the chord diagram sheet.
+- **Unified Studio Fretboard & 5-Box Pentatonics (`/play/guitar`, `js/ui/play.js`, `js/core/scales.js`)**: Merged duplicate scale screens into one Studio Fretboard featuring Major Pentatonic, Minor Pentatonic (5 playable box shapes + Full Neck), Blues, Major/Minor & Modes, `Notes | Degrees` toggle, `▶ Play scale`, accurate minor-mode flat spelling (e.g., `B♭` in G Minor Pentatonic), and relative scale jumps. `/tools/scales` redirects to `/play/guitar` and `/play/drums` redirects to `/play/metronome`.
+- **Zero-DB `/c/` Shortlinks & Single-Song Drive Live Links (`js/core/share.js`, `js/ui/liveset.js`, `api/page.js`)**: Added dictionary-packed `/c/<payload>` URLs (~35–45% shorter, backward-compatible with `?s=`, `/share/`, and `/q/`) plus 1-tap ~50-char Google Drive live links (`/set/<driveId>`) for single songs.
+- **44px Mobile Ergonomics, Scroll-Jump Fix & Cleanup (`css/shell.css`, `css/views.css`, `js/ui/editor.js`, `js/ui/backup.js`)**: Simplified mobile header actions into `>=44×44px` controls + clean `More` menus, added mobile chord-tap micro-hint, fixed redundant `setPane()` scroll shift and hidden-mirror `autosize()` caret drift on iOS WebKit & Chromium, removed non-AI sparkle icons, moved Developer/MCP docs into collapsed `<details id="aiMcpCard">`, and lazy-loaded `chord-hear` on first chord tap (`50.2 kB` first-load JS gzip, `18.8 kB` CSS gzip).
+
 ## [7.11.0] - 2026-12-30
 
 ### Added & Improved

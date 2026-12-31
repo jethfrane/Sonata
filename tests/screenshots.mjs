@@ -60,6 +60,10 @@ await page.click('[data-key-mode="minor"]'); await page.waitForTimeout(200);
 await page.click("#kfUseSong"); await page.waitForTimeout(300);
 await shot(page, "desktop-theory.png"); await ctx.close();
 
+({ ctx, page } = await open(desk, "light", "/play/guitar"));
+await page.locator('[data-role="fb-pos"][data-pos="1"]').click().catch(() => {}); await page.waitForTimeout(300);
+await shot(page, "desktop-fretboard.png"); await ctx.close();
+
 ({ ctx, page } = await open(desk, "light", "/play/piano"));
 await page.locator("#pianoPlayer [data-chord]").first().click().catch(() => {}); await page.waitForTimeout(300);
 await shot(page, "desktop-play.png"); await ctx.close();
@@ -73,7 +77,8 @@ await page.click("#shareSongBtn"); await page.waitForTimeout(600);
 await shot(page, "desktop-share.png"); await ctx.close();
 
 ({ ctx, page } = await open(phone, "light", "/editor"));
-await page.click('[data-pane="preview"]'); await page.waitForTimeout(300);
+await page.click('[data-pane="preview"]'); await page.waitForTimeout(200);
+await page.evaluate(() => window.scrollTo(0, 0)); await page.waitForTimeout(200);
 await shot(page, "phone-chart.png"); await ctx.close();
 
 ({ ctx, page } = await open(phone, "dark", "/songs"));

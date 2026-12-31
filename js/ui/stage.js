@@ -8,7 +8,7 @@ import { buildLines, linesToHtml } from "../core/chart.js";
 import { keyShort, pretty } from "../core/music.js";
 import { syncMetroButton, initMetronome } from "./metronome.js";
 import { stepSetlist } from "./editor.js";
-import { openSongSwitcher, openKeySheet } from "./sheets-lazy.js";
+import { openSongSwitcher, openKeySheet, openChordSheet, chordHearModule } from "./sheets-lazy.js";
 
 const THEMES = ["stage", "dark", "amber", "light"];
 const THEME_LBL = /** @type {Record<string, [string, string]>} */ ({
@@ -59,12 +59,16 @@ export function initStage() {
     if (btn) { const a = `${t("stageColors", "Stage colors")}: ${name}`; btn.setAttribute("aria-label", a); btn.title = a; }
     store.changed("settings");
   });
+  chordHearModule().then((m) => m?.bindChordTaps($("stageChart"), {
+    canPlay: () => mode === "chords" || mode === "chords-only",
+    onDiagram: (name) => openChordSheet(name)
+  }));
   // Tap the chart to show or hide the controls; scrolling by hand pauses auto-scroll.
   let downY = 0, moved = false;
   scroller().addEventListener("pointerdown", (e) => { downY = e.clientY; moved = false; pausedUntil = performance.now() + 1500; });
   scroller().addEventListener("pointermove", (e) => { if (Math.abs(e.clientY - downY) > 8) moved = true; });
   scroller().addEventListener("pointerup", (e) => {
-    if (moved || /** @type {HTMLElement} */ (e.target).closest("button,select,input,a")) return;
+    if (moved || /** @type {HTMLElement} */ (e.target).closest("button,select,input,a,.ch")) return;
     stage().classList.toggle("chrome-hidden");
   });
   scroller().addEventListener("wheel", () => { pausedUntil = performance.now() + 1500; }, { passive: true });

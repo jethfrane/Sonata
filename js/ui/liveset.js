@@ -13,6 +13,29 @@ import { openImportSet } from "./sheets-lazy.js";
 /** Short, clean live setlist link (/set/<id>) for easy sharing and crisp OG link previews. @param {string} id @param {string} [_title] */
 export const liveSetUrl = (id, _title = "") => `${location.origin}/set/${id}`;
 
+/**
+ * Publish a single song as a ~50-char live link (/set/<driveId>) backed by the user's Google Drive.
+ * @param {import("../core/store.js").Song} song
+ * @returns {Promise<string>}
+ */
+export async function publishLiveSong(song) {
+  const d = await app.loadDrive();
+  if (d && (!d.token || !d.tokenValid())) await d.signIn();
+  if (!d || !d.token || !d.tokenValid()) {
+    toast(d?.error || t("liveNeedsDrive", "Sign in with Google first. A live link is shared from your own Drive."), d?.error ? "error" : "info", { ms: 6000 });
+    return "";
+  }
+  const pseudoSet = { title: song.title || "Song", description: song.description || "", links: song.links || [] };
+  const existingId = String(/** @type {any} */ (song).liveId || "");
+  const r = await d.publishBank(buildSetFile(pseudoSet, [song]), existingId, `sonata_song_${bankSlug(song.title) || "live"}.json`);
+  if (!r.ok) {
+    toast(t("livePublishFailed", "Couldn't publish the live link. Please try again."), "error", { ms: 5000 });
+    return "";
+  }
+  if (existingId !== r.id) store.update(song, /** @type {any} */ ({ liveId: r.id }));
+  return liveSetUrl(r.id, song.title);
+}
+
 /** What was last published for each setlist, to skip uploads when nothing changed. @type {Map<string, string>} */
 const published = new Map();
 /** @param {import("../core/store.js").Setlist} set */

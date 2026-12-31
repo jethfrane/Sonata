@@ -17,6 +17,17 @@ const FIL = {
   playScale: "I-play ang scale",
   formulaLabel: "Pormula",
   tryItOver: "Subukan sa:",
+  chordSound: "Tunog ng chord",
+  fullNeck: "Buong neck",
+  boxLabel: "Box",
+  posLabel: "Pos",
+  fretboardAndScales: "Fretboard at Mga Scale",
+  newBtn: "Bago",
+  shortLiveLink: "Maikling live link",
+  shortLiveSongIntro: "I-save sa Google Drive para sa maikling ~50-character link na laging updated.",
+  makeShortLink: "Gumawa ng maikling link",
+  shortLinkCopied: "Nakopya ang maikling live link.",
+  devMcpSummary: "Developer at MCP integration",
   cheatSheet: "Cheat sheet",
   cheatSheetTitle: "Maikling cheat sheet",
   cheatSheetHint: "1-pahinang chords-only na listahan ng setlist",
@@ -845,7 +856,8 @@ const FIL = {
   exactDupBadge: "Eksaktong duplicate",
   versionConflictBadge: "Conflict sa bersyon / areglo",
   similarSongExists: "May ibang bersyon ng “{t}” sa library mo.",
-  compareVersions: "Ihambing"
+  compareVersions: "Ihambing",
+  tapChordHint: "Tapik ang chord para marinig · Diinan para sa hugis"
 };
 
 export default FIL;

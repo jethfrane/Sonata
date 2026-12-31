@@ -9,7 +9,7 @@ import { contentHash } from "../core/title-norm.js";
  * @typedef {import("../core/store.js").Setlist} Setlist
  * @typedef {import("../core/store.js").SetlistItem} SetlistItem
  * @typedef {import("../core/music.js").Key} Key
- * @typedef {"songs"|"editor"|"tools"|"scales"|"chords"|"theory"|"play"|"bank"} View
+ * @typedef {"songs"|"editor"|"tools"|"chords"|"theory"|"play"|"bank"} View
  */
 
 /** The browser's storage, or memory-only storage when the browser blocks it (private or strict modes). */

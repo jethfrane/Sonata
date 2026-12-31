@@ -41,9 +41,9 @@ export function initMetronome() {
   };
   $("bpmDown").addEventListener("click", () => setBpm(metronome.bpm - 1));
   $("bpmUp").addEventListener("click", () => setBpm(metronome.bpm + 1));
-  $("drumBpmDown").addEventListener("click", () => setBpm(metronome.bpm - 1));
-  $("drumBpmUp").addEventListener("click", () => setBpm(metronome.bpm + 1));
-  $("drumBpm").addEventListener("change", (e) => setBpm(Number(/** @type {HTMLInputElement} */ (e.target).value)));
+  $("drumBpmDown")?.addEventListener("click", () => setBpm(metronome.bpm - 1));
+  $("drumBpmUp")?.addEventListener("click", () => setBpm(metronome.bpm + 1));
+  $("drumBpm")?.addEventListener("change", (e) => setBpm(Number(/** @type {HTMLInputElement} */ (e.target).value)));
   $("bpmRange").addEventListener("input", (e) => setBpm(Number(/** @type {HTMLInputElement} */ (e.target).value)));
   $("bpmInput").addEventListener("change", (e) => setBpm(Number(/** @type {HTMLInputElement} */ (e.target).value)));
   $("tapBtn").addEventListener("click", () => { const b = metronome.tap(); if (b) setBpm(b); flash(0, "strong"); });
@@ -184,7 +184,8 @@ function flash(b, accent) {
 
 function syncBpm() {
   /** @type {HTMLInputElement} */ ($("bpmInput")).value = String(metronome.bpm);
-  /** @type {HTMLInputElement} */ ($("drumBpm")).value = String(metronome.bpm);
+  const dbpm = /** @type {HTMLInputElement|null} */ (document.getElementById("drumBpm"));
+  if (dbpm) dbpm.value = String(metronome.bpm);
   /** @type {HTMLInputElement} */ ($("bpmRange")).value = String(metronome.bpm);
   const st = document.getElementById("stageBpm");
   if (st) st.textContent = String(metronome.bpm);

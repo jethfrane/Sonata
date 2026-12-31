@@ -7,8 +7,8 @@ App: https://sonata.jethrofrane.xyz
 ## Pages
 - [Home](https://sonata.jethrofrane.xyz/): Overview and song library.
 - [Setlists](https://sonata.jethrofrane.xyz/setlists): Organize worship and gig setlists with per-song key overrides and live sharing.
-- [Tools Hub](https://sonata.jethrofrane.xyz/tools): Harmony, reference, and practice tools, including Chord Finder, Scales & Fretboard, Circle of Fifths, Key Finder, Audio to Chords, Piano, Tuner, and Metronome.
-- [Scales & Fretboard](https://sonata.jethrofrane.xyz/tools/scales): Explore Major/Minor Pentatonic, Blues, and Modes across Guitar, Bass, Ukulele, and Piano.
+- [Tools Hub](https://sonata.jethrofrane.xyz/tools): Harmony, reference, and practice tools, including Chord Finder, Fretboard & Scales, Circle of Fifths, Key Finder, Audio to Chords, Piano, Tuner, and Metronome.
+- [Fretboard & Scales](https://sonata.jethrofrane.xyz/play/guitar): Major and minor pentatonic 5-box positions, blues, and modes across guitar, bass, and ukulele.
 - [Key Finder](https://sonata.jethrofrane.xyz/tools/key-finder): Detect a song's Major or Minor key and Roman/Nashville progression from typed, tapped, or active-song chords.
 - [Chord finder](https://sonata.jethrofrane.xyz/chords): Any chord with guitar, ukulele, bass and piano diagrams, slash chords, and downloadable PNG/ZIP packs.
 - [Circle of fifths](https://sonata.jethrofrane.xyz/theory): Explore major and minor keys (with rearranged Minor Circle ring) and the chords that belong to them.
@@ -19,7 +19,7 @@ App: https://sonata.jethrofrane.xyz
 - [Metronome](https://sonata.jethrofrane.xyz/play/metronome)
 - [Privacy & terms](https://sonata.jethrofrane.xyz/privacy): On-device storage, audio/OCR processing, Google Drive backup, and Remote MCP OAuth terms.
 
-## AI Agents & MCP (v8.0.0)
+## AI Agents & MCP (v8.1.0)
 - **Full Machine-Readable Docs:** `https://sonata.jethrofrane.xyz/llms-full.txt`
 - **Remote MCP Server (Streamable HTTP JSON-RPC 2.0):** `https://sonata.jethrofrane.xyz/api/mcp`
   - Anonymous callers receive **7 public music & chart tools** (`extract_chords_from_url`, `analyze_chord_chart`, `format_chord_chart`, `build_sonata_link`, `lookup_chord`, `transpose_chart` including `chords-only`, `get_key_info`), each tagged with MCP 2025-03-26 `annotations` (`readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`).

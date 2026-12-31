@@ -29,10 +29,11 @@ ok(await page.getAttribute("html", "data-theme") === "dark", "v1 dark theme kept
 ok((await page.innerText("#preview")).includes("Holy"), "preview renders v1 body");
 await page.click('.tabs [data-view="songs"]'); await page.waitForTimeout(200);
 ok(await page.locator("#libraryList .row").count() === 2, "2 valid songs (corrupt record skipped)");
-await page.click('[data-filter="setlists"]'); await page.waitForTimeout(150);
+await page.click('.tabs [data-view="setlists"]'); await page.waitForTimeout(150);
 ok((await page.textContent("#libraryList")).includes("Sunday"), "v1 setlist shown");
 
 // 2. Transpose shows in Chords view and is saved per song
+await page.click('.tabs [data-view="songs"]'); await page.waitForTimeout(150);
 await page.click('[data-filter="all"]');
 await page.click('#libraryList [data-id="song-old1"] [data-act="open"]'); await page.waitForTimeout(200);
 // Wide screens show the song beside the list first (v4.1); Edit chart opens it.
@@ -52,8 +53,9 @@ await page.click('[data-mode="lyrics"]'); await page.waitForTimeout(150);
 ok(!(await page.textContent("#preview")).match(/\b[CFG]\b/), "lyrics mode hides chords");
 await page.click('[data-mode="chords"]');
 
-// 4. Share link round trip (old v1 format link too)
+// 4. Share link round trip (new /c/ compact format + old v1 format link too)
 const url = await share.shareUrl(new URL(BASE).origin + "/", share.packSong({ title: "Shared One", body: "G C\nHello world", manualKey: "G:major", capo: 2 }));
+ok(/\/c\/[A-Za-z0-9_-]+$/.test(url), "shareUrl uses compact /c/ shortlink format");
 await page.goto(url); await page.waitForTimeout(700);
 ok(await page.inputValue("#songTitle") === "Shared One", "share link opens song");
 ok(await page.isVisible("#sharedBanner"), "shared banner visible (read-only)");
@@ -76,7 +78,7 @@ await page.click(".toast-action"); await page.waitForTimeout(600);
 ok(await page.locator("#libraryList .row").count() === before && await page.evaluate(() => !JSON.parse(localStorage.getItem("sonata:v12:trash") || "[]").some((e) => e.id === "song-old2")), "undo restores song from Trash");
 
 // 6. Setlist play + stage navigation
-await page.click('[data-filter="setlists"]');
+await page.click('.tabs [data-view="setlists"]'); await page.waitForTimeout(150);
 await page.click('#libraryList [data-id="set-1"] [data-act="set-play"]'); await page.waitForTimeout(400);
 ok(await page.isVisible("#stage"), "stage opens for setlist");
 ok(await page.textContent("#stageCount") === "1/2", "stage shows 1/2");
@@ -103,12 +105,15 @@ await page.click('[data-open-tool="theory"]'); await page.waitForTimeout(200);
 await page.click('[data-tonic="2"]'); await page.waitForTimeout(150);
 ok((await page.textContent("#keyTitle")).startsWith("D"), "theory picks D major");
 ok((await page.textContent("#diatonic")).includes("F♯m"), "D major diatonic has F♯m");
-// 10. Play: fretboard uses F# (not Gb) in G
+// 10. Play: fretboard spells Ionian G with F# (not Gb) and Minor Pentatonic G with Bb (not A#)
 await page.evaluate(async () => { const { store } = /** @type {any} */ (window).__sonata; const s = store.createSong({ body: "G C D G", title: "G song" }); });
 await page.click('.tabs [data-view="tools"]'); await page.waitForTimeout(150);
 await page.click('[data-open-tool="play:guitar"]'); await page.waitForTimeout(250);
+const fbPenta = await page.textContent("#fretboard");
+ok(fbPenta.includes("B♭") && !fbPenta.includes("A♯"), "fretboard spells B♭ (not A♯) in G minor pentatonic");
+await page.selectOption('[data-role="fb-scale"]', "ionian"); await page.waitForTimeout(150);
 const fb = await page.textContent("#fretboard");
-ok(fb.includes("F♯") && !fb.includes("G♭"), "fretboard spells F♯ in key of G");
+ok(fb.includes("F♯") && !fb.includes("G♭"), "fretboard spells F♯ in key of G major");
 // 11. v3: key sheet writes the transpose into the chart; share sheet holds export; unsafe links never render
 await page.evaluate(() => { const { store, app } = /** @type {any} */ (window).__sonata; const s = store.createSong({ title: "Key Test", body: "C F G", manualKey: "C:major", links: [{ name: "Bad", url: "javascript:alert(1)" }, { name: "Ref", url: "https://example.com/ref" }] }); store.open(s.id); app.show("editor"); });
 await page.waitForTimeout(250);
@@ -120,7 +125,7 @@ await page.keyboard.press("Escape");
 const kt = await page.evaluate(() => /** @type {any} */ (window).__sonata.store.active());
 ok(kt.body === "D G A" && kt.transpose === 0, "Write into chart rewrites chords and resets transpose");
 await page.click("#shareSongBtn"); await page.waitForTimeout(400);
-ok(await page.locator('#sheet [data-export]').count() === 5 && await page.isVisible("#sheet .qr-box svg"), "share sheet has QR and 5 export buttons");
+ok(await page.locator('#sheet [data-export]').count() >= 5 && await page.isVisible("#sheet .qr-box svg"), "share sheet has QR and export buttons");
 const [dl] = await Promise.all([page.waitForEvent("download", { timeout: 5000 }).catch(() => null), page.click('#sheet [data-export="pdf"]')]);
 ok(Boolean(dl) && /\.pdf$/.test(dl.suggestedFilename()), "PDF export downloads (lazy-loaded)");
 await page.keyboard.press("Escape");

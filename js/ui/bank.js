@@ -11,7 +11,7 @@ import { keyShort, pretty, parseKey, keyFromTonic, detectKey, mod12 } from "../c
 import { buildLines, linesToHtml } from "../core/chart.js";
 import { normalizeProfile, buildBankFile, parseBankFile, genres, searchBank, validBankId, THEMES, FONTS, upcomingGigs } from "../core/bank.js";
 import { cardHtml, coverData, themeVars } from "./bankcard.js";
-import { resolveSaveConflict } from "./sheets-lazy.js";
+import { resolveSaveConflict, chordHearModule, openChordSheet } from "./sheets-lazy.js";
 
 /** Short, clean Song Bank link (/bank/<id>) for easy sharing and crisp OG link previews. */
 export const bankUrl = (/** @type {string} */ id) => `${location.origin}/bank/${id}`;
@@ -107,7 +107,7 @@ export function openBankManager() {
         <p class="card-hint">${esc(t("bankStyleHint", "Make your page match your brand. Sonata keeps colors readable."))}</p>
         <div class="theme-grid" role="group" aria-label="${esc(t("bankLook", "Look"))}">${Object.entries(THEMES).map(([id, th]) => `<button type="button" class="theme-sw" data-preset="${id}" aria-pressed="${p.theme.preset === id}"><span class="theme-chip" style="${th.bg ? `background:${th.bg};color:${th.text};border-color:${th.text}33` : ""}"><i style="${th.bg ? `background:${th.surface}` : ""}"></i><b>Aa</b></span><span>${esc(t("theme_" + id, THEME_NAMES[id]))}</span></button>`).join("")}</div>
         <div class="field-row be-look">
-          <label class="field"><span>${esc(t("bankAccent", "Accent color"))}</span><span class="accent-row"><input class="color-input" type="color" id="beAccent" value="${esc(p.theme.accent || "#3b5bdb")}" aria-label="${esc(t("bankAccent", "Accent color"))}">${p.theme.accent ? `<button class="btn small ghost" type="button" id="beAccentReset">${esc(t("reset", "Reset"))}</button>` : `<small class="muted">${esc(t("accentDefault", "Default"))}</small>`}</span></label>
+          <label class="field"><span>${esc(t("bankAccent", "Accent color"))}</span><span class="accent-row"><input class="color-input" type="color" id="beAccent" value="${esc(p.theme.accent || "#0D6B5F")}" aria-label="${esc(t("bankAccent", "Accent color"))}">${p.theme.accent ? `<button class="btn small ghost" type="button" id="beAccentReset">${esc(t("reset", "Reset"))}</button>` : `<small class="muted">${esc(t("accentDefault", "Default"))}</small>`}</span></label>
           <label class="field"><span>${esc(t("bankFont", "Font"))}</span><select class="select" id="beFont">${FONTS.map((f) => `<option value="${f}"${p.theme.font === f ? " selected" : ""}>${esc(t("font_" + f, FONT_NAMES[f]))}</option>`).join("")}</select></label>
         </div>
         <div class="be-photo"><label class="btn small">${icon("image")}${esc(p.theme.cover ? t("changeCover", "Change cover") : t("addCover", "Add cover picture"))}<input type="file" id="beCover" accept="image/*" hidden></label>
@@ -274,6 +274,7 @@ function renderBank(loading = false) {
 const songById = (id) => view.data?.songs.find((s) => s.id === id) || null;
 
 export function initBank() {
+  chordHearModule().then((m) => m?.bindChordTaps($("bankBody"), { onDiagram: (name) => openChordSheet(name) }));
   $("bankBody").addEventListener("click", (e) => {
     const el = /** @type {HTMLElement} */ (e.target);
     const b = /** @type {HTMLElement|null} */ (el.closest("button"));

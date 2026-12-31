@@ -8,12 +8,11 @@ import { t, setLang, applyI18n } from "./ui/i18n.js";
 import { store, app, storageBlocked, findCopy, profileName, soundingKey, renderOptions } from "./ui/ctx.js";
 import { keyShort, pretty } from "./core/music.js";
 import { uniqueChords } from "./core/chart.js";
-import { decodeShare, decodeQr, unpackSong } from "./core/share.js";
-import { normalizeProfile, parseBankFile } from "./core/bank.js";
 import { initEditor, refreshEditor } from "./ui/editor.js";
+import { normalizeProfile, parseBankFile } from "./core/bank.js";
 import { initLibrary, renderLibrary, renderRecent, newSong, setLibraryFilter } from "./ui/library.js";
 import { parsePath, buildPath, findSong, PAGE_META, SECTIONS } from "./router.js";
-import { openSettings, openImportSet, openSongSwitcher, chordsModule, scalesModule, bankModule, openLinksImport, playModule, theoryModule, stageModule, driveModule, openBackup, openHelp, startTour } from "./ui/sheets-lazy.js";
+import { openSettings, openImportSet, openSongSwitcher, chordsModule, bankModule, openLinksImport, playModule, theoryModule, stageModule, driveModule, openBackup, openHelp, startTour } from "./ui/sheets-lazy.js";
 
 /** @typedef {import("./ui/ctx.js").View} View */
 const VIEWS = /** @type {View[]} */ (["songs", "editor", "tools", "chords", "theory", "play", "bank"]);
@@ -101,7 +100,7 @@ function applyTheme() {
   root.style.setProperty("--chart-size", `${s.previewFontSize}px`);
   root.style.setProperty("--chart-line", String(s.editorLineHeight));
   setIcon(/** @type {HTMLElement} */ ($("themeBtn").firstElementChild), theme === "dark" ? "sun" : "moon");
-  document.querySelectorAll('meta[name="theme-color"]').forEach((m) => m.setAttribute("content", theme === "dark" ? "#0F1016" : "#F7F6F3"));
+  document.querySelectorAll('meta[name="theme-color"]').forEach((m) => m.setAttribute("content", theme === "dark" ? "#121316" : "#F7F5F0"));
 }
 
 /** The song a link should point at (shared previews have no stable link). */
@@ -165,7 +164,7 @@ function show(view, opts = {}) {
   syncViewHeadings(view);
   if (view === "songs" && changed && !first) afterFirstSong();
   $("app").dataset.ready = "1";
-  const navView = ["tools", "scales", "chords", "theory", "play"].includes(view) ? "tools" : view === "songs" && opts.sub === "setlists" ? "setlists" : view;
+  const navView = ["tools", "chords", "theory", "play"].includes(view) ? "tools" : view === "songs" && opts.sub === "setlists" ? "setlists" : view;
   document.querySelectorAll("button[data-view]").forEach((b) => {
     const el = /** @type {HTMLElement} */ (b);
     const on = el.dataset.view === navView;
@@ -182,7 +181,6 @@ function show(view, opts = {}) {
   if (view === "play" && opts.sub) { playSub = opts.sub === "fretboard" ? "guitar" : opts.sub; lazy.play?.setInstrument(opts.sub); }
   renderView(view, { focusKeyFinder: view === "theory" && theorySub === "key-finder" });
   if (view === "chords") showChords(opts.sub);
-  if (view === "scales") showScales();
   if (view === "bank" && opts.sub) showBank(opts.sub);
   syncUrl(opts.replace || first || (!changed && !subChanged) ? "replace" : "push");
   // Only a real change of screen goes back to the top, never a tap inside one.
@@ -198,8 +196,8 @@ function syncToolsCtx() {
     theory: k ? `${t("key", "Key")} ${k}` : "",
     "key-finder": uc ? t(uc === 1 ? "chordCount1" : "chordsCount", uc === 1 ? "1 chord" : "{n} chords", { n: uc }) : "",
     "play:piano": k ? `${t("key", "Key")} ${k}` : "",
-    "play:metronome": s?.bpm ? `${s.bpm} BPM` : "",
-    scales: k ? `${t("key", "Key")} ${k}` : ""
+    "play:guitar": k ? `${t("key", "Key")} ${k}` : "",
+    "play:metronome": s?.bpm ? `${s.bpm} BPM` : ""
   });
   document.querySelectorAll("[data-open-tool]").forEach((card) => {
     const spec = /** @type {HTMLElement} */ (card).dataset.openTool || "";
@@ -231,12 +229,6 @@ function renderView(view, opts = {}) {
     syncUrl("replace");
   });
   if (view === "chords") lazy.chords?.renderChords();
-}
-
-/** Load and open the Scales & Fretboard screen. */
-async function showScales() {
-  if (!lazy.scales) { lazy.scales = await scalesModule(); if (!lazy.scales) return; lazy.scales.initScales(); }
-  lazy.scales.renderScales();
 }
 
 /** Load and open the Chords screen. @param {string} [chord] */
@@ -319,11 +311,13 @@ async function handleShareLink() {
   if (live) { history.replaceState(null, "", "/songs"); show("songs"); (await import("./ui/liveset.js")).openLiveSet(live[1]); return true; }
   const params = new URLSearchParams(location.search);
   const raw = params.get("s") || params.get("share");
-  // QR codes use /Q/<CODE> (upper case, so the code is smaller); links use ?s=.
+  // Short path-based links use /c/<payload>; QR codes use /Q/<CODE>; legacy links use ?s=.
+  const compact = location.pathname.match(/^\/c\/([A-Za-z0-9_-]+)/);
   const qr = location.pathname.match(/^\/q\/([A-Za-z2-7]+)/i);
-  if (!raw && !qr) return false;
-  history.replaceState(null, "", qr ? "/" : location.pathname);
-  const data = qr ? await decodeQr(qr[1]) : await decodeShare(raw || "");
+  if (!raw && !qr && !compact) return false;
+  history.replaceState(null, "", qr || compact ? "/" : location.pathname);
+  const { decodeShare, decodeQr, unpackSong } = await import("./core/share.js");
+  const data = qr ? await decodeQr(qr[1]) : await decodeShare(compact ? compact[1] : raw || "");
   // A link must hold a song ({ t, b }) or a setlist ({ type: "set", s: [...] }); anything else is damaged.
   const isObj = Boolean(data) && typeof data === "object" && !Array.isArray(data);
   const valid = isObj && (data.type === "set" ? Array.isArray(data.s) : typeof data.t === "string" || typeof data.b === "string");
@@ -428,6 +422,7 @@ function registerServiceWorker() {
 /** Open whatever the address bar says. */
 function route() {
   const r = parsePath(location.pathname);
+  if (r.view === "c") { handleShareLink(); return; }
   if (r.view === "set") { history.replaceState(null, "", "/songs"); show("songs"); import("./ui/liveset.js").then((m) => m.openLiveSet(r.raw)); return; }
   if (r.view === "bank") { show("bank", { sub: r.raw, replace: true }); return; }
   if (r.view === "chords") { show("chords", { sub: r.raw, replace: true }); return; }
@@ -485,13 +480,11 @@ async function boot() {
     const spec = /** @type {HTMLElement} */ (b).dataset.openTool || "";
     const warm = () => {
       if (spec === "chords") { if (!lazy.chords) chordsModule(); }
-      else if (spec === "scales") { if (!lazy.scales) scalesModule(); }
       else if (spec === "theory" || spec === "key-finder") theoryModule();
       else if (spec.startsWith("play:")) playModule();
     };
     b.addEventListener("click", () => {
       if (spec === "chords") show("chords");
-      else if (spec === "scales") show("scales");
       else if (spec === "audio-chords") openLinksImport("", "audio");
       else if (spec === "theory") show("theory");
       else if (spec === "key-finder") show("theory", { sub: "key-finder" });

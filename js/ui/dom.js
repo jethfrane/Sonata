@@ -7,6 +7,14 @@ export const $ = (id) => /** @type {HTMLElement} */ (document.getElementById(id)
 /** @param {string} sel @param {ParentNode} [root] */
 export const $$ = (sel, root = document) => /** @type {HTMLElement[]} */ ([...root.querySelectorAll(sel)]);
 
+/** Only plain web links are ever shown as links (never javascript:, data: or file: URLs). @param {string} url */
+export function safeHref(url) {
+  try {
+    const u = new URL(String(url).trim());
+    return u.protocol === "https:" || u.protocol === "http:" ? u.href : "";
+  } catch { return ""; }
+}
+
 /** @param {unknown} s */
 export const esc = (s) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 

@@ -1,12 +1,11 @@
 // @ts-check
-import { $, $$, esc, icon, toast, copyText, paintIcons, setIcon, fitChart } from "./dom.js";
+import { $, $$, esc, icon, toast, copyText, paintIcons, setIcon, fitChart, safeHref } from "./dom.js";
 import { t } from "./i18n.js";
 import { store, app, writtenKey, soundingKey, shapeKey, renderOptions, chartForMode, nudgeTranspose, effectiveCapo, effectiveTranspose, signed, tick, findCopy, adoptShared } from "./ctx.js";
 import { buildLines, linesToHtml, linesToText, uniqueChords, friendlyLinkName } from "../core/chart.js";
 import { keyShort, pretty, isChordLine, CHORD_TYPES, chordsForKey, mapChords, transposeChord, prefersFlats } from "../core/music.js";
-import { openKeySheet, openDetails, openShare, openChordSheet, openLinksImport, openSongSwitcher, openConflictsSheet } from "./sheets-lazy.js";
+import { openKeySheet, openDetails, openShare, openChordSheet, openLinksImport, openSongSwitcher, openConflictsSheet, chordHearModule } from "./sheets-lazy.js";
 import { normalizeSongTitle } from "../core/title-norm.js";
-import { safeHref } from "../core/share.js";
 
 export const DEMO_SONG = {
   title: "Auld Lang Syne",
@@ -137,12 +136,65 @@ export function initEditor() {
   });
   // The player says when its video starts, pauses or closes; the link chip follows.
   document.addEventListener("sonata:media", () => paintLinkChips());
-  // Tap a chord in the chart view to see its shapes and hear it.
-  $("preview").addEventListener("click", (e) => {
-    const c = /** @type {HTMLElement|null} */ (/** @type {HTMLElement} */ (e.target).closest(".ch"));
-    if (!c || (store.settings.viewMode !== "chords" && store.settings.viewMode !== "chords-only")) return;
-    openChordSheet(c.textContent?.trim() || "");
+  // Single tap on a chord plays Acoustic Guitar (or Piano/Uke) immediately without opening a popup.
+  // Long-press (450ms) or right-click opens the chord diagram sheet.
+  const pvEl = $("preview");
+  let chPress = /** @type {ReturnType<typeof setTimeout>|null} */ (null);
+  let chLong = false;
+  const chCancel = () => { if (chPress) { clearTimeout(chPress); chPress = null; } };
+  const canHearChart = () => store.settings.viewMode === "chords" || store.settings.viewMode === "chords-only";
+  const chordHit = (/** @type {EventTarget|null} */ tg) => {
+    if (!canHearChart() || !(tg instanceof Element)) return null;
+    const c = /** @type {HTMLElement|null} */ (tg.closest(".ch"));
+    const name = c?.textContent?.trim() || "";
+    return c && name ? { c, name } : null;
+  };
+  pvEl.addEventListener("pointerdown", (e) => {
+    chLong = false;
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    const hit = chordHit(e.target);
+    if (!hit) return;
+    chCancel();
+    chPress = setTimeout(() => { chLong = true; openChordSheet(hit.name); }, 450);
   });
+  for (const ev of ["pointerup", "pointercancel", "pointerleave"]) pvEl.addEventListener(ev, chCancel, { passive: true });
+  pvEl.addEventListener("click", (e) => {
+    if (chLong) { chLong = false; e.preventDefault(); return; }
+    const hit = chordHit(e.target);
+    if (!hit) return;
+    hit.c.classList.remove("ringing");
+    void hit.c.offsetWidth;
+    hit.c.classList.add("ringing");
+    setTimeout(() => hit.c.classList.remove("ringing"), 380);
+    chordHearModule().then((m) => m?.hearChord(hit.name));
+  });
+  pvEl.addEventListener("contextmenu", (e) => {
+    const hit = chordHit(e.target);
+    if (!hit) return;
+    e.preventDefault();
+    chCancel();
+    openChordSheet(hit.name);
+  });
+  const voiceBtn = document.getElementById("chartVoiceBtn");
+  if (voiceBtn) {
+    const VOICES = /** @type {const} */ ([["guitar", "Guitar"], ["piano", "Piano"], ["ukulele", "Uke"]]);
+    const readV = () => { try { return localStorage.getItem("sonata_chart_voice") || "guitar"; } catch { return "guitar"; } };
+    const syncVoiceBtn = () => {
+      const cur = readV();
+      const label = VOICES.find(([id]) => id === cur)?.[1] || "Guitar";
+      voiceBtn.textContent = label;
+      voiceBtn.setAttribute("aria-label", `${t("chordSound", "Chord sound")}: ${label}`);
+    };
+    syncVoiceBtn();
+    voiceBtn.addEventListener("click", () => {
+      const idx = VOICES.findIndex(([id]) => id === readV());
+      const next = VOICES[(idx + 1) % VOICES.length][0];
+      try { localStorage.setItem("sonata_chart_voice", next); } catch { /* ignore */ }
+      syncVoiceBtn();
+      chordHearModule().then((m) => m?.setChartVoice(next));
+      toast(`${t("chordSound", "Chord sound")}: ${VOICES[(idx + 1) % VOICES.length][1]}`, "info", { ms: 1600 });
+    });
+  }
   title().addEventListener("input", () => {
     const s = store.active();
     if (!s || s.readonly) return;
@@ -209,6 +261,21 @@ export function initEditor() {
   $("detailsBtn").addEventListener("click", () => openDetails());
   $("switchSongBtn")?.addEventListener("click", () => openSongSwitcher());
   $("shareSongBtn").addEventListener("click", () => openShare());
+  $("editorMoreBtn")?.addEventListener("click", async () => {
+    const { openContextMenu } = await import("./contextmenu.js");
+    const r = $("editorMoreBtn").getBoundingClientRect();
+    openContextMenu({
+      x: r.right,
+      y: r.bottom + 4,
+      items: [
+        { label: t("switchSongShort", "Switch"), icon: "list", onSelect: () => openSongSwitcher() },
+        { label: t("shareExportShort", "Share"), icon: "share", onSelect: () => openShare() },
+        { label: t("details", "Details"), icon: "info", onSelect: () => openDetails() },
+        { label: t("autoFormat", "Format"), icon: "sliders", onSelect: () => runAutoFormat() },
+        { label: t("copyChart", "Copy chart"), icon: "copy", onSelect: () => $("copyChartBtn")?.click() }
+      ]
+    });
+  });
   $$("button[data-mode]").forEach((b) => b.addEventListener("click", () => {
     store.settings.viewMode = /** @type {any} */ (b.dataset.mode);
     store.changed("settings");
@@ -397,6 +464,7 @@ function followCaret() {
 /** @param {string} pane */
 function setPane(pane) {
   const prev = $("editorPanes").dataset.pane;
+  if (prev === pane && $("view-editor").dataset.pane === pane) return;
   if (prev === "edit" || prev === "preview") paneScroll[prev] = window.scrollY;
   $("editorPanes").dataset.pane = pane;
   $("view-editor").dataset.pane = pane;
@@ -850,6 +918,9 @@ export function loadSong() {
 export function refreshEditor() {
   const mode = store.settings.viewMode;
   $$("button[data-mode]").forEach((b) => { const on = b.dataset.mode === mode; b.classList.toggle("active", on); b.setAttribute("aria-pressed", String(on)); });
+  const hearOn = mode === "chords" || mode === "chords-only";
+  const vb = document.getElementById("chartVoiceBtn"); if (vb) vb.hidden = !hearOn;
+  const ph = document.getElementById("previewHint"); if (ph) ph.hidden = !hearOn;
   syncBodyInput();
   updateMeta();
   updateQuickstart();

@@ -1,38 +1,33 @@
 /* Stage view (loaded on demand with js/ui/stage.js).
-   Supports 4 stage-calibrated presets: OLED Black ("stage"), Dim Charcoal ("dark"),
-   Warm Amber low-light ("amber"), and Warm Paper ("light"), while respecting user accent. */
+   Four presets calibrated for dark rooms and outdoor daylight:
+   OLED Black ("stage"), Dim Carbon ("dark"), Warm Amber ("amber"), and Paper ("light"). */
 
 .stage {
   position: fixed; inset: 0; z-index: var(--z-stage, 40);
   display: flex; flex-direction: column;
   background: #000; color: #f3f3f5;
   --stage-font: 40px;
-  --chord: #FDBA74; --muted: #8e8e98;
-  --accent-soft: rgba(142, 162, 255, .16); --accent-strong: #b4c1ff;
-  --line-strong: #34343c; --text: #f3f3f5;
+  --chord: #F5AD4C; --muted: #9BA1AE;
+  --surface: #14161A; --surface-2: #181A1F; --accent-mid: rgba(74, 199, 181, .45);
+  --accent-soft: rgba(74, 199, 181, .14); --accent-strong: #6CD8C8;
+  --line-strong: #2B2E35; --text: #f3f3f5;
 }
-html[data-accent="teal"] .stage:not([data-theme="light"]):not([data-theme="amber"]) { --chord: #6ee7d8; --accent-strong: #9af0e5; --accent-soft: rgba(110, 231, 216, .15); }
-html[data-accent="violet"] .stage:not([data-theme="light"]):not([data-theme="amber"]) { --chord: #c2b0ff; --accent-strong: #d6caff; --accent-soft: rgba(194, 176, 255, .16); }
-html[data-accent="rose"] .stage:not([data-theme="light"]):not([data-theme="amber"]) { --chord: #f79ab7; --accent-strong: #fab8cd; --accent-soft: rgba(247, 154, 183, .16); }
-html[data-accent="amber"] .stage:not([data-theme="light"]):not([data-theme="amber"]) { --chord: #f6c467; --accent-strong: #fad896; --accent-soft: rgba(246, 196, 103, .16); }
 
-.stage[data-theme="dark"] { background: #131519; }
+.stage[data-theme="dark"] { background: #121316; }
 .stage[data-theme="amber"] {
   background: #0c0a08; color: #f5eede;
-  --chord: #f6c467; --muted: #a89b84;
-  --accent-soft: rgba(246, 196, 103, .15); --accent-strong: #fbdba0;
+  --chord: #F5AD4C; --muted: #a89b84;
+  --surface: #16120E; --surface-2: #1C1712; --accent-mid: rgba(245, 173, 76, .45);
+  --accent-soft: rgba(245, 173, 76, .15); --accent-strong: #fbdba0;
   --line-strong: #362e23; --text: #f5eede;
 }
 .stage[data-theme="light"] {
-  background: #fbfaf7; color: #1b1b1f;
-  --chord: #C2410C; --muted: #5f5d66;
-  --accent-soft: #e6ebff; --accent-strong: #2c47b5;
-  --line-strong: #d0ccc4; --text: #1b1b1f;
+  background: #F7F5F0; color: #17181A;
+  --chord: #B4430E; --muted: #5A5E66;
+  --surface: #FFFFFF; --surface-2: #EFECE5; --accent-mid: #A9D8D1;
+  --accent-soft: #E6F3F1; --accent-strong: #0D6B5F;
+  --line-strong: #C9C4B8; --text: #17181A;
 }
-html[data-accent="teal"] .stage[data-theme="light"] { --chord: #0a665d; --accent-strong: #095c54; --accent-soft: #e5f4f2; }
-html[data-accent="violet"] .stage[data-theme="light"] { --chord: #5a39b3; --accent-strong: #5634b0; --accent-soft: #f1ecfd; }
-html[data-accent="rose"] .stage[data-theme="light"] { --chord: #a52f59; --accent-strong: #9f2a53; --accent-soft: #fceaf0; }
-html[data-accent="amber"] .stage[data-theme="light"] { --chord: #824b08; --accent-strong: #784507; --accent-soft: #fbf1e2; }
 
 .stage-top, .stage-dock {
   position: absolute; left: 0; right: 0; z-index: 2;
@@ -102,7 +97,7 @@ html[data-accent="amber"] .stage[data-theme="light"] { --chord: #824b08; --accen
 .ui-select-menu[data-stage-theme="stage"], .ui-select-menu[data-stage-theme="dark"] {
   background: #1a1d22; color: #f3f3f5; border-color: rgba(255, 255, 255, .16);
   --surface: #1a1d22; --surface-2: rgba(255, 255, 255, .08); --line: rgba(255, 255, 255, .12);
-  --accent: #a9b8ff; --accent-soft: rgba(169, 184, 255, .16); --accent-strong: #b4c1ff; --muted: #a6a6b2;
+  --accent: #4AC7B5; --accent-soft: rgba(74, 199, 181, .16); --accent-strong: #6CD8C8; --muted: #9BA1AE;
 }
 .ui-select-menu[data-stage-theme="amber"] {
   background: #181410; color: #f5eede; border-color: rgba(246, 196, 103, .22);
@@ -112,7 +107,7 @@ html[data-accent="amber"] .stage[data-theme="light"] { --chord: #824b08; --accen
 .ui-select-menu[data-stage-theme="light"] {
   background: #ffffff; color: #1b1b1f; border-color: #d8d4cc;
   --surface: #ffffff; --surface-2: #f3f2ee; --line: #e2dfd7;
-  --accent: #2f49b3; --accent-soft: #e6ebff; --accent-strong: #2c47b5; --muted: #5f5d66;
+  --accent: #B4430E; --accent-soft: #E6F3F1; --accent-strong: #0D6B5F; --muted: #5A5E66;
 }
 
 .stage-scroll {

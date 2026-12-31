@@ -151,27 +151,20 @@ function versionsCard(snaps, all) {
 function aiMcpCard() {
   const p1 = "Extract chords from this link and save it to Sonata in key of G";
   const p2 = "Transpose my active chart up 2 semitones and list my setlists";
-  return `<section class="bk-card" id="aiMcpCard">
-    <h3>${icon("sparkles")}<span>${esc(t("aiMcpTitle", "Gemini App"))}</span><em class="bk-tag">${esc(t("aiMcpTag", "MCP"))}</em></h3>
-    <p>${esc(t("aiMcpIntro", "Connect Sonata to the Gemini app to extract chords from links, transpose charts, and manage setlists with AI."))}</p>
+  return `<details class="bk-card dev-mcp" id="aiMcpCard">
+    <summary><span>${esc(t("devMcpSummary", "Developer & MCP integration"))}</span></summary>
+    <p>${esc(t("aiMcpIntro", "Connect an MCP client to extract chords from links, transpose charts, and manage setlists."))}</p>
     <label class="field ai-field"><span>${esc(t("aiEndpoint", "MCP server URL"))}</span>
       <div class="ai-url-row">
         <input class="input ai-url" id="aiMcpUrl" type="text" readonly value="${MCP_ENDPOINT}" aria-label="${esc(t("aiEndpoint", "MCP server URL"))}">
         <button class="btn small" type="button" id="copyMcpUrl">${icon("copy")}${esc(t("aiCopyUrl", "Copy"))}</button>
       </div>
     </label>
-    <details class="ai-details">
-      <summary>${esc(t("aiGuideSummary", "How to connect in Gemini"))}</summary>
-      <ul class="ai-hints">
-        <li><strong>1.</strong> Open <strong>Gemini</strong> → <em>Apps / Connected Apps</em> → <em>Add MCP server</em> and paste the URL above.</li>
-        <li><strong>2.</strong> Sign in with your Google account so Gemini can sync with your <code>sonata_library.json</code> in Google Drive.</li>
-      </ul>
-      <div class="ai-prompts">
-        <button type="button" class="chip ai-prompt-chip" data-ai-prompt="${esc(p1)}">${icon("copy")}<span>“${esc(p1)}”</span></button>
-        <button type="button" class="chip ai-prompt-chip" data-ai-prompt="${esc(p2)}">${icon("copy")}<span>“${esc(p2)}”</span></button>
-      </div>
-    </details>
-  </section>`;
+    <div class="ai-prompts">
+      <button type="button" class="chip ai-prompt-chip" data-ai-prompt="${esc(p1)}">${icon("copy")}<span>“${esc(p1)}”</span></button>
+      <button type="button" class="chip ai-prompt-chip" data-ai-prompt="${esc(p2)}">${icon("copy")}<span>“${esc(p2)}”</span></button>
+    </div>
+  </details>`;
 }
 
 /** Backup & restore sheet. @param {string} [section] */

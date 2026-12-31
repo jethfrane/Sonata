@@ -26,7 +26,7 @@ const seed = async (theme) => {
   await page.reload(); await page.waitForTimeout(600);
 };
 
-const routes = ["/songs", "/song/alpha-a", "/tools", "/tools/key-finder", "/chords", "/theory", "/play/piano", "/play/guitar", "/play/tuner", "/play/metronome", "/play/drums"];
+const routes = ["/songs", "/setlists", "/song/alpha-a", "/tools", "/tools/key-finder", "/chords", "/theory", "/play/piano", "/play/guitar", "/play/tuner", "/play/metronome"];
 for (const theme of ["light", "dark"]) {
   await seed(theme);
   for (const r of routes) {
@@ -65,17 +65,17 @@ await page.keyboard.press("ArrowRight"); await page.waitForTimeout(250);
 ok(page.url().endsWith("/play/guitar"), "ArrowRight → guitar");
 ok(await page.evaluate(() => document.activeElement?.getAttribute("data-inst")) === "guitar", "focus follows to guitar tab");
 await page.keyboard.press("End"); await page.waitForTimeout(250);
-ok(page.url().endsWith("/play/drums"), "End → drums");
+ok(page.url().endsWith("/play/metronome"), "End → metronome");
 await page.keyboard.press("ArrowRight"); await page.waitForTimeout(250);
 ok(page.url().endsWith("/play/piano"), "ArrowRight wraps to piano");
 await page.keyboard.press("ArrowLeft"); await page.waitForTimeout(250);
-ok(page.url().endsWith("/play/drums"), "ArrowLeft wraps to drums");
+ok(page.url().endsWith("/play/metronome"), "ArrowLeft wraps to metronome");
 ok(await page.locator('button[data-inst][tabindex="0"]').count() === 1, "one tab in the tab order");
 
 // Setlist print shortcut
 await page.goto(BASE + "/songs"); await page.waitForTimeout(400);
 await page.evaluate(() => { /** @type {any} */ (window).__printed = 0; window.print = () => { /** @type {any} */ (window).__printed++; }; });
-await page.click('[data-filter="setlists"]'); await page.waitForTimeout(150);
+await page.click('.tabs [data-view="setlists"]'); await page.waitForTimeout(200);
 await page.click('#libraryList [data-act="set-more"]'); await page.waitForTimeout(250);
 await page.click('.menu-item[data-m="print"]'); await page.waitForTimeout(400);
 ok(await page.locator("#printArea .print-song").count() === 2, "print area holds both setlist songs");

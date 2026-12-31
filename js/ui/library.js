@@ -5,7 +5,7 @@ import { store, app, soundingKey, tick, renderOptions, profileName } from "./ctx
 import { keyShort, pretty } from "../core/music.js";
 import { TRASH_TTL_MS } from "../core/store.js";
 import { buildLines, linesToHtml } from "../core/chart.js";
-import { openShare, openSetlistEditor, printSetlist, openBankManager, openLinksImport, startTour, openConflictsSheet } from "./sheets-lazy.js";
+import { openShare, openSetlistEditor, printSetlist, openBankManager, openLinksImport, startTour, openConflictsSheet, openChordSheet, chordHearModule } from "./sheets-lazy.js";
 import { normalizeSongTitle } from "../core/title-norm.js";
 import { addDemoSong } from "./editor.js";
 
@@ -75,6 +75,19 @@ export function initLibrary() {
   } catch { /* ignore */ }
   $("newSongBtn").addEventListener("click", () => { newSong(); });
   $("newSetlistBtn").addEventListener("click", () => openSetlistEditor());
+  $("newMobileBtn")?.addEventListener("click", async () => {
+    const { openContextMenu } = await import("./contextmenu.js");
+    const r = $("newMobileBtn").getBoundingClientRect();
+    openContextMenu({
+      x: r.right,
+      y: r.bottom + 4,
+      items: [
+        { label: t("newSong", "New song"), icon: "plus", onSelect: () => newSong() },
+        { label: t("importSongs", "Import"), icon: "download", onSelect: () => openLinksImport() },
+        { label: t("newSetlist", "New setlist"), icon: "list", onSelect: () => openSetlistEditor() }
+      ]
+    });
+  });
   $("songsMoreBtn")?.addEventListener("click", async () => {
     const { openContextMenu } = await import("./contextmenu.js");
     const r = $("songsMoreBtn").getBoundingClientRect();
@@ -95,6 +108,38 @@ export function initLibrary() {
     if (!row || !wide.matches || !/** @type {HTMLElement} */ (e.target).closest('[data-act="open"]')) return;
     peekId = "";
     store.exitSetlist(); store.open(row.getAttribute("data-id") || ""); app.show("editor");
+  });
+  const peekEl = $("songPeek");
+  let pkPress = /** @type {ReturnType<typeof setTimeout>|null} */ (null);
+  let pkLong = false;
+  const pkCancel = () => { if (pkPress) { clearTimeout(pkPress); pkPress = null; } };
+  const pkChord = (/** @type {EventTarget|null} */ tg) => {
+    if (store.settings.viewMode === "lyrics" || !(tg instanceof Element)) return null;
+    const c = /** @type {HTMLElement|null} */ (tg.closest(".ch"));
+    const name = c?.textContent?.trim() || "";
+    return c && name ? { c, name } : null;
+  };
+  peekEl.addEventListener("pointerdown", (e) => {
+    pkLong = false;
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    const hit = pkChord(e.target);
+    if (!hit) return;
+    pkCancel();
+    pkPress = setTimeout(() => { pkLong = true; openChordSheet(hit.name); }, 450);
+  });
+  for (const ev of ["pointerup", "pointercancel", "pointerleave"]) peekEl.addEventListener(ev, pkCancel, { passive: true });
+  peekEl.addEventListener("click", (e) => {
+    if (pkLong) { pkLong = false; e.preventDefault(); return; }
+    const hit = pkChord(e.target);
+    if (!hit) return;
+    hit.c.classList.remove("ringing"); void hit.c.offsetWidth; hit.c.classList.add("ringing");
+    setTimeout(() => hit.c.classList.remove("ringing"), 380);
+    chordHearModule().then((m) => m?.hearChord(hit.name));
+  });
+  peekEl.addEventListener("contextmenu", (e) => {
+    const hit = pkChord(e.target);
+    if (!hit) return;
+    e.preventDefault(); pkCancel(); openChordSheet(hit.name);
   });
   $("songPeek").addEventListener("click", (e) => {
     const b = /** @type {HTMLElement|null} */ (/** @type {HTMLElement} */ (e.target).closest("button"));
@@ -620,7 +665,7 @@ export function renderLibrary() {
       <div class="welcome-choices">
         ${choice("import", "download", ["welcomeImport", "Import a song"], ["welcomeImportSub", "Paste a link to a chord page, or the chords."])}
         ${choice("create", "edit", ["createSong", "Write a song"], ["welcomeWriteSub", "Start from a blank chart."])}
-        ${choice("demo", "sparkles", ["tryDemo", "Try the demo song"], ["welcomeDemoSub", "See a finished chart and the stage view."])}
+        ${choice("demo", "music", ["tryDemo", "Try the demo song"], ["welcomeDemoSub", "See a finished chart and the stage view."])}
       </div>
       <div class="welcome-foot">
         <button type="button" class="btn small ghost" data-act="tour">${icon("help")}${esc(t("welcomeTour", "Take the 1-minute tour"))}</button>

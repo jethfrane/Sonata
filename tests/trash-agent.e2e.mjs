@@ -34,6 +34,9 @@ async function seedLibrary(p, songs, setlists = [], trash = []) {
   await p.waitForTimeout(500);
 }
 
+const openTrash = async (p) => { await p.click("#songsMoreBtn"); await p.waitForTimeout(120); await p.click('.ui-ctx-menu button:has-text("Trash")'); await p.waitForTimeout(200); };
+const openSetlists = async (p) => { await p.locator('button[data-view="setlists"]:visible').first().click(); await p.waitForTimeout(200); };
+
 // 1. Song Trash -> Undo -> 0-active-songs visibility -> Restore (with setlist membership) -> Delete forever -> Empty trash
 {
   const { ctx, p } = await makePage();
@@ -47,25 +50,24 @@ async function seedLibrary(p, songs, setlists = [], trash = []) {
   await p.click('[data-m="del"]');
   await p.waitForTimeout(300);
   ok(await p.locator("#libraryList .row[data-id]").count() === 1, "deleting song removes it from active list");
-  ok((await p.textContent('[data-filter="trash"]')).includes("Trash") && (await p.textContent("#trashCount")).trim() === "1", "Trash tab displays count 1");
+  ok(await p.isVisible("#songsMoreBtn") && (await p.textContent("#trashCount")).trim() === "1", "More button badge displays Trash count 1");
   await p.click(".toast-action");
   await p.waitForTimeout(300);
   ok(await p.locator("#libraryList .row[data-id]").count() === 2, "Undo toast restores song to active list");
-  ok((await p.textContent('[data-filter="trash"]')).trim() === "Trash" && await p.isHidden("#trashCount"), "Trash count clears after Undo");
+  ok(await p.isHidden("#trashCount"), "Trash count clears after Undo");
 
-  // Delete both songs -> 0 active songs -> Trash tab remains reachable & shows items
+  // Delete both songs -> 0 active songs -> Trash remains reachable via More menu & shows items
   await p.click(`#libraryList [data-id="${s1.id}"] [data-act="more"]`);
   await p.click('[data-m="del"]');
   await p.waitForTimeout(200);
   await p.click(`#libraryList [data-id="${s2.id}"] [data-act="more"]`);
   await p.click('[data-m="del"]');
   await p.waitForTimeout(600);
-  ok(await p.isVisible('[data-filter="trash"]'), "Trash tab remains visible even with 0 active songs");
-  ok((await p.textContent('[data-filter="trash"]')).includes("Trash") && (await p.textContent("#trashCount")).trim() === "2", "Trash tab shows count 2");
+  ok(await p.isVisible("#songsMoreBtn"), "More button (Trash) remains visible even with 0 active songs");
+  ok((await p.textContent("#trashCount")).trim() === "2", "Trash badge shows count 2");
 
-  // Open Trash tab and restore s1 -> restores song & setlist membership
-  await p.click('[data-filter="trash"]');
-  await p.waitForTimeout(200);
+  // Open Trash and restore s1 -> restores song & setlist membership
+  await openTrash(p);
   ok(await p.locator("#libraryList .trash-row").count() === 2, "Trash view lists both trashed songs");
   await p.click(`#libraryList [data-id="${s1.id}"] [data-act="trash-restore"]`);
   await p.waitForTimeout(600);
@@ -96,8 +98,7 @@ async function seedLibrary(p, songs, setlists = [], trash = []) {
     const b = s.createSong({ title: "Bulk Two", body: "D A" });
     s.trashSongs([a.id, b.id]);
   });
-  await p.click('[data-filter="trash"]');
-  await p.waitForTimeout(200);
+  await openTrash(p);
   ok(await p.locator("#libraryList .trash-row").count() === 2, "two items ready for Empty trash");
   await p.click('[data-act="trash-empty"]');
   await p.waitForTimeout(300);
@@ -114,21 +115,18 @@ async function seedLibrary(p, songs, setlists = [], trash = []) {
   const sl = { id: "set-sl-111111", title: "Evening Set", items: [{ songId: s1.id }], date: "2026-10-02", updatedAt: "2026-10-02T00:00:00.000Z" };
   await seedLibrary(p, [s1], [sl]);
 
-  await p.click('[data-filter="setlists"]');
-  await p.waitForTimeout(200);
+  await openSetlists(p);
   await p.click(`#libraryList [data-id="${sl.id}"] [data-act="set-more"]`);
   await p.click('[data-m="del"]');
   await p.waitForTimeout(300);
   ok((await p.textContent("#libraryList")).includes("No setlists yet"), "trashing setlist removes it from Setlists view");
 
-  await p.click('[data-filter="trash"]');
-  await p.waitForTimeout(200);
-  ok((await p.textContent("#libraryList")).includes("Evening Set"), "trashed setlist appears in Trash tab");
+  await openTrash(p);
+  ok((await p.textContent("#libraryList")).includes("Evening Set"), "trashed setlist appears in Trash view");
   await p.click(`#libraryList [data-id="${sl.id}"] [data-act="trash-restore"]`);
   await p.waitForTimeout(300);
 
-  await p.click('[data-filter="setlists"]');
-  await p.waitForTimeout(200);
+  await openSetlists(p);
   ok((await p.textContent("#libraryList")).includes("Evening Set"), "Restore brings setlist back to Setlists view");
   await ctx.close();
 }
@@ -191,10 +189,12 @@ async function seedLibrary(p, songs, setlists = [], trash = []) {
   await p.waitForTimeout(250);
   ok(restored.restoredSongs === 1 && (await p.textContent("#libraryList")).includes("Agent Anthem Live"), "sonataAgent.call('restore_from_trash') restores song in live UI");
 
-  // 4. Backup & restore "AI Agents & MCP" card + Copy button + Settings button
+  // 4. Backup & restore collapsed "Developer & MCP integration" details + Copy button + Settings clean
   await p.click("#accountBtn");
   await p.waitForTimeout(500);
-  ok(await p.isVisible("#aiMcpCard") && (await p.inputValue("#aiMcpUrl")) === "https://sonata.jethrofrane.xyz/api/mcp", "Backup & restore sheet displays AI Agents & MCP card with endpoint URL");
+  await p.click("#aiMcpCard summary");
+  await p.waitForTimeout(150);
+  ok(await p.isVisible("#aiMcpCard") && (await p.inputValue("#aiMcpUrl")) === "https://sonata.jethrofrane.xyz/api/mcp", "Backup & restore sheet displays collapsed AI Agents & MCP details with endpoint URL");
   await p.click("#copyMcpUrl");
   await p.waitForTimeout(250);
   ok((await p.evaluate(() => navigator.clipboard.readText())) === "https://sonata.jethrofrane.xyz/api/mcp", "Copy button copies MCP endpoint URL");
@@ -203,14 +203,11 @@ async function seedLibrary(p, songs, setlists = [], trash = []) {
   await p.waitForTimeout(250);
   await p.click("#settingsBtn");
   await p.waitForTimeout(400);
-  ok(await p.isVisible("#openAiMcpBtn"), "Settings sheet shows AI Agents & MCP button");
-  await p.click("#openAiMcpBtn");
-  await p.waitForTimeout(500);
-  ok((await p.textContent("#sheetTitle")) === "Backup & restore" && await p.isVisible("#aiMcpCard"), "Settings AI Agents & MCP button opens Backup & restore AI section");
+  ok(await p.locator("#openAiMcpBtn").count() === 0, "Settings sheet keeps MCP out of primary musician settings");
   await ctx.close();
 }
 
-// 5. 375px mobile viewport zero horizontal overflow on Songs view with 5 filter tabs
+// 5. 375px mobile viewport zero horizontal overflow on Songs view & Trash view
 {
   const { ctx, p } = await makePage({ viewport: { width: 375, height: 812 }, touch: true });
   const s1 = { id: "song-mob-1", title: "Mobile Song", artist: "Artist Name", body: "G C D", updatedAt: "2026-10-01T00:00:00.000Z" };
@@ -220,28 +217,27 @@ async function seedLibrary(p, songs, setlists = [], trash = []) {
 
   const tabCount = await p.locator(".library-toolbar [data-filter]").count();
   const songsOverflow = await p.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
-  ok(tabCount === 5 && songsOverflow <= 0, `375px Songs view with 5 filter tabs has zero horizontal overflow (${songsOverflow}px)`);
+  ok(tabCount === 2 && songsOverflow <= 0, `375px Songs view with 2 filter tabs (All, Favorites) has zero horizontal overflow (${songsOverflow}px)`);
 
-  await p.click('[data-filter="trash"]');
-  await p.waitForTimeout(200);
+  await openTrash(p);
   const trashOverflow = await p.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
-  ok(trashOverflow <= 0, `375px Trash tab has zero horizontal overflow (${trashOverflow}px)`);
+  ok(trashOverflow <= 0, `375px Trash view has zero horizontal overflow (${trashOverflow}px)`);
   await ctx.close();
 }
 
-// 6. v7 Navigation (3-tab Songs · Chart · Tools), Tools Hub (/tools), Floating Popover Dropdowns, and Minor Circle of Fifths + Key Finder
+// 6. v8.1 Navigation (4-tab Songs · Setlists · Chart · Tools), Tools Hub (/tools), Floating Popover Dropdowns, and Minor Circle of Fifths + Key Finder
 {
   const { ctx, p } = await makePage({ viewport: { width: 1280, height: 860 } });
   const s1 = { id: "song-v7-1", title: "Alpha Worship", artist: "Artist A", body: "Am F C G\nChorus words", updatedAt: "2026-10-01T00:00:00.000Z" };
   const s2 = { id: "song-v7-2", title: "Zulu Hymn", artist: "Artist Z", body: "G D Em C", updatedAt: "2026-10-02T00:00:00.000Z" };
   await seedLibrary(p, [s1, s2]);
 
-  // Clean 3-tab desktop & mobile nav
+  // Clean 4-tab desktop & mobile nav
   const navCounts = await p.evaluate(() => ({
     desktopTabs: [...document.querySelectorAll(".tabs .tab")].map((b) => b.getAttribute("data-view")),
     mobileTabs: [...document.querySelectorAll(".bottom-nav .bn")].map((b) => b.getAttribute("data-view"))
   }));
-  ok(navCounts.desktopTabs.join(",") === "songs,editor,tools" && navCounts.mobileTabs.join(",") === "songs,editor,tools", "desktop and mobile navigation have exactly 3 tabs: Songs, Chart, Tools");
+  ok(navCounts.desktopTabs.join(",") === "songs,setlists,editor,tools" && navCounts.mobileTabs.join(",") === "songs,setlists,editor,tools", "desktop and mobile navigation have 4 tabs: Songs, Setlists, Chart, Tools");
 
   // Floating popover dropdown (.ui-select-menu) on #librarySort without layout shift, plus keyboard navigation
   const toolbarHeightBefore = await p.evaluate(() => document.querySelector(".library-toolbar").getBoundingClientRect().height);
@@ -291,8 +287,7 @@ async function seedLibrary(p, songs, setlists = [], trash = []) {
     ["play:piano", "/play/piano", "#view-play"],
     ["play:guitar", "/play/guitar", "#view-play"],
     ["play:tuner", "/play/tuner", "#view-play"],
-    ["play:metronome", "/play/metronome", "#view-play"],
-    ["play:drums", "/play/drums", "#view-play"]
+    ["play:metronome", "/play/metronome", "#view-play"]
   ]) {
     await p.click(`#view-tools [data-open-tool="${card}"]`);
     await p.waitForTimeout(250);

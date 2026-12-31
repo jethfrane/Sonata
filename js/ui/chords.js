@@ -192,7 +192,7 @@ export function renderChords() {
   $("songChordsRow").hidden = !sc.length;
   $("songChordsList").innerHTML = sc.map((c) => `<button type="button" class="chip chord-chip${c === d.name ? " on" : ""}" data-pick="${esc(c)}">${esc(pretty(c))}</button>`).join("");
   $("chordResult").innerHTML = `<section class="card cr-card">${headHtml(current)}
-      <div class="cr-actions"><button type="button" class="btn primary" data-hear="piano">${icon("play")}${esc(t("playIt", "Play"))}</button><button type="button" class="btn" data-hear="guitar">${icon("guitar")}${esc(t("strum", "Strum"))}</button><button type="button" class="btn" data-hear="arpeggio">${icon("music")}${esc(t("arpeggio", "Arpeggio"))}</button><button type="button" class="btn" data-copy-img>${icon("image")}${esc(t("copyImage", "Copy image"))}</button><button type="button" class="btn ghost" id="chordCopy">${icon("copy")}${esc(t("copyName", "Copy"))}</button><a class="btn ghost" href="/tools/scales?root=${encodeURIComponent(d.root)}&scale=${d.quality.startsWith("m") && !d.quality.startsWith("maj") ? "minor-pentatonic" : "major-pentatonic"}">${icon("sliders")}${esc(t("scalesThatFit", "Scales that fit"))}</a><button type="button" class="btn ghost" data-open-builder="piano">${icon("piano")}${esc(t("openChordBuilder", "Custom chord? Chord Builder"))}</button></div>
+      <div class="cr-actions"><button type="button" class="btn primary" data-hear="piano">${icon("play")}${esc(t("playIt", "Play"))}</button><button type="button" class="btn" data-hear="guitar">${icon("guitar")}${esc(t("strum", "Strum"))}</button><button type="button" class="btn" data-hear="arpeggio">${icon("music")}${esc(t("arpeggio", "Arpeggio"))}</button><button type="button" class="btn" data-copy-img>${icon("image")}${esc(t("copyImage", "Copy image"))}</button><button type="button" class="btn ghost" id="chordCopy">${icon("copy")}${esc(t("copyName", "Copy"))}</button><a class="btn ghost" href="/play/guitar?root=${encodeURIComponent(d.root)}&scale=${d.quality.startsWith("m") && !d.quality.startsWith("maj") ? "minor-pentatonic" : "major-pentatonic"}">${icon("guitar")}${esc(t("scalesThatFit", "Scales that fit"))}</a><button type="button" class="btn ghost" data-open-builder="piano">${icon("piano")}${esc(t("openChordBuilder", "Custom chord? Chord Builder"))}</button></div>
       ${relatedHtml(current)}</section>${diagramsHtml(current)}`;
   paintIcons($("view-chords"));
 }
@@ -280,13 +280,13 @@ async function renderChordPng(name, inst = "all", bgStyle = "light", sourceRoot)
   if (!isTrans) {
     ctx.fillStyle = isDark ? "#12151c" : "#f4f5f7";
     ctx.fillRect(0, 0, W, H);
-    ctx.fillStyle = isDark ? "#7c9bff" : "#2f49b3";
+    ctx.fillStyle = isDark ? "#F5AD4C" : "#B4430E";
     ctx.fillRect(0, 0, W, 8);
   }
 
   const ui = "'Inter Variable', Inter, system-ui, sans-serif";
   const mono = "'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, Menlo, monospace";
-  ctx.fillStyle = isDark || isTrans ? "#7c9bff" : "#2f49b3";
+  ctx.fillStyle = isDark || isTrans ? "#F5AD4C" : "#B4430E";
   ctx.font = `800 ${single ? 48 : 54}px ${ui}`;
   ctx.textBaseline = "alphabetic";
   ctx.fillText(pretty(d.name), pad, 72);
@@ -307,11 +307,11 @@ async function renderChordPng(name, inst = "all", bgStyle = "light", sourceRoot)
     .cb-nut{fill:${isDark ? "#e5e9f0" : "#1c2027"}}.cb-nut-line{stroke:${isDark ? "#e5e9f0" : "#1c2027"};stroke-width:4}.cb-fret{stroke:${isDark ? "#2d3340" : "#cdd2db"};stroke-width:1.5}
     .cb-string{stroke:${isDark ? "#7d8799" : "#5a6170"};stroke-width:1.3}.cb-fr{font:700 12px sans-serif;fill:${isDark ? "#9aa3b2" : "#5a6170"}}
     .cb-mute{font:700 15px sans-serif;fill:${isDark ? "#9aa3b2" : "#5a6170"}}.cb-open{fill:none;stroke:${isDark ? "#cdd2db" : "#3a404c"};stroke-width:2}
-    .cb-open.root{stroke:${isDark ? "#7c9bff" : "#3b5bdb"};stroke-width:2.6}.cb-dot{fill:${isDark ? "#cdd2db" : "#3a404c"}}.cb-dot.root{fill:${isDark ? "#7c9bff" : "#3b5bdb"}}
+    .cb-open.root{stroke:${isDark ? "#4AC7B5" : "#0D6B5F"};stroke-width:2.6}.cb-dot{fill:${isDark ? "#c7cbd4" : "#34373D"}}.cb-dot.root{fill:${isDark ? "#4AC7B5" : "#0D6B5F"}}
     .cb-dot.bass{fill:#e08e36}.cb-dot.tone{fill:${isDark ? "#232834" : "#e6e9ee"};stroke:${isDark ? "#3c4456" : "#cdd2db"}}.cb-barre{fill:${isDark ? "#cdd2db" : "#3a404c"}}
     .cb-note{font:700 11.5px monospace;fill:${isDark ? "#cdd2db" : "#3a404c"}}.cb-tune{font:600 10.5px sans-serif;fill:${isDark ? "#9aa3b2" : "#5a6170"}}
     .cb-in{font:700 8.5px sans-serif;fill:${isDark ? "#12151c" : "#fff"}}.cb-dot.tone+.cb-in{fill:${isDark ? "#e5e9f0" : "#1c2027"}}
-    .pk-w{fill:#fff;stroke:#cdd2db}.pk-b{fill:#222228}.pk-w.on{fill:#9bb0f0}.pk-b.on{fill:#3b5bdb}
+    .pk-w{fill:#fff;stroke:#C9C4B8}.pk-b{fill:#17181A}.pk-w.on{fill:#8CD5C9}.pk-b.on{fill:#0D6B5F}
     .pk-w.bass,.pk-b.bass{fill:#9e5105}.pk-l{font:700 10px sans-serif;fill:#1b1b1f}.pk-l.bass,.pk-l.on-b{fill:#fff}
   </style>`;
 

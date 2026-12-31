@@ -8,7 +8,7 @@ const { chromium } = await import("playwright");
 const BASE = (process.env.BASE || "http://127.0.0.1:5391").replace(/\/$/, "");
 const only = process.argv[2] || "";
 const VIEWPORTS = { desktop: { width: 1280, height: 860 }, phone: { width: 390, height: 844 } };
-const ROUTES = ["/songs", "/editor", "/chords", "/theory", "/play", "/play/piano", "/play/guitar", "/play/tuner", "/play/metronome", "/play/drums", "/stage"];
+const ROUTES = ["/songs", "/editor", "/chords", "/theory", "/play", "/play/piano", "/play/guitar", "/play/tuner", "/play/metronome", "/stage"];
 const SEL = 'button, a[href], [role="button"], summary, input[type="checkbox"], input[type="radio"]';
 
 const ID = "song-btn-aaaaaaa";

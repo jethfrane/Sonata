@@ -1,5 +1,17 @@
 [
   {
+    "version": "8.1.0",
+    "date": "2026-12-31",
+    "whatsNew": "Studio teal and copper color system, direct tap-to-hear chords with Guitar/Piano/Uke voices, unified Studio Fretboard with 5-box Major and Minor Pentatonics, shorter /c/ share links, and 44px mobile controls.",
+    "changes": [
+      "Studio color system: warm sheet paper (#F7F5F0), neutral dark carbon (#121316), deep studio teal controls (#0D6B5F / #4AC7B5), warm copper chords (#B4430E / #F5AD4C), and updated dark-carbon app icons.",
+      "Direct clickable chords: tap any chord in Chart View, Song Peek, Stage, or Song Bank to hear Guitar, Piano, or Ukulele audio immediately with no popup. Long-press or right-click for chord shapes.",
+      "Unified Studio Fretboard (/play/guitar): Major and Minor Pentatonic 5-box shapes, Blues, Modes, Notes/Degrees toggle, Play scale button, relative scale jump, and proper flat spelling for minor scales.",
+      "Shorter share links: dictionary-packed /c/ URLs cut share link length by ~35–45% while staying compatible with legacy links; single songs can also create a short ~50-char Google Drive live link.",
+      "Mobile ergonomics & cleanup: 44px minimum touch targets with clean More menus, mobile editor scroll-jump fix across iOS WebKit and Chromium, beginner tap-chord hint, and Developer/MCP tucked into Backup & restore."
+    ]
+  },
+  {
     "version": "7.11.0",
     "date": "2026-12-30",
     "whatsNew": "Automatic duplicate, multi-version, and arrangement conflict detection across song imports, copies, editor titles, Live Setlist syncs, and a 1-tap Duplicates & Versions library checker.",

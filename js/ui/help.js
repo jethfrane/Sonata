@@ -116,7 +116,7 @@ export function openHelp() {
         <h3 id="helpHere">${esc(l.here)}: ${esc(name)}</h3>
         <ul>${tips.map((/** @type {string} */ x) => `<li>${esc(x)}</li>`).join("")}</ul>
       </section>
-      <button class="btn primary wide" type="button" id="helpTour">${icon("sparkles")}${esc(l.tour)}</button>
+      <button class="btn primary wide" type="button" id="helpTour">${icon("play")}${esc(l.tour)}</button>
       <h3 class="group-title">${esc(l.how)}</h3>
       <div class="help-topics">${l.topics.map(([q, a]) => `<details class="help-topic"><summary>${esc(/** @type {string} */ (q))}${icon("chevron")}</summary><div>${/** @type {string[]} */ (a).map(part).join("")}</div></details>`).join("")}</div>
       <div class="btn-row">

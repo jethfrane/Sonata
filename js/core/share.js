@@ -1,7 +1,6 @@
 // @ts-check
-import { slugify } from "../router.js";
-// Share links carry the song itself, compressed into the URL (?s=...).
-// The format matches Sonata v1 so old links and QR codes still open.
+// Share links carry the song itself, compressed into the URL (/c/... or legacy ?s=...).
+// Older v1/v3/v4 links and /q/ QR codes remain supported.
 
 /**
  * @typedef {import("./store.js").Song} Song
@@ -104,40 +103,78 @@ const toBase64Url = (bytes) => {
   return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 };
 
-// ---- v4: positional arrays (no field names) ----
-// Song: [4, title, body, key, capo, transpose, artist, arranger, notes, links, bpm, genre, id, mood]
-// Set:  [5, title, notes, links, [song, song, …]]   (each song as above, without the leading 4)
+// ---- v4/v6: positional arrays (no field names) + token dictionary for /c/ shortlinks ----
+// Song: [6, title, packedBody, key, capo, transpose, artist, arranger, notes, links, bpm, genre, id, mood]
+// Set:  [5, title, notes, links, [song, song, …]]
 const SONG_FIELDS = ["t", "b", "k", "c", "tr", "a", "cr", "d", "l", "bpm", "g", "i", "m"];
 
-/** @param {any} d */
-function songToArray(d) {
-  const a = SONG_FIELDS.map((f) => d[f] ?? "");
+/** Reversible chart dictionary for shorter /c/ URLs (control chars never appear in normal charts). */
+const DICT = [
+  ["\x01", "## Pre-Chorus"],
+  ["\x02", "## Instrumental"],
+  ["\x03", "## Chorus"],
+  ["\x04", "## Verse "],
+  ["\x05", "## Bridge"],
+  ["\x06", "## Intro"],
+  ["\x07", "## Outro"],
+  ["\x0b", "## Tag"],
+  ["\x0c", "        "],
+  ["\x0e", "    "],
+  ["\x0f", "  "]
+];
+
+/** @param {string} text */
+function packTokens(text) {
+  let s = String(text || "").replace(/[\x01-\x08\x0b\x0c\x0e-\x1f]/g, "");
+  for (const [tok, phrase] of DICT) s = s.split(phrase).join(tok);
+  return s;
+}
+
+/** @param {string} text */
+function unpackTokens(text) {
+  let s = String(text || "");
+  for (let i = DICT.length - 1; i >= 0; i--) s = s.split(DICT[i][0]).join(DICT[i][1]);
+  return s;
+}
+
+/** @param {any} d @param {boolean} [tokenize] */
+function songToArray(d, tokenize = false) {
+  const a = SONG_FIELDS.map((f) => (tokenize && f === "b" && d[f] ? packTokens(d[f]) : (d[f] ?? "")));
   while (a.length && (a[a.length - 1] === "" || a[a.length - 1] === 0)) a.pop();
   return a.map((v) => (Array.isArray(v) ? v.map((l) => [l.name, l.url]) : v));
 }
 
-/** @param {any[]} a */
-function arrayToSong(a) {
+/** @param {any[]} a @param {boolean} [detokenize] */
+function arrayToSong(a, detokenize = false) {
   /** @type {any} */
   const d = {};
-  SONG_FIELDS.forEach((f, i) => { const v = a[i]; if (v !== undefined && v !== "" && v !== 0) d[f] = f === "l" && Array.isArray(v) ? v.map((x) => ({ name: String(x?.[0] ?? ""), url: String(x?.[1] ?? "") })) : v; });
+  SONG_FIELDS.forEach((f, i) => {
+    const v = a[i];
+    if (v !== undefined && v !== "" && v !== 0) {
+      d[f] = f === "l" && Array.isArray(v)
+        ? v.map((x) => ({ name: String(x?.[0] ?? ""), url: String(x?.[1] ?? "") }))
+        : (detokenize && f === "b" ? unpackTokens(v) : v);
+    }
+  });
   return d;
 }
 
 /** Compact array form of a shared song or setlist. @param {SharedSong|SharedSet} data */
 export function toCompact(data) {
   const d = /** @type {any} */ (data);
-  if (d.type === "set") return [5, d.t, d.d || "", (d.l || []).map((/** @type {any} */ l) => [l.name, l.url]), d.s.map(songToArray)];
-  return [4, ...songToArray(d)];
+  if (d.type === "set") return [7, d.t, d.d || "", (d.l || []).map((/** @type {any} */ l) => [l.name, l.url]), d.s.map((s) => songToArray(s, true))];
+  return [6, ...songToArray(d, true)];
 }
 
-/** Back from the compact array (or pass an object through). @param {any} v */
+/** Back from the compact array (v4, v5, v6, v7, or pass legacy object through). @param {any} v */
 export function fromCompact(v) {
   if (!Array.isArray(v)) return v;
-  if (v[0] === 4) return arrayToSong(v.slice(1));
-  if (v[0] === 5) {
+  if (v[0] === 4) return arrayToSong(v.slice(1), false);
+  if (v[0] === 6) return arrayToSong(v.slice(1), true);
+  if (v[0] === 5 || v[0] === 7) {
+    const detok = v[0] === 7;
     /** @type {any} */
-    const set = { type: "set", t: String(v[1] ?? ""), s: Array.isArray(v[4]) ? v[4].filter(Array.isArray).map(arrayToSong) : [] };
+    const set = { type: "set", t: String(v[1] ?? ""), s: Array.isArray(v[4]) ? v[4].filter(Array.isArray).map((x) => arrayToSong(x, detok)) : [] };
     if (v[2]) set.d = String(v[2]);
     if (Array.isArray(v[3]) && v[3].length) set.l = v[3].map((x) => ({ name: String(x?.[0] ?? ""), url: String(x?.[1] ?? "") }));
     return set;
@@ -260,14 +297,14 @@ export async function decodeShare(value) {
 }
 
 /**
- * Full share URL for a page origin + path.
+ * Short path-based share URL: https://sonata.jethrofrane.xyz/c/<payload>
+ * Drops the 32-char slug & ?s= query wrapper; legacy ?s= and /q/ links remain supported.
  * @param {string} base e.g. https://sonata.jethrofrane.xyz/
  * @param {SharedSong|SharedSet} data
  */
 export async function shareUrl(base, data) {
-  // /share/<name> keeps the link readable where no preview card is shown; old ?s= links still open.
-  const name = slugify(/** @type {any} */ (data).t || "").slice(0, 32).replace(/-+$/, "");
-  return `${base}${name ? `share/${name}` : ""}?s=${await encodeShare(data)}`;
+  const origin = base.replace(/\/?$/, "/");
+  return `${origin}c/${await encodeShare(data)}`;
 }
 
 /** Sonata links in any text: ?s= links (any path), /q/ QR links and old ?share= links. */
@@ -287,8 +324,9 @@ export async function parseLinks(text) {
     let u;
     try { u = new URL(m[0].replace(/[.,;:!?]+$/, "")); } catch { continue; }
     const q = u.pathname.match(/^\/q\/([A-Za-z2-7]+)/i);
+    const c = u.pathname.match(/^\/c\/([A-Za-z0-9_-]+)/);
     const s = u.searchParams.get("s") || u.searchParams.get("share");
-    const d = q ? await decodeQr(q[1]) : s ? await decodeShare(s) : null;
+    const d = q ? await decodeQr(q[1]) : c ? await decodeShare(c[1]) : s ? await decodeShare(s) : null;
     if (!d || typeof d !== "object") continue;
     if (d.type === "set" && Array.isArray(d.s)) sets.push(d);
     else if (typeof d.t === "string" || typeof d.b === "string") songs.push(d);

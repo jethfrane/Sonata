@@ -15,7 +15,7 @@ export function themeVars(theme, appDark = false) {
   const th = THEMES[/** @type {keyof typeof THEMES} */ (theme?.preset)] || THEMES.auto;
   const dark = th.bg ? th.dark : appDark;
   const surface = th.surface || (dark ? "#161619" : "#ffffff");
-  const accent = theme?.accent ? readableAccent(theme.accent, surface) : dark ? "#8ea2ff" : "#3b5bdb";
+  const accent = theme?.accent ? readableAccent(theme.accent, surface) : dark ? "#4AC7B5" : "#0D6B5F";
   const strong = readableAccent(mixHex(accent, dark ? "#ffffff" : "#000000", 0.2), surface);
   /** @type {Record<string, string>} */
   const v = {};

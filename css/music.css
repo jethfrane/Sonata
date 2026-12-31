@@ -272,3 +272,12 @@ html[data-theme="dark"] .pk.white { background: linear-gradient(#ecebef, #d6d5db
   .fretboard { min-width: 500px; }
   .icon-btn.big { width: 46px; height: 46px; }
 }
+
+/* Unified Studio Fretboard scale & 5-box explorer */
+.fb-scale-bar { margin-top: 6px; padding-top: 8px; border-top: 1px dashed var(--line); }
+.fb-box-row { margin-top: 2px; }
+.fc.on.deg35 > span { background: var(--accent-soft); color: var(--accent-strong); box-shadow: inset 0 0 0 1.5px var(--accent-mid); }
+.fc.on.blue > span { background: var(--chord); color: #fff; box-shadow: none; }
+.fc.on.dim > span { opacity: 0.24; }
+.fc.on.root > span { background: var(--accent); color: var(--accent-ink); }
+.fc.on.bass > span { background: var(--chord); color: #fff; }

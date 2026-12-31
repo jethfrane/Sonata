@@ -63,10 +63,12 @@ const samplesOk = await p.evaluate(async () => {
 ok(samplesOk, "hearing chords plays studio instrument samples without error");
 await p.close();
 
-console.log("Chord pop-ups and Theory");
+console.log("Chord audio on single tap & shapes on right-click");
 p = await open("/editor");
-await p.click("#preview .ch >> nth=1"); await p.waitForTimeout(400);
-ok(await p.evaluate(() => document.getElementById("sheet").open) && (await p.textContent("#sheetTitle")) === "D/F♯", "tapping D/F# in the chart opens its shapes");
+await p.click("#preview .ch >> nth=1"); await p.waitForTimeout(250);
+ok(await p.evaluate(() => !document.getElementById("sheet").open), "single-tapping D/F# plays sound without opening a popup");
+await p.click("#preview .ch >> nth=1", { button: "right" }); await p.waitForTimeout(400);
+ok(await p.evaluate(() => document.getElementById("sheet").open) && (await p.textContent("#sheetTitle")) === "D/F♯", "right-clicking D/F# in the chart opens its shapes");
 await p.keyboard.press("Escape");
 await p.goto(BASE + "/theory"); await p.waitForTimeout(400);
 await p.selectOption("#theoryType", "slash"); await p.waitForTimeout(150);
@@ -133,20 +135,19 @@ await p.dispatchEvent("#tuningSelect", "mousedown"); await p.waitForTimeout(100)
 ok(await p.locator(".ui-select-menu").isVisible(), "clicking a select opens an anchored floating option menu");
 await p.click('.ui-select-menu .ui-select-opt[data-val="uke"]'); await p.waitForTimeout(120);
 ok((await p.inputValue("#tuningSelect")) === "uke", "choosing an option in the floating menu updates the select and fretboard");
-// Drum beat loops (3/4, 4/4, 6/8) & pads in Play -> Drums
-await p.click('button[data-inst="drums"]'); await p.waitForTimeout(150);
-ok(p.url().endsWith("/play/drums") && await p.isVisible("#drumPads") && !(await p.isVisible("#metroBtn")), "drums have their own tab and link");
-await p.click("#drumBpmUp"); await p.waitForTimeout(60);
-ok((await p.inputValue("#drumBpm")) === (await p.inputValue("#bpmInput")), "tempo on the drums tab stays in step with the metronome");
-ok(await p.locator("#drumPads .drum-pad").count() === 8 && await p.locator("#loopRecBtn, #drumSteps").count() === 0, "8 drum pads rendered without complicated step grid or recorder");
-await p.selectOption("#drumPreset", "3/4-waltz"); await p.waitForTimeout(100);
-ok((await p.inputValue("#sigSelect")) === "3/4", "selecting a 3/4 drum groove syncs the time signature to 3/4");
-await p.selectOption("#drumPreset", "6/8-ballad"); await p.waitForTimeout(100);
-ok((await p.inputValue("#sigSelect")) === "6/8", "selecting a 6/8 drum groove syncs the time signature to 6/8");
-await p.keyboard.press("q"); await p.waitForTimeout(60);
-await p.click("#loopPlayBtn"); await p.waitForTimeout(120);
-ok((await p.getAttribute("#loopPlayBtn", "aria-pressed")) === "true", "Drum beat loop starts and stops cleanly");
-await p.click("#loopPlayBtn"); await p.waitForTimeout(80);
+// Unified Studio Fretboard: 5-box Major & Minor Pentatonic explorer + /play/drums redirect
+await p.selectOption("#tuningSelect", "guitar"); await p.waitForTimeout(120);
+await p.click('#guitarPlayer [data-role="build"]'); await p.waitForTimeout(100);
+await p.selectOption('[data-role="fb-scale"]', "minor-pentatonic"); await p.waitForTimeout(150);
+ok(await p.locator('[data-role="fb-pos"]').count() === 6, "Minor Pentatonic shows Full neck + Box 1–5 chips");
+await p.click('[data-role="fb-pos"][data-pos="1"]'); await p.waitForTimeout(150);
+ok(await p.locator("#fretboard .fc.dim").count() > 0, "selecting Box 1 dims frets outside the box");
+await p.click('[data-role="fb-lbl"][data-lbl="degrees"]'); await p.waitForTimeout(150);
+const fbDeg = await p.textContent("#fretboard");
+ok(fbDeg.includes("♭3") && fbDeg.includes("♭7"), "Degrees toggle renders ♭3 and ♭7 on the fretboard");
+await p.click('[data-role="fb-play"]'); await p.waitForTimeout(150);
+await p.goto(BASE + "/play/drums"); await p.waitForTimeout(300);
+ok(p.url().endsWith("/play/metronome") && await p.isVisible("#metroBtn"), "/play/drums redirects cleanly to /play/metronome");
 // Key finder & 1-7 keyboard chord shortcuts in Theory
 await p.click('button.tab[data-view="tools"]'); await p.waitForTimeout(150);
 await p.click('[data-open-tool="theory"]'); await p.waitForTimeout(150);
@@ -246,10 +247,11 @@ ok((await p.getAttribute("#mediaPlayer iframe", "src") || "").startsWith("https:
 // Setlist → "Song links" message → paste into another browser → setlist rebuilt
 await p.goto(BASE + "/songs"); await p.waitForTimeout(300);
 await p.evaluate(() => { const s = window.__sonata.store; s.saveSetlist({ title: "Sunday Nov 9", items: s.songs.map((x) => ({ songId: x.id })) }); });
-await p.click('[data-filter="setlists"]'); await p.click('[data-act="set-more"]'); await p.click('.menu-item[data-m="share"]'); await p.waitForTimeout(700);
+await p.locator('button[data-view="setlists"]:visible').first().click(); await p.waitForTimeout(150);
+await p.click('[data-act="set-more"]'); await p.click('.menu-item[data-m="share"]'); await p.waitForTimeout(700);
 await p.click("#shareSongLinks"); await p.waitForTimeout(400);
 const msg = await p.evaluate(() => navigator.clipboard.readText());
-ok(msg.startsWith("Setlist: Sunday Nov 9") && (msg.match(/\/share\/[^\s]+\?s=/g) || []).length === 2, "Song links copies one link per song");
+ok(msg.startsWith("Setlist: Sunday Nov 9") && (msg.match(/\/c\/[A-Za-z0-9_-]+/g) || []).length === 2, "Song links copies one compact /c/ link per song");
 await p.close();
 p = await open("/songs", { songs: [] });
 await p.click("#addLinksBtn"); await p.fill("#lkText", msg); await p.waitForTimeout(500);
@@ -316,7 +318,7 @@ p = await open("/songs", { route: fakeDrive });
 await p.evaluate(() => { sessionStorage.setItem("sonata_google_token", "tok"); sessionStorage.setItem("sonata_google_token_expiry", String(Date.now() + 3600000)); localStorage.setItem("sonata_user_profile", JSON.stringify({ email: "t@example.com" })); });
 await p.reload(); await p.waitForTimeout(1500);
 await p.click('[data-act="more"] >> nth=0'); await p.click('.menu-item[data-m="bank"]'); await p.waitForTimeout(300);
-await p.click('[data-filter="bank"]'); await p.waitForTimeout(200);
+await p.click("#songsMoreBtn"); await p.waitForTimeout(120); await p.click('.ui-ctx-menu .ui-ctx-item:has-text("Song Bank")'); await p.waitForTimeout(200);
 ok(await p.locator(".row[data-id]").count() === 1 && await p.locator(".bank-card").isVisible(), "song menu adds a song to the bank; Song bank filter shows it");
 await p.click('[data-act="bank"]'); await p.waitForTimeout(400);
 await p.fill('[data-p="name"]', "Jethro"); await p.waitForTimeout(400);
@@ -337,7 +339,7 @@ const published = [...drive.files.entries()].find(([k]) => k.startsWith("bankfil
 const bankJson = published ? JSON.parse(published[1]) : null;
 ok(bankJson?.type === "sonata-bank" && bankJson.v === 4 && bankJson.songs.length === 1 && bankJson.name === "Jethro" && !("socials" in bankJson) && !("payments" in bankJson) && !("photo" in bankJson), "publishing writes the song list file without social, payment or photo fields");
 ok(drive.perms.some(([m, , body]) => m === "POST" && body.includes('"type":"anyone"')), "the bank file (only) is shared as anyone-with-link");
-ok((await p.inputValue("#bankLink")).endsWith("/bank/" + published?.[0] + "/jethro"), "public link shown, ending with the owner's name");
+ok((await p.inputValue("#bankLink")).endsWith("/bank/" + published?.[0]), "public link shown as short /bank/<id> URL");
 ok(bankJson?.theme?.preset === "stage" && bankJson.theme.accent === "#e11d48" && bankJson.theme.font === "classic" && bankJson.theme.cover?.startsWith("data:image/jpeg") && bankJson.gigs?.length === 1 && bankJson.gigs[0].place === "Plaza Miranda" && bankJson.gigs[0].url === "https://example.com/gig", "the look and the gig are published in the file (https link only)");
 const libFile = [...drive.files.entries()].find(([k]) => !k.startsWith("bankfile"));
 ok(!drive.perms.some(([, id]) => id === libFile?.[0]), "the private library file is never shared");
@@ -358,7 +360,7 @@ await p.fill("#bankSearch", ""); await p.click('.bank-genres [data-genre=""]'); 
 await p.click('.row[data-sid="a"] .row-main'); await p.waitForTimeout(300);
 await p.click('[data-step="1"]'); await p.waitForTimeout(150);
 ok((await p.locator(".bank-chart").innerText()).includes("A♯m") || (await p.locator(".bank-chart").innerText()).includes("Bbm"), "chart transposes for the listener");
-ok(await p.locator("#sheetFoot .btn", { hasText: "Save to my songs" }).count() === 1 && await p.locator("#sheetFoot .btn", { hasText: "Done" }).count() === 1 && !(await p.locator("#sheetFoot").innerText()).includes("Request"), "the chart sheet offers Save and Done, not a request");
+ok(await p.locator("#sheetFoot .btn", { hasText: /Save & edit my copy|Save to my songs/ }).count() === 1 && await p.locator("#sheetFoot .btn", { hasText: "Done" }).count() === 1 && !(await p.locator("#sheetFoot").innerText()).includes("Request"), "the chart sheet offers Save & edit my copy and Done, not a request");
 await p.click("#sheetFoot .btn.primary"); await p.waitForTimeout(300);
 const txt = await p.locator("#bankBody").innerText();
 ok(!/request/i.test(txt) && await p.locator("[data-bk=pick], .bank-bar").count() === 0, "the public page is view-only: no request buttons or wording");
@@ -416,13 +418,13 @@ drive.files.clear(); drive.perms.length = 0;
 p = await open("/songs", { route: fakeDrive });
 await p.evaluate(() => { sessionStorage.setItem("sonata_google_token", "tok"); sessionStorage.setItem("sonata_google_token_expiry", String(Date.now() + 3600000)); localStorage.setItem("sonata_user_profile", JSON.stringify({ email: "t@example.com" })); const songs = JSON.parse(localStorage.getItem("sonata:v12:songs")); localStorage.setItem("sonata:v12:setlists", JSON.stringify([{ id: "set-live-1", title: "Friday Night", items: songs.map((x) => ({ songId: x.id })), date: "2026-11-13T00:00:00.000Z" }])); });
 await p.reload(); await p.waitForTimeout(1500);
-await p.click('[data-filter="setlists"]'); await p.waitForTimeout(200);
+await p.locator('button[data-view="setlists"]:visible').first().click(); await p.waitForTimeout(200);
 await p.click('[data-act="set-more"]'); await p.click('.menu-item[data-m="share"]'); await p.waitForTimeout(900);
 await p.click("#liveStart"); await p.waitForTimeout(1500);
 const liveSetFile = [...drive.files.entries()].find(([k]) => k.startsWith("setfile"));
 const setJson = liveSetFile ? JSON.parse(liveSetFile[1]) : null;
 ok(setJson?.type === "sonata-set" && setJson.t === "Friday Night" && setJson.s.length === 2 && setJson.s.every((x) => x.i), "Make a live link writes the setlist file to the leader's Drive, each song with its id");
-ok(drive.perms.some(([m, id, body]) => m === "POST" && id === liveSetFile?.[0] && body.includes('"type":"anyone"')) && (await p.inputValue("#liveUrl")).includes("/set/" + liveSetFile?.[0] + "/friday-night"), "the file is shared by link and the live link is shown");
+ok(drive.perms.some(([m, id, body]) => m === "POST" && id === liveSetFile?.[0] && body.includes('"type":"anyone"')) && (await p.inputValue("#liveUrl")).endsWith("/set/" + liveSetFile?.[0]), "the file is shared by link and the short /set/<id> live link is shown");
 ok(!drive.perms.some(([, id]) => id?.startsWith("libraryfile")), "the private library file is still never shared");
 await p.click("#liveStop"); await p.waitForTimeout(800);
 ok(drive.perms.some(([m, id]) => m === "DELETE" && id === liveSetFile?.[0]) && await p.locator("#liveStart").count() === 1, "Stop sharing makes the file private again");
@@ -563,7 +565,7 @@ p = await open("/songs", { songs: [{ id: "song-feat-long00", title: "Long one", 
 await p.emulateMedia({ reducedMotion: "reduce" });
 await p.evaluate(() => { localStorage.setItem("sonata:v12:setlists", JSON.stringify([{ id: "set-feat-pedal0", title: "Pedal", items: [{ songId: "song-feat-long00" }, { songId: "song-feat-bbbbbb" }], date: "2026-01-01T00:00:00Z", updatedAt: "2026-01-01T00:00:00Z" }])); });
 await p.reload(); await p.waitForTimeout(600);
-await p.click('[data-filter="setlists"]'); await p.waitForTimeout(200);
+await p.locator('button[data-view="setlists"]:visible').first().click(); await p.waitForTimeout(200);
 await p.click('[data-act="set-play"]'); await p.waitForTimeout(700);
 const scrollTop = () => p.evaluate(() => document.getElementById("stageScroll").scrollTop);
 const top0 = await scrollTop();
@@ -595,8 +597,10 @@ console.log("Chords-only mode, quick switcher, margins & Drive setlist UX");
   await p.click('[data-mode="chords-only"]'); await p.waitForTimeout(150);
   const pvText = await p.textContent("#preview");
   ok(pvText.includes("G") && pvText.includes("D/F#") && !pvText.includes("Light of the world"), "chords-only view shows chords without lyrics");
-  await p.click("#preview .ch >> nth=0"); await p.waitForTimeout(350);
-  ok(await p.evaluate(() => document.getElementById("sheet").open) && (await p.textContent("#sheetTitle")) === "G", "tapping a chord in chords-only view opens its chord shapes");
+  await p.click("#preview .ch >> nth=0"); await p.waitForTimeout(250);
+  ok(await p.evaluate(() => !document.getElementById("sheet").open), "single-tapping a chord in chords-only view plays sound without popup");
+  await p.click("#preview .ch >> nth=0", { button: "right" }); await p.waitForTimeout(350);
+  ok(await p.evaluate(() => document.getElementById("sheet").open) && (await p.textContent("#sheetTitle")) === "G", "right-clicking a chord in chords-only view opens its chord shapes");
   await p.keyboard.press("Escape"); await p.waitForTimeout(150);
 
   // Side margins on preview and stage
@@ -676,7 +680,7 @@ console.log("v7.2.0 chord/key detection, Key & Capo overrides, copy & link impor
       { id: "song-shot2", title: "Holy Spirit", body: holyBody, links: [{ name: "Chord reference", url: "https://tabs.ultimate-guitar.com/tab/bryan-torwalt/holy-spirit-123" }] }
     ]
   });
-  ok((await p.textContent("#keyPillValue")) === "D" && await p.locator('#metaChips [data-open-key="key"]').textContent().then((s) => s.includes("Key D")), "Screenshot 1 detects Key D (not G) and renders clickable Key chip");
+  ok((await p.textContent("#keyPillValue")) === "D" && await p.locator('#metaChips [data-open-key="key"]').textContent().then((s) => s.includes("Key D")), "Screenshot 1 detects Key D (not G) and displays Key D in key pill");
   const chTexts = await p.locator("#preview .ch").allInnerTexts();
   ok(chTexts.includes("Bm") && chTexts.includes("A"), "Bm///- A/// line renders Bm and A as interactive chords");
   ok((await p.textContent(".view-mode .active")).trim() === "Chords" && await p.isVisible('#metaChips [data-open-key="capo"]'), "Capo chip is directly clickable below title on phone");
@@ -715,7 +719,8 @@ console.log("v7.2.0 chord/key detection, Key & Capo overrides, copy & link impor
     body: JSON.stringify({ title: "Here Again", artist: "Elevation Worship", source: "https://tabs.ultimate-guitar.com/tab/elevation-worship/here-again", text: "Key: D\nCapo 2\nG   Am   F\n|1---2---3---4---|\nCan't go back to the beginning\nC   G\nYou hold me" })
   }));
   await p.click(".bn[data-view='songs']"); await p.waitForTimeout(150);
-  await p.click("#addLinksBtn"); await p.waitForTimeout(200);
+  await p.click("#newMobileBtn"); await p.waitForTimeout(120);
+  await p.click('.ui-ctx-menu .ui-ctx-item:has-text("Import")'); await p.waitForTimeout(200);
   await p.fill("#lkText", "Here Again Chords by Elevation Worship https://tabs.ultimate-guitar.com/tab/elevation-worship/here-again");
   await p.waitForTimeout(600);
   ok((await p.textContent("#lkFound")).includes("Here Again") && await p.isVisible("#lkKey") && await p.isVisible("#lkCapo"), "mobile Share snippet with prepended title auto-fetches URL and shows Key & Capo overrides");
@@ -805,7 +810,7 @@ console.log("v7.3.0 Auto-Format, About cleanup, Mood/Tone, Tools Hub mobile ergo
     }]));
   }, LSID);
   await p.reload(); await p.waitForTimeout(500);
-  await p.click('[data-filter="setlists"]'); await p.waitForTimeout(200);
+  await p.locator('button[data-view="setlists"]:visible').first().click(); await p.waitForTimeout(200);
   await p.click('#libraryList .row[data-id="set-live-check"] [data-act="set-open"]'); await p.waitForTimeout(350);
   await p.click("#presentBtn"); await p.waitForTimeout(800);
   ok(remoteCalls >= 1 && (await p.textContent("#toasts")).includes("newer version"), "opening Stage on a followed Drive live setlist checks for updates and shows Update toast");
@@ -826,7 +831,7 @@ console.log("\nv7.4.0 upgrades");
     const d = s.createSong({ title: "Corner Base D", manualKey: "D:major", capo: 0, body: "D  G  A\nChrist alone" });
     s.saveSetlist({ title: "Sunday Set Overrides", items: [{ songId: g.id }, { songId: d.id }] });
   });
-  await p.click('[data-filter="setlists"]'); await p.waitForTimeout(200);
+  await p.locator('button[data-view="setlists"]:visible').first().click(); await p.waitForTimeout(200);
   await p.click('#libraryList .row:first-child [data-act="set-more"]'); await p.waitForTimeout(200);
   await p.click('#sheet [data-m="edit"]'); await p.waitForTimeout(250);
   await p.selectOption('#slItems [data-slot-key="0"]', "A:major");
@@ -864,11 +869,11 @@ console.log("\nv7.4.0 upgrades");
   ]);
   const choText = fs.readFileSync(await choDl.path(), "utf8");
   ok(
-    expCount === 5 && /\.cho$/i.test(choDl.suggestedFilename())
+    expCount >= 5 && /\.cho$/i.test(choDl.suggestedFilename())
       && choText.includes("{title: Grace Base G}")
       && choText.includes("{key: Bb}") && choText.includes("{capo: 3}")
       && choText.includes("{comment: Verse 1}"),
-    "Share sheet has 5 export buttons and ChordPro (.cho) downloads valid ChordPro with slot key/capo"
+    "Share sheet has export buttons (incl. Cheat sheet) and ChordPro (.cho) downloads valid ChordPro with slot key/capo"
   );
   await p.keyboard.press("Escape"); await p.waitForTimeout(200);
 
@@ -1068,7 +1073,7 @@ console.log("\nv7.4.0 upgrades");
   );
 
   // Setlists tab: sort dropdown visible + tag filter chips + favorite star + rich badges
-  await p.click('[data-filter="setlists"]');
+  await p.locator('button[data-view="setlists"]:visible').first().click();
   await p.waitForTimeout(200);
   const setTabOk = await p.evaluate(() => ({
     sortHidden: document.getElementById("librarySort").hidden,
@@ -1117,6 +1122,8 @@ console.log("\nv7.4.0 upgrades");
   );
 
   // Back to All -> hover actions & right-click native context menu
+  await p.locator('button[data-view="songs"]:visible').first().click();
+  await p.waitForTimeout(150);
   await p.click('[data-filter="all"]');
   await p.waitForTimeout(200);
   await p.locator('.row[data-id="v75-s-0"]').dispatchEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 300, clientY: 260 });

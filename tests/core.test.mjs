@@ -1692,3 +1692,25 @@ test("v8.0.0 scales engine: A minor pentatonic box 1, G ionian 3NPS, formulas, a
   assert.deepEqual(fingersFor([1, 3, 3, 2, 1, 1], 1), [1, 3, 4, 2, 1, 1]);
   assert.deepEqual(fingersFor([-1, 2, 4, 4, 3, 2], 2), [0, 1, 3, 4, 2, 1]);
 });
+
+test("v8.1.0 /c/ shortlink format round-trips, compresses cleanly, and stays shorter than /share/?s=", async () => {
+  const { packSong, shareUrl, decodeShare, parseLinks } = await import("../js/core/share.js");
+  const sample = packSong({
+    id: "abc123",
+    title: "Amazing Grace (My Chains Are Gone)",
+    artist: "Chris Tomlin",
+    manualKey: "G:major",
+    body: "## Verse 1\nG        C        G\nAmazing grace how sweet the sound\n## Chorus\nC        G        D\nMy chains are gone I have been set free\n## Bridge\nG        C        G\nUnending love amazing grace"
+  });
+  const url = await shareUrl("https://sonata.jethrofrane.xyz/", sample);
+  assert.ok(url.startsWith("https://sonata.jethrofrane.xyz/c/"), "uses clean /c/ short path");
+  assert.ok(!url.includes("?s=") && !url.includes("/share/"), "drops ?s= and 32-char slug");
+  const payload = url.split("/c/")[1];
+  const decoded = await decodeShare(payload);
+  assert.equal(decoded.t, sample.t);
+  assert.equal(decoded.b, sample.b);
+  assert.equal(decoded.k, sample.k);
+  const parsed = await parseLinks(`Check this chart: ${url}`);
+  assert.equal(parsed.songs.length, 1);
+  assert.equal(parsed.songs[0].t, sample.t);
+});

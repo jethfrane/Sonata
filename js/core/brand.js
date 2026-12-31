@@ -8,7 +8,7 @@
 export const BRAND_CONFIG = {
   id: "sonata",
   name: "Sonata",
-  version: "8.0.0",
+  version: "8.1.0",
   origin: "https://sonata.jethrofrane.xyz",
   tagline: "Chord charts, setlists and music tools for gigs, practice, lessons and worship teams.",
   logo: {
@@ -19,8 +19,8 @@ export const BRAND_CONFIG = {
     favicon: "/favicon.ico"
   },
   colors: {
-    accent: "#3b5bdb",
-    accentDark: "#8fa3f7",
+    accent: "#0D6B5F",
+    accentDark: "#4AC7B5",
     backgroundLight: "#f4f5f7",
     backgroundDark: "#131519",
     surfaceLight: "#ffffff",

@@ -1,4 +1,4 @@
-# Sonata — Full AI Agent & Developer Reference (v7.11.0)
+# Sonata — Full AI Agent & Developer Reference (v8.1.0)
 
 > **App:** https://sonata.jethrofrane.xyz  
 > **Remote MCP (Streamable HTTP JSON-RPC 2.0):** https://sonata.jethrofrane.xyz/api/mcp  
@@ -15,7 +15,7 @@ Sonata is an offline-first, zero-database Progressive Web App (vanilla ES module
 - `js/core/chart.js` — Line classification (`chords`, `inline`, `section`, `note`, `divider`, `lyrics`), Concert-Key + Capo normalization (`resolveImportedKey`), `autoFormatChart(raw, opts)`, `analyzeRawChart(raw)`, `buildLines` (supporting `chords`, `chords-only`, `nashville`, `roman`, `lyrics`).
 - `js/core/import.js` — Safe public-HTTPS scraper & extractor (`extractChart`, `htmlToText`, `stripAsciiTabLines`) with support for Ultimate Guitar, WorshipTogether, PraiseCharts, Chordify, LaCuerda, AZChords, UkuTabs, EssentialWorship, MultiTracks, HTML `<td>`/`<th>` tables, and Next.js `__NEXT_DATA__` payloads.
 - `js/core/store.js` — Library state (`songs`, `setlists`, `trash`, `settings`), 30-day soft-delete Trash, deterministic `libraryFingerprint()` with backward compatibility (`genre`, `mood`, `bank`, `trash`).
-- `js/core/share.js` — Deflate + base64url `?s=` compact share encoder (`packSong`, `packSet`, `encodeShare`, `decodeShare`, max URL size caps, safe `http(s)` links).
+- `js/core/share.js` — Deflate + dictionary-packed base64url `/c/<payload>` compact share encoder (`packSong`, `packSet`, `encodeShare`, `decodeShare`, max URL size caps, safe `http(s)` links), backward-compatible with legacy `?s=`, `/share/`, and `/q/` links.
 - `js/core/mcp-tools.js` — Isomorphic zero-DOM / zero-`node:*` schemas, `annotations`, and executors for all **18 MCP tools**.
 
 ### Canonical Song Schema
@@ -59,7 +59,7 @@ Every tool exposes standard MCP `annotations`: `readOnlyHint`, `destructiveHint`
    - Output: normalized Markdown chart (`## Section`, repaired chords, collapsed chord/lyric gaps, stripped voicing/tab legends, balanced wrapped pairs), metadata, and `changes` summary.
 4. **`build_sonata_link`** *(readOnly, idempotent, closedWorld)*
    - Input: Single song fields (`title`, `body`, `artist`, `creator`, `key`, `capo`, `transpose`, `bpm`, `genre`, `mood`, `description`, `links`) OR `{ title, description, links, songs: [...] }` for a setlist link.
-   - Output: `{ url: "https://sonata.jethrofrane.xyz/?s=...", type: "song"|"setlist", title }`.
+   - Output: `{ url: "https://sonata.jethrofrane.xyz/c/...", type: "song"|"setlist", title }`.
 5. **`lookup_chord`** *(readOnly, idempotent, closedWorld)*
    - Input: `{ chord: string, instrument?: "all"|"guitar"|"ukulele"|"bass"|"piano" }`.
    - Output: `{ name, root, quality, label, slashBass, notes, bassNote, formula, intervals, pcs, guitar?, ukulele?, bass?, piano? }`.

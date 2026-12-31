@@ -68,6 +68,16 @@ async function runDevice(browserType, deviceName, label) {
     afterY = await page.evaluate(() => window.scrollY);
     assert.ok(Math.abs(afterY - beforeY) <= maxDrift, `${label}: chord-bar chips jumped scrollY from ${beforeY} to ${afterY}`);
 
+    // Tap mobile quick bar (#kbAccessory) chip if visible
+    const kbBtn = page.locator("#kbAccessory [data-chord]").first();
+    if (await kbBtn.isVisible().catch(() => false)) {
+      beforeY = await page.evaluate(() => window.scrollY);
+      await kbBtn.dispatchEvent("click");
+      await page.waitForTimeout(60);
+      afterY = await page.evaluate(() => window.scrollY);
+      assert.ok(Math.abs(afterY - beforeY) <= maxDrift, `${label}: #kbAccessory chip jumped scrollY from ${beforeY} to ${afterY}`);
+    }
+
     // Press undo
     beforeY = afterY;
     await page.locator("#undoBtn").dispatchEvent("click");

@@ -35,11 +35,11 @@ const clip = (s, n) => (s.length > n ? s.slice(0, n - 1).trimEnd() + "…" : s);
 const MAX_LINK = 64 * 1024;
 const MAX_JSON = 2 * 1024 * 1024;
 
-/** v4 links are positional arrays: [4, title, body, key, capo, transpose, artist…] or [5, title, notes, links, songs]. */
+/** v4/v5/v6/v7 links are positional arrays. */
 function fromCompact(v) {
   if (!Array.isArray(v)) return v;
-  if (v[0] === 4) return { t: v[1], b: v[2], k: v[3], a: v[6] };
-  if (v[0] === 5) return { type: "set", t: v[1], s: Array.isArray(v[4]) ? v[4] : [] };
+  if (v[0] === 4 || v[0] === 6) return { t: v[1], b: v[2], k: v[3], a: v[6] };
+  if (v[0] === 5 || v[0] === 7) return { type: "set", t: v[1], s: Array.isArray(v[4]) ? v[4] : [] };
   return null;
 }
 
@@ -88,6 +88,7 @@ async function describe(route, query) {
   const rawSeg = route.split("/").filter(Boolean);
   const seg = rawSeg.map((x) => x.toLowerCase());
   if (query.s) { const info = sharedInfo(decodeShare(query.s)); if (info) return info; }
+  if (seg[0] === "c" && rawSeg[1]) { const info = sharedInfo(decodeShare(rawSeg[1])); if (info) return info; }
   if (seg[0] === "q" && rawSeg[1]) { const info = sharedInfo(decodeQr(rawSeg[1])); if (info) return info; }
   if (seg[0] === "set" && rawSeg[1]) {
     // A live setlist stored on the leader's Google Drive: show title and song count in link previews.

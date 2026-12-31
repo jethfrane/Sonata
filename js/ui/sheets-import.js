@@ -62,7 +62,7 @@ export function openLinksImport(text = "", initialTab = "link") {
       const safe = blockedUrl ? safeHref(blockedUrl) : "";
       return `<p class="status-line${web === "reading" ? "" : " error"}" role="status">${esc(t(key, en))}</p>` + (canFallback
         ? `<div class="import-fallback">
-            <button class="btn primary small" type="button" id="lkPasteFormatBtn">${icon("sparkles")}${esc(t("pasteAutoFormat", "Paste chart text → Auto-Format"))}</button>
+            <button class="btn primary small" type="button" id="lkPasteFormatBtn">${icon("text")}${esc(t("pasteAutoFormat", "Paste chart text → Auto-Format"))}</button>
             ${safe ? `<a class="btn small ghost" href="${esc(safe)}" target="_blank" rel="noopener noreferrer" id="lkOpenSourceLink">${esc(t("openSourcePage", "Open page ↗"))}</a>` : ""}
           </div>
           <p class="card-hint">${esc(t("blockedFallbackHint", "Copy the chords & lyrics from that page, then tap Paste chart text → Auto-Format to clean sections and align chords automatically."))}</p>`
@@ -109,7 +109,7 @@ export function openLinksImport(text = "", initialTab = "link") {
         ${ytBanner}
         <div class="import-fallback">
           <p class="import-title" style="flex:1;min-width:0;margin:0"><strong>${esc(analyzed.title)}</strong>${analyzed.artist ? ` <span class="muted">· ${esc(analyzed.artist)}</span>` : ""}</p>
-          <button class="btn small ghost" type="button" id="lkFormatBtn">${icon("sparkles")}${esc(t("autoFormat", "Auto-Format"))}</button>
+          <button class="btn small ghost" type="button" id="lkFormatBtn">${icon("sliders")}${esc(t("autoFormat", "Auto-Format"))}</button>
         </div>
         <div class="field-row import-overrides">
           <label class="field"><span>${esc(t("songKey", "Song key"))}</span><select class="select" id="lkKey">${keyOptions(analyzed.manualKey || "auto", detKey)}</select></label>

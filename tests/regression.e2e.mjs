@@ -26,10 +26,12 @@ const sheetOpen = (p) => p.evaluate(() => document.getElementById("sheet").open)
 // 1. Trashing a setlist and confirming permanent deletion from Trash (confirm sheet stays open)
 let p = await page();
 await p.goto(BASE + "/"); await seed(p); await p.goto(BASE + "/songs"); await p.waitForTimeout(600);
-await p.click('[data-filter="setlists"]'); await p.click('[data-act="set-more"]'); await p.waitForTimeout(200);
+await p.locator('button[data-view="setlists"]:visible').first().click(); await p.waitForTimeout(150);
+await p.click('[data-act="set-more"]'); await p.waitForTimeout(200);
 await p.click('.menu-item[data-m="del"]'); await p.waitForTimeout(700);
 ok(await p.evaluate(() => JSON.parse(localStorage.getItem("sonata:v12:setlists") || "[]").length === 0 && JSON.parse(localStorage.getItem("sonata:v12:trash") || "[]").some((e) => e.id === "set-1")), "setlist delete moves it to Trash");
-await p.click('[data-filter="trash"]'); await p.waitForTimeout(200);
+await p.click("#songsMoreBtn"); await p.waitForTimeout(120);
+await p.click('.ui-ctx-menu button:has-text("Trash")'); await p.waitForTimeout(200);
 await p.click('#libraryList [data-id="set-1"] [data-act="trash-purge"]'); await p.waitForTimeout(400);
 ok(await sheetOpen(p), "permanent delete from Trash opens confirm sheet");
 await p.click("#sheetFoot .btn.ghost"); await p.waitForTimeout(400);
@@ -152,7 +154,10 @@ await driveCase("first sync", () => {}, async (f) => {
   ok(f.calls.filter((c) => c.startsWith("POST")).length === 1, "first sync creates the file once");
   ok([...f.files.values()].some((v) => v.includes("Alpha")), "uploaded library holds the song");
 });
-await driveCase("no-op sync", (f, put) => { put("file1", JSON.stringify({ songs: [{ id: ID, title: "Alpha", artist: "", creator: "", description: "", links: [], body: "G C", manualKey: "auto", isFavorite: false, transpose: 0, capo: 0, bpm: null, createdAt: "2026-09-01T00:00:00.000Z", updatedAt: "2026-09-01T00:00:00.000Z", lastOpenedAt: "2026-09-01T00:00:00.000Z" }], setlists: [], deletedIds: [] })); }, async (f) => {
+await driveCase("no-op sync", (f, put) => {
+  const settings = { theme: "system", accentTheme: "blue", language: "en", uiText: "m", chartFontFamily: "mono", editorFontSize: 15, previewFontSize: 16, editorLineHeight: 1.55, presentationFontSize: 40, presTheme: "stage", autoScrollSpeed: 30, metronomeBpm: 90, metronomeBeats: 4, metronomeVolume: 0.6, haptics: true, enharmonicPref: "auto", viewMode: "chords", a4: 440, autoFillArranger: true };
+  put("file1", JSON.stringify({ songs: [{ id: ID, title: "Alpha", artist: "", creator: "", description: "", links: [], body: "G C", manualKey: "auto", isFavorite: false, transpose: 0, capo: 0, bpm: null, createdAt: "2026-09-01T00:00:00.000Z", updatedAt: "2026-09-01T00:00:00.000Z", lastOpenedAt: "2026-09-01T00:00:00.000Z" }], setlists: [], deletedIds: [], settings }));
+}, async (f) => {
   ok(!f.calls.some((c) => c.startsWith("PATCH") || c.startsWith("POST")), "identical library is not uploaded again " + (process.env.DEBUG ? f.calls.join(",") + " :: " + [...f.files.values()][0].slice(0, 400) : ""));
 });
 await driveCase("write race", (f, put) => { put("file1", JSON.stringify({ songs: [], setlists: [], deletedIds: [] })); let n = 0; f.onVersion = (id) => { if (++n === 2) put(id, JSON.stringify({ songs: [{ id: "song-other-zzzzzz", title: "FromPhone", body: "D", updatedAt: "2026-10-01T00:00:00.000Z" }], setlists: [], deletedIds: [] })); }; }, async (f) => {
@@ -183,16 +188,20 @@ async function phone(vp = { width: 360, height: 740 }, init) {
 }
 p = await phone();
 await p.goto(BASE + "/"); await seed(p); await p.goto(BASE + "/songs"); await p.waitForTimeout(500);
-await p.click("#newSongBtn"); await p.waitForTimeout(400);
+await p.click("#newMobileBtn"); await p.waitForTimeout(120);
+await p.click('.ui-ctx-menu button:has-text("New song")'); await p.waitForTimeout(400);
 ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "new song on a 360px phone: no sideways scroll");
 await p.click('[data-view="editor"].bn').catch(() => {}); await p.goto(BASE + "/editor"); await p.waitForTimeout(400);
-ok(await p.getByRole("button", { name: "Share" }).isVisible() && await p.getByRole("button", { name: "Present" }).isVisible(), "icon-only Share and Present keep their names on phones");
+ok(await p.getByRole("button", { name: "Present" }).isVisible() && await p.getByRole("button", { name: "Chart actions" }).isVisible(), "Present and Chart actions stay visible on phones");
+await p.click("#editorMoreBtn"); await p.waitForTimeout(120);
+ok(await p.locator('.ui-ctx-menu button:has-text("Share")').isVisible(), "Chart actions menu includes Share on phones");
+await p.keyboard.press("Escape"); await p.waitForTimeout(100);
 await p.click('button[data-pane="preview"]'); await p.waitForTimeout(200);
 ok(await p.evaluate(() => !document.getElementById("view-editor").hasAttribute("aria-pressed") && !document.getElementById("editorPanes").hasAttribute("aria-pressed")), "Edit/View switch only marks its own buttons");
 // Stage: page behind is inert; setlist buttons in the dock; hiding the bars gives the space back
 await p.goto(BASE + "/songs"); await p.waitForTimeout(400);
 await p.evaluate(() => { const s = window.__sonata.store; s.saveSetlist({ title: "Two", items: [{ songId: s.songs[0].id }, { songId: s.songs[0].id }] }); });
-await p.click('[data-filter="setlists"]'); await p.waitForTimeout(200);
+await p.locator('button[data-view="setlists"]:visible').first().click(); await p.waitForTimeout(200);
 await p.click('[data-act="set-play"]'); await p.waitForTimeout(500);
 const st = await p.evaluate(() => ({ inert: document.getElementById("app").inert, next: !document.getElementById("stageNext").hidden && document.getElementById("stageNext").closest(".stage-dock") !== null, count: document.getElementById("stageCount").textContent }));
 ok(st.inert && st.next && st.count === "1/2", "stage: background inert, next song in the bottom dock, count shown");
@@ -204,6 +213,7 @@ await p.keyboard.press("Escape"); await p.waitForTimeout(300);
 ok(await p.evaluate(() => !document.getElementById("app").inert), "leaving the stage makes the page usable again");
 // Songs: sort visible for setlists (latest-to-oldest); empty favorites offers a way back
 ok(await p.evaluate(() => !document.getElementById("librarySort").hidden), "sort menu remains visible on the Setlists filter");
+await p.locator('button[data-view="songs"]:visible').first().click(); await p.waitForTimeout(150);
 await p.evaluate(() => { const s = window.__sonata.store; s.songs.forEach((x) => { x.isFavorite = false; }); s.setlists.forEach((x) => { x.isFavorite = false; }); s.changed("library"); });
 await p.click('[data-filter="favorites"]'); await p.waitForTimeout(200);
 await p.click('[data-act="all"]'); await p.waitForTimeout(200);
@@ -219,7 +229,7 @@ ok(await p.locator(".row[data-id]").count() === 12 && await p.locator('.pager-ba
 await p.click('.pager-bar [data-page="2"]'); await p.waitForTimeout(150);
 ok(await p.evaluate(() => document.querySelector(".row[data-id]")?.dataset.id === "song-big-12"), "page 2 starts at the 13th newest song");
 await p.click('[data-act="more-rows"]'); await p.waitForTimeout(200);
-ok(await p.locator(".row[data-id]").count() >= 100 && await p.locator('[data-act="more-rows"]').count() === 0, "Show all draws the rest");
+ok(await p.locator(".row[data-id]").count() === 50 && await p.locator('[data-act="paged-rows"]').count() === 1, "50 / page expands to 50 rows with paginate toggle");
 await p.fill("#librarySearch", "Song 44"); await p.waitForTimeout(400);
 ok(await p.locator(".row[data-id]").count() === 11, "search in a big library still finds matches (after a short pause)");
 await p.close();

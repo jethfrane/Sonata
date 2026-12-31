@@ -47,3 +47,6 @@
 .ai-prompts { display: grid; gap: 6px; padding: 0 12px 12px; }
 .ai-prompt-chip { width: 100%; justify-content: flex-start; text-align: left; white-space: normal; height: auto; padding: 7px 10px; border-radius: 10px; font-size: var(--fs-xs); line-height: 1.35; }
 .ai-prompt-chip .icon { flex: none; width: 14px; height: 14px; color: var(--muted); }
+
+.dev-mcp summary { cursor: pointer; font-size: var(--fs-sm); font-weight: 650; color: var(--muted); min-height: 44px; display: flex; align-items: center; }
+.dev-mcp[open] summary { color: var(--text); margin-bottom: 8px; }

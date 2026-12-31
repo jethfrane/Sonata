@@ -4,7 +4,7 @@ import { esc, icon, toast, openSheet, closeSheet, copyText, download, slug } fro
 import { t } from "./i18n.js";
 import { store, app, effectiveSong, setlistSongsEffective, renderOptions } from "./ctx.js";
 import { buildLines, linesToText } from "../core/chart.js";
-import { liveSetUrl, publishLiveSet, stopLiveSet, watchLiveSets } from "./liveset.js";
+import { liveSetUrl, publishLiveSet, publishLiveSong, stopLiveSet, watchLiveSets } from "./liveset.js";
 import { packSong, packSet, shareUrl, qrUrl, setlistMessage } from "../core/share.js";
 import { exportPdf, exportPng, exportTxt, exportCho, printChart, openCheatSheet } from "./exporter.js";
 
@@ -45,7 +45,7 @@ async function qrPng(url, title) {
   g.fillStyle = "#ffffff"; g.beginPath(); g.roundRect(cx, cy, cw, ch, 40); g.fill();
   g.strokeStyle = "#e1e4ea"; g.lineWidth = 2; g.stroke();
   g.save(); g.beginPath(); g.roundRect(cx, cy, cw, ch, 40); g.clip();
-  g.fillStyle = "#4F46E5"; g.fillRect(cx, cy, cw, 12);
+  g.fillStyle = "#0D6B5F"; g.fillRect(cx, cy, cw, 12);
   g.restore();
   // QR: large integer module size, 4-module quiet zone, pure black on white for fastest scanning.
   const quiet = 4, box = 780;
@@ -139,7 +139,7 @@ export async function openShare(setId) {
           ${s ? `<p class="card-hint">${esc(t("songLinksHint", "Song links: one short link per song in a message. Anyone can paste the whole message into Sonata (Songs → Import) to get the setlist."))}</p>` : ""}
         </div>
       </div>
-      ${s ? liveBlock() : ""}
+      ${s ? liveBlock() : (song ? `<h3 class="group-title">${esc(t("shortLiveLink", "Short live link"))}</h3><p class="card-text">${esc(t("shortLiveSongIntro", "Save this song to your Google Drive for a short ~50-character link that stays updated when you edit."))}</p><div class="share-actions"><button class="btn" type="button" id="liveSongBtn">${icon("link")}${esc(t("makeShortLink", "Create short link"))}</button></div>` : "")}
       <h3 class="group-title">${esc(t("exportFiles", "Export"))}${many > 1 ? ` <span class="muted">· ${esc(t("songsInSet", "{n} songs", { n: many }))}</span>` : ""}</h3>
       <div class="export-grid">
         <button class="btn" type="button" data-export="pdf">${icon("file")}PDF</button>
@@ -214,6 +214,13 @@ export async function openShare(setId) {
       return;
     }
     if (b.id === "shareQr") busy(b, async () => download(`sonata-${slug(curTitle)}-qr.png`, await qrPng(currentQrLink(), curTitle)));
+    if (b.id === "liveSongBtn" && song) busy(b, async () => {
+      const short = await publishLiveSong(song);
+      if (!short) return;
+      const inp = /** @type {HTMLInputElement|null} */ (body.querySelector("#shareUrl"));
+      if (inp) { inp.value = short; inp.select(); }
+      if (await copyText(short)) toast(t("shortLinkCopied", "Short live link copied."), "success", { ms: 4000 });
+    });
     if (curSet && (b.id === "liveStart" || b.id === "liveUpdate")) busy(b, async () => {
       if (!(await publishLiveSet(curSet.id))) return;
       watchLiveSets();

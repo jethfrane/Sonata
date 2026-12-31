@@ -460,7 +460,7 @@ test("mcp endpoint: GET/SSE/OPTIONS, initialize, public vs auth tools, SSRF refu
   const health = JSON.parse(getHealth.body);
   assert.equal(health.tools, 18);
   assert.equal(health.publicTools, 7);
-  assert.equal(health.version, "8.0.0");
+  assert.equal(health.version, "8.1.0");
 
   const getSse = await callApi(handler, { url: "/api/mcp", method: "GET", headers: { accept: "text/event-stream" } });
   assert.equal(getSse.status, 405);
@@ -769,7 +769,7 @@ test("security hardening: 405 methods, OAuth DCR/resource/rate-limit, MCP batch 
   assert.equal(JSON.parse(mcpRes.body).error.code, -32600);
 });
 
-test("v8.0.0 SEO & 404 guards: unknown routes return HTTP 404 without root canonical; sitemap & llms include /setlists and /tools/scales", { skip: !existsSync("dist/index.html") && "build first" }, async () => {
+test("v8.1.0 SEO & 404 guards: unknown routes return HTTP 404 without root canonical; sitemap & llms include /setlists and /play/guitar", { skip: !existsSync("dist/index.html") && "build first" }, async () => {
   const { readFileSync } = await import("node:fs");
   const { default: handler } = await import("../api/page.js");
   const r404 = await call(handler, "/api/page?p=/does-not-exist-404", { host: "sonata.jethrofrane.xyz" });
@@ -782,10 +782,10 @@ test("v8.0.0 SEO & 404 guards: unknown routes return HTTP 404 without root canon
   assert.equal(rRoot.status, 200, "root stays HTTP 200");
 
   const sitemap = readFileSync(new URL("../public/sitemap.xml", import.meta.url), "utf8");
-  assert.ok(sitemap.includes("https://sonata.jethrofrane.xyz/setlists") && sitemap.includes("https://sonata.jethrofrane.xyz/tools/scales"), "sitemap.xml includes /setlists and /tools/scales");
+  assert.ok(sitemap.includes("https://sonata.jethrofrane.xyz/setlists") && sitemap.includes("https://sonata.jethrofrane.xyz/play/guitar"), "sitemap.xml includes /setlists and /play/guitar");
 
   const llms = readFileSync(new URL("../public/llms.txt", import.meta.url), "utf8");
-  assert.ok(llms.includes("/setlists") && llms.includes("/tools/scales"), "llms.txt includes /setlists and /tools/scales");
+  assert.ok(llms.includes("/setlists") && llms.includes("/play/guitar"), "llms.txt includes /setlists and /play/guitar");
   assert.ok(!/\bcurated hub\b/i.test(llms), "llms.txt avoids AI-slop phrasing");
 });
 

@@ -22,8 +22,8 @@
   <meta name="twitter:image" content="https://sonata.jethrofrane.xyz/og/home.png">
   <!--meta:end-->
   <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebApplication","@id":"https://sonata.jethrofrane.xyz/#app","name":"Sonata","url":"https://sonata.jethrofrane.xyz/","description":"Write, transpose and present chord charts. Circle of fifths, piano, fretboard, tuner and metronome in one free app.","applicationCategory":"MusicApplication","operatingSystem":"Any","browserRequirements":"Requires JavaScript","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"image":"https://sonata.jethrofrane.xyz/og/home.png"},{"@type":"WebSite","@id":"https://sonata.jethrofrane.xyz/#site","name":"Sonata","url":"https://sonata.jethrofrane.xyz/"}]}</script>
-  <meta name="theme-color" content="#F7F6F3" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#0F1016" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#F7F5F0" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#121316" media="(prefers-color-scheme: dark)">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Sonata">
@@ -80,9 +80,10 @@
               <p class="page-sub" id="libraryCount"></p>
             </div>
             <div class="page-actions">
-              <button class="btn" id="addLinksBtn" type="button" aria-label="Import" title="Import" data-i18n-attr="aria-label:importSongs,title:importSongs"><span data-icon="download"></span><span data-i18n="importSongs">Import</span></button>
-              <button class="btn" id="newSetlistBtn" type="button"><span data-icon="list"></span><span data-i18n="newSetlist">New setlist</span></button>
-              <button class="btn primary" id="newSongBtn" type="button"><span data-icon="plus"></span><span data-i18n="newSong">New song</span></button>
+              <button class="btn desk-create" id="addLinksBtn" type="button" aria-label="Import" title="Import" data-i18n-attr="aria-label:importSongs,title:importSongs"><span data-icon="download"></span><span data-i18n="importSongs">Import</span></button>
+              <button class="btn desk-create" id="newSetlistBtn" type="button"><span data-icon="list"></span><span data-i18n="newSetlist">New setlist</span></button>
+              <button class="btn primary desk-create" id="newSongBtn" type="button"><span data-icon="plus"></span><span data-i18n="newSong">New song</span></button>
+              <button class="btn primary mob-create" id="newMobileBtn" type="button" aria-haspopup="menu"><span data-icon="plus"></span><span data-i18n="newBtn">New</span></button>
               <button class="icon-btn" id="songsMoreBtn" type="button" aria-label="More options" aria-haspopup="menu" title="Song Bank &amp; Trash"><span data-icon="more"></span><span class="filter-badge" id="trashCount" hidden></span></button>
             </div>
           </header>
@@ -138,9 +139,10 @@
             </div>
             <span class="save-state" id="saveState" aria-live="polite"></span>
             <div class="head-actions">
-              <button class="btn" id="switchSongBtn" type="button" aria-haspopup="dialog" aria-label="Switch song" data-i18n-attr="aria-label:switchSong,title:switchSongShortcut"><span data-icon="list"></span><span data-i18n="switchSongShort">Switch</span></button>
-              <button class="btn" id="shareSongBtn" type="button"><span data-icon="share"></span><span data-i18n="shareExportShort">Share</span></button>
+              <button class="btn desk-ed-act" id="switchSongBtn" type="button" aria-haspopup="dialog" aria-label="Switch song" data-i18n-attr="aria-label:switchSong,title:switchSongShortcut"><span data-icon="list"></span><span data-i18n="switchSongShort">Switch</span></button>
+              <button class="btn desk-ed-act" id="shareSongBtn" type="button"><span data-icon="share"></span><span data-i18n="shareExportShort">Share</span></button>
               <button class="btn primary present-btn" id="presentBtn" type="button"><span data-icon="present"></span><span data-i18n="present">Present</span></button>
+              <button class="icon-btn mob-ed-more" id="editorMoreBtn" type="button" aria-label="Chart actions" aria-haspopup="menu"><span data-icon="more"></span></button>
             </div>
           </div>
           <div class="meta-row">
@@ -175,7 +177,7 @@
               <div class="edit-acts">
                 <button class="icon-btn small" id="undoBtn" type="button" aria-label="Undo" data-i18n-attr="aria-label:undo,title:undo"><span data-icon="undo"></span></button>
                 <button class="icon-btn small" id="redoBtn" type="button" aria-label="Redo" data-i18n-attr="aria-label:redo,title:redo"><span data-icon="redo"></span></button>
-                <button class="btn small ghost" id="autoFormatBtn" type="button" aria-label="Auto-format chart" title="Clean sections, chords & line wrapping" data-i18n-attr="title:autoFormatHint"><span data-icon="sparkles"></span><span data-i18n="autoFormat">Format</span></button>
+                <button class="btn small ghost" id="autoFormatBtn" type="button" aria-label="Auto-format chart" title="Clean sections, chords & line wrapping" data-i18n-attr="title:autoFormatHint"><span data-icon="sliders"></span><span data-i18n="autoFormat">Format</span></button>
               </div>
               <div class="edit-right">
                 <span class="edit-mode-bar" id="editModeBar" hidden></span>
@@ -189,13 +191,15 @@
                 <button type="button" class="chip" data-insert="## Verse 1&#10;"><code>##</code> <span data-i18n="snipSection">Section</span></button>
                 <button type="button" class="chip" data-insert="G         C          G&#10;"><code>G  C</code> <span data-i18n="snipChordLine">Chord line</span></button>
                 <button type="button" class="chip" data-insert="[G]"><code>[G]</code> <span data-i18n="snipInline">Inline chord</span></button>
-                <button type="button" class="chip" id="demoBtn"><span data-icon="sparkles"></span><span data-i18n="tryDemo">Try the demo song</span></button>
+                <button type="button" class="chip" id="demoBtn"><span data-icon="music"></span><span data-i18n="tryDemo">Try the demo song</span></button>
               </div>
             </div>
             <textarea class="chart-input" id="songBody" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="Chords and lyrics" placeholder="G        C&#10;Amazing grace, how sweet…" data-i18n-attr="aria-label:chartInput"></textarea>
           </div>
           <div class="pane pane-preview">
             <div class="preview-head">
+              <span class="preview-hint" id="previewHint" data-i18n="tapChordHint">Tap chord to hear · Hold for shapes</span>
+              <button class="voice-pill" id="chartVoiceBtn" type="button" aria-label="Chord sound: Guitar" title="Tap a chord to hear it. Long-press for diagram.">Guitar</button>
               <button class="icon-btn small" id="copyChartBtn" type="button" aria-label="Copy chart" data-i18n-attr="aria-label:copyChart,title:copyChart"><span data-icon="copy"></span></button>
             </div>
             <div class="chart" id="preview" aria-live="off" tabindex="0" role="region" aria-label="Chart preview" data-i18n-attr="aria-label:chartPreview"></div>
@@ -255,11 +259,11 @@
                   </span>
                   <span class="tool-card-go" data-icon="chevron-right"></span>
                 </button>
-                <button type="button" class="tool-card" data-open-tool="scales">
+                <button type="button" class="tool-card" data-open-tool="play:guitar">
                   <span class="tool-card-ico" data-icon="guitar"></span>
                   <span class="tool-card-body">
-                    <strong class="tool-card-title" data-i18n="scalesAndFretboard">Scales &amp; Fretboard</strong>
-                    <span class="tool-card-desc" data-i18n="toolScalesDesc">Pentatonic, blues &amp; modes on guitar, bass, ukulele and piano.</span>
+                    <strong class="tool-card-title" data-i18n="fretboardAndScales">Fretboard &amp; Scales</strong>
+                    <span class="tool-card-desc" data-i18n="toolScalesDesc">Major &amp; minor pentatonic boxes, blues &amp; modes on guitar, bass and ukulele.</span>
                   </span>
                   <span class="tool-card-go" data-icon="chevron-right"></span>
                 </button>
@@ -282,20 +286,6 @@
               </div>
             </section>
           </div>
-        </div>
-      </section>
-
-      <!-- SCALES & FRETBOARD -->
-      <section class="view" id="view-scales" data-view-panel="scales" aria-labelledby="scalesHeading">
-        <div class="page">
-          <div class="tool-crumb"><button type="button" class="btn small ghost tool-back" data-back-tools><span data-icon="chevron-left"></span><span data-i18n="allTools">All tools</span></button></div>
-          <div class="page-head">
-            <div>
-              <h1 id="scalesHeading" data-i18n="scalesAndFretboard">Scales &amp; Fretboard</h1>
-              <p class="page-sub" id="scalesSub"></p>
-            </div>
-          </div>
-          <div id="scalesHost"></div>
         </div>
       </section>
 
@@ -411,10 +401,9 @@
             <button type="button" role="tab" id="instTab-guitar" aria-controls="instPanel-guitar" data-inst="guitar"><span data-icon="guitar"></span><span data-i18n="guitar">Guitar</span></button>
             <button type="button" role="tab" id="instTab-tuner" aria-controls="instPanel-tuner" data-inst="tuner"><span data-icon="tuner"></span><span data-i18n="tuner">Tuner</span></button>
             <button type="button" role="tab" id="instTab-metronome" aria-controls="instPanel-metronome" data-inst="metronome"><span data-icon="metronome"></span><span data-i18n="metronome">Metronome</span></button>
-            <button type="button" role="tab" id="instTab-drums" aria-controls="instPanel-drums" data-inst="drums"><span data-icon="drum"></span><span data-i18n="drums">Drums</span></button>
           </div>
 
-          <article class="card instrument-card" id="instPanel-piano" role="tabpanel" aria-labelledby="instTab-piano" data-inst-panel="piano">
+          <div class="card instrument-card" id="instPanel-piano" role="tabpanel" aria-labelledby="instTab-piano" data-inst-panel="piano">
             <header class="card-head">
               <h2><span data-icon="piano"></span><span data-i18n="piano">Piano</span></h2>
               <div class="inst-head-opts">
@@ -425,9 +414,9 @@
             <div class="chord-player" id="pianoPlayer"></div>
             <div class="chord-readout" id="pianoReadout" aria-live="polite"></div>
             <div class="piano-scroll"><div class="piano" id="piano" role="group" aria-label="Piano"></div></div>
-          </article>
+          </div>
 
-          <article class="card instrument-card" id="instPanel-guitar" role="tabpanel" aria-labelledby="instTab-guitar" data-inst-panel="guitar">
+          <div class="card instrument-card" id="instPanel-guitar" role="tabpanel" aria-labelledby="instTab-guitar" data-inst-panel="guitar">
             <header class="card-head">
               <h2><span data-icon="guitar"></span><span data-i18n="fretboard">Fretboard</span></h2>
               <select class="select" id="tuningSelect" aria-label="Tuning" data-i18n-attr="aria-label:tuning"></select>
@@ -435,9 +424,9 @@
             <div class="chord-player" id="guitarPlayer"></div>
             <div class="chord-readout" id="guitarReadout" aria-live="polite"></div>
             <div class="fretboard-scroll"><div class="fretboard" id="fretboard" role="group" aria-label="Fretboard"></div></div>
-          </article>
+          </div>
 
-          <article class="card instrument-card tuner-card" id="instPanel-tuner" role="tabpanel" aria-labelledby="instTab-tuner" data-inst-panel="tuner">
+          <div class="card instrument-card tuner-card" id="instPanel-tuner" role="tabpanel" aria-labelledby="instTab-tuner" data-inst-panel="tuner">
             <header class="card-head">
               <h2 id="tunerTitle"><span data-icon="tuner"></span><span data-i18n="tuner">Tuner</span></h2>
               <label class="field inline small"><span>A4</span><input class="input tiny" type="number" id="a4Input" min="415" max="466" inputmode="numeric" aria-label="Reference pitch A4"><span>Hz</span></label>
@@ -456,8 +445,8 @@
               <p class="mini-label" data-i18n="referenceTones">Reference tones</p>
               <div class="tuner-strings" id="tunerStrings"></div>
             </div>
-          </article>
-            <article class="card instrument-card metronome-card" id="instPanel-metronome" role="tabpanel" aria-labelledby="instTab-metronome" data-inst-panel="metronome">
+          </div>
+            <div class="card instrument-card metronome-card" id="instPanel-metronome" role="tabpanel" aria-labelledby="instTab-metronome" data-inst-panel="metronome">
               <header class="card-head"><h2 id="metroTitle"><span data-icon="metronome"></span><span data-i18n="metronome">Metronome</span></h2></header>
               <div class="bpm-display">
                 <button class="icon-btn big" type="button" id="bpmDown" aria-label="Slower" data-i18n-attr="aria-label:slower"><span data-icon="minus"></span></button>
@@ -475,26 +464,7 @@
                 <button class="btn" type="button" id="songTempoBtn" data-i18n="saveTempo">Save to song</button>
                 <button class="btn primary" type="button" id="metroBtn"><span data-icon="play"></span><span data-i18n="start">Start</span></button>
               </div>
-            </article>
-            <article class="card instrument-card drum-card" id="instPanel-drums" role="tabpanel" aria-labelledby="instTab-drums" data-inst-panel="drums">
-              <header class="drum-head">
-                <div>
-                  <h2 id="drumTitle"><span data-icon="drum"></span><span data-i18n="drumsAndLooper">Drum Beats &amp; Pads</span></h2>
-                  <p class="drum-sub"><span id="drumSub" data-i18n="drumSub">Practice over 3/4, 4/4 and 6/8 drum beats, or tap the pads.</span><span class="kbd-hint" id="drumKeysHint" data-i18n="drumKeysHint"> Laptop keys: Q W E R / A S D F.</span></p>
-                </div>
-                <div class="drum-head-controls">
-                  <select class="select" id="drumPreset" aria-label="Drum groove" data-i18n-attr="aria-label:drumGroove"></select>
-                  <button class="btn primary" type="button" id="loopPlayBtn" aria-pressed="false"><span data-icon="play"></span><span data-i18n="playLoop">Play beat</span></button>
-                </div>
-              </header>
-              <div class="drum-tempo">
-                <span class="mini-label" data-i18n="tempo">Tempo</span>
-                <button class="icon-btn" type="button" id="drumBpmDown" aria-label="Slower" data-i18n-attr="aria-label:slower"><span data-icon="minus"></span></button>
-                <input class="input tiny" id="drumBpm" type="number" min="30" max="300" inputmode="numeric" aria-label="BPM"><span class="drum-tempo-unit">BPM</span>
-                <button class="icon-btn" type="button" id="drumBpmUp" aria-label="Faster" data-i18n-attr="aria-label:faster"><span data-icon="plus"></span></button>
-              </div>
-              <div class="drum-pads" id="drumPads" role="group" aria-label="Drum pads"></div>
-            </article>
+            </div>
 
         </div>
       </section>
