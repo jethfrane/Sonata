@@ -55,13 +55,16 @@ export function relativeOf(rootPc, id) {
   return null;
 }
 
+/** Default neck span: 17 frets fits all 5 CAGED 2NPS boxes uncut and shows Pattern 5 wrapping into Pattern 1 (+12fr). */
+export const DEFAULT_FRETS = 17;
+
 /**
  * @param {number} rootPc
  * @param {string} id
  * @param {number[]} tuning
  * @param {number} [frets]
  */
-export function boardCells(rootPc, id, tuning, frets = 15) {
+export function boardCells(rootPc, id, tuning, frets = DEFAULT_FRETS) {
   const ivSet = new Set(getScaleDef(id).iv);
   const out = [];
   for (let s = 0; s < tuning.length; s++) {
@@ -78,6 +81,191 @@ export function boardCells(rootPc, id, tuning, frets = 15) {
 }
 
 /**
+ * Build one N-notes-per-string position starting from a specific pitch on the lowest string.
+ * @param {number[]} allMidis
+ * @param {number} startMidi
+ * @param {number[]} tuning
+ * @param {number} nps
+ * @param {number} frets
+ * @param {boolean} isBlues
+ * @param {number} rootPc
+ */
+function buildNpsBox(allMidis, startMidi, tuning, nps, frets, isBlues, rootPc) {
+  let idx = allMidis.indexOf(startMidi);
+  if (idx < 0) idx = 0;
+  /** @type {Set<string>} */
+  const set = new Set();
+  let minF = frets;
+  let maxF = 0;
+  let count = 0;
+  for (let s = 0; s < tuning.length; s++) {
+    for (let k = 0; k < nps; k++) {
+      const m = allMidis[idx++];
+      if (m === undefined) break;
+      const f = m - tuning[s];
+      if (f >= 0 && f <= frets) {
+        set.add(`${s}:${f}`);
+        if (f < minF) minF = f;
+        if (f > maxF) maxF = f;
+        count++;
+      }
+    }
+  }
+  if (isBlues && set.size) {
+    const bluePc = mod12(rootPc + 6);
+    for (let s = 0; s < tuning.length; s++) {
+      for (let f = Math.max(0, minF); f <= Math.min(frets, maxF); f++) {
+        if (mod12(tuning[s] + f) === bluePc) set.add(`${s}:${f}`);
+      }
+    }
+  }
+  return { set, minF: set.size ? minF : 0, maxF: set.size ? maxF : 0, count };
+}
+
+/**
+ * Compute full position metadata (fret spans, looping links, and Pattern 5 -> Pattern 1 +12fr octave wrap).
+ * @param {number} rootPc
+ * @param {string} id
+ * @param {number[]} tuning
+ * @param {number} [frets]
+ * @returns {Array<{
+ *   name: string,
+ *   fretSpan: [number, number],
+ *   cells: Set<string>,
+ *   octaveRepeatSet: Set<string>,
+ *   octaveFretSpan: [number, number] | null,
+ *   wrapsToOctave: boolean,
+ *   nextIdx: number,
+ *   prevIdx: number
+ * }>}
+ */
+export function patternMeta(rootPc, id, tuning, frets = DEFAULT_FRETS) {
+  const def = getScaleDef(id);
+  const isBlues = id === "blues";
+  const baseIv = isBlues ? getScaleDef("minor-pentatonic").iv : def.iv;
+  const isPenta = baseIv.length === 5;
+  const nps = baseIv.length <= 6 ? 2 : 3;
+  const reentrant = tuning.length === 4 && tuning[0] > tuning[1];
+  const total = baseIv.length;
+  const labelPrefix = isPenta ? "Pattern" : "Pos";
+
+  if (reentrant) {
+    // Ukulele: 5-fret windows starting from each scale degree on the C string (index 1)
+    const cOpen = tuning[1];
+    const ivSet = new Set(def.iv);
+    const raw = baseIv.map((iv, i) => {
+      let start = mod12(rootPc + iv - cOpen);
+      if (start >= 12) start -= 12;
+      const end = Math.min(frets, start + 4);
+      /** @type {Set<string>} */
+      const set = new Set();
+      let minF = frets;
+      let maxF = 0;
+      for (let s = 0; s < tuning.length; s++) {
+        for (let f = start; f <= end; f++) {
+          if (ivSet.has(mod12(tuning[s] + f - rootPc))) {
+            set.add(`${s}:${f}`);
+            if (f < minF) minF = f;
+            if (f > maxF) maxF = f;
+          }
+        }
+      }
+      return { i, set, minF: set.size ? minF : start, maxF: set.size ? maxF : end };
+    });
+    return raw.map((r, i) => {
+      /** @type {Set<string>} */
+      const octaveRepeatSet = new Set();
+      /** @type {[number, number] | null} */
+      let octaveFretSpan = null;
+      const wrapsToOctave = i === total - 1;
+      if (wrapsToOctave && raw[0]) {
+        let oMin = frets, oMax = 0;
+        for (const k of raw[0].set) {
+          const [s, f] = k.split(":").map(Number);
+          const of = f + 12;
+          if (of <= frets) {
+            octaveRepeatSet.add(`${s}:${of}`);
+            if (of < oMin) oMin = of;
+            if (of > oMax) oMax = of;
+          }
+        }
+        if (octaveRepeatSet.size) octaveFretSpan = [oMin, oMax];
+      }
+      return {
+        name: `${labelPrefix} ${i + 1}`,
+        fretSpan: [r.minF, r.maxF],
+        cells: r.set,
+        octaveRepeatSet,
+        octaveFretSpan,
+        wrapsToOctave,
+        nextIdx: (i + 1) % total,
+        prevIdx: (i - 1 + total) % total
+      };
+    });
+  }
+
+  const lowOpen = tuning[0];
+  const ivSet = new Set(baseIv);
+  const maxMidi = tuning[tuning.length - 1] + frets + 12;
+  /** @type {number[]} */
+  const allMidis = [];
+  for (let m = lowOpen; m <= maxMidi; m++) {
+    if (ivSet.has(mod12(m - rootPc))) allMidis.push(m);
+  }
+
+  const expectedFull = tuning.length * nps;
+  let p0Start = mod12(rootPc + baseIv[0] - lowOpen);
+  if (p0Start >= 12) p0Start -= 12;
+
+  const built = baseIv.map((iv, i) => {
+    let startFret = mod12(rootPc + iv - lowOpen);
+    if (startFret >= 12) startFret -= 12;
+    const baseBox = buildNpsBox(allMidis, lowOpen + startFret, tuning, nps, frets, isBlues, rootPc);
+    // Keep the 5 CAGED boxes flowing monotonically up the neck (Pattern 1 -> 2 -> 3 -> 4 -> 5 -> 1 +12fr)
+    // whenever the upper octave fits completely inside the fretboard span.
+    if (i > 0 && startFret < p0Start && startFret + 12 <= frets) {
+      const octBox = buildNpsBox(allMidis, lowOpen + startFret + 12, tuning, nps, frets, isBlues, rootPc);
+      if (octBox.count === expectedFull) {
+        return { i, startFret: startFret + 12, ...octBox };
+      }
+    }
+    return { i, startFret, ...baseBox };
+  });
+
+  const p0 = built[0];
+  return built.map((r, i) => {
+    /** @type {Set<string>} */
+    const octaveRepeatSet = new Set();
+    /** @type {[number, number] | null} */
+    let octaveFretSpan = null;
+    const wrapsToOctave = i === total - 1;
+    if (wrapsToOctave && p0) {
+      let oMin = frets, oMax = 0;
+      for (const k of p0.set) {
+        const [s, f] = k.split(":").map(Number);
+        const of = f + 12;
+        if (of <= frets) {
+          octaveRepeatSet.add(`${s}:${of}`);
+          if (of < oMin) oMin = of;
+          if (of > oMax) oMax = of;
+        }
+      }
+      if (octaveRepeatSet.size) octaveFretSpan = [oMin, oMax];
+    }
+    return {
+      name: `${labelPrefix} ${i + 1}`,
+      fretSpan: [r.minF, r.maxF],
+      cells: r.set,
+      octaveRepeatSet,
+      octaveFretSpan,
+      wrapsToOctave,
+      nextIdx: (i + 1) % total,
+      prevIdx: (i - 1 + total) % total
+    };
+  });
+}
+
+/**
  * Compute playable scale positions (boxes / 3NPS) on a fretted instrument.
  * @param {number} rootPc
  * @param {string} id
@@ -85,70 +273,6 @@ export function boardCells(rootPc, id, tuning, frets = 15) {
  * @param {number} [frets]
  * @returns {Set<string>[]}
  */
-export function positions(rootPc, id, tuning, frets = 15) {
-  const def = getScaleDef(id);
-  const isBlues = id === "blues";
-  const baseIv = isBlues ? getScaleDef("minor-pentatonic").iv : def.iv;
-  const nps = baseIv.length <= 6 ? 2 : 3;
-  const reentrant = tuning.length === 4 && tuning[0] > tuning[1];
-
-  if (reentrant) {
-    // Ukulele: 5-fret windows starting from each scale degree on the C string (index 1)
-    const cOpen = tuning[1];
-    const ivSet = new Set(def.iv);
-    return baseIv.map((iv) => {
-      let start = mod12(rootPc + iv - cOpen);
-      if (start >= 12) start -= 12;
-      const end = Math.min(frets, start + 4);
-      const set = new Set();
-      for (let s = 0; s < tuning.length; s++) {
-        for (let f = start; f <= end; f++) {
-          if (ivSet.has(mod12(tuning[s] + f - rootPc))) set.add(`${s}:${f}`);
-        }
-      }
-      return set;
-    });
-  }
-
-  const lowOpen = tuning[0];
-  const ivSet = new Set(baseIv);
-  // Build sorted list of all scale MIDI pitches from lowOpen up to highOpen + frets + 12
-  const maxMidi = tuning[tuning.length - 1] + frets + 12;
-  const allMidis = [];
-  for (let m = lowOpen; m <= maxMidi; m++) {
-    if (ivSet.has(mod12(m - rootPc))) allMidis.push(m);
-  }
-
-  return baseIv.map((iv) => {
-    let startFret = mod12(rootPc + iv - lowOpen);
-    if (startFret >= 12) startFret -= 12;
-    const startMidi = lowOpen + startFret;
-    let idx = allMidis.indexOf(startMidi);
-    if (idx < 0) idx = 0;
-
-    const set = new Set();
-    let minF = frets;
-    let maxF = 0;
-    for (let s = 0; s < tuning.length; s++) {
-      for (let k = 0; k < nps; k++) {
-        const m = allMidis[idx++];
-        if (m === undefined) break;
-        const f = m - tuning[s];
-        if (f >= 0 && f <= frets) {
-          set.add(`${s}:${f}`);
-          if (f < minF) minF = f;
-          if (f > maxF) maxF = f;
-        }
-      }
-    }
-    if (isBlues) {
-      const bluePc = mod12(rootPc + 6);
-      for (let s = 0; s < tuning.length; s++) {
-        for (let f = Math.max(0, minF); f <= Math.min(frets, maxF); f++) {
-          if (mod12(tuning[s] + f) === bluePc) set.add(`${s}:${f}`);
-        }
-      }
-    }
-    return set;
-  });
+export function positions(rootPc, id, tuning, frets = DEFAULT_FRETS) {
+  return patternMeta(rootPc, id, tuning, frets).map((p) => p.cells);
 }

@@ -310,6 +310,102 @@ export function preloadSamples(kind = "piano", full = false) {
 export const sampleUrls = () => Object.entries(SAMPLE_ANCHORS).flatMap(([kind, list]) => list.map(([, file]) => `/samples/${kind}/${file}`));
 
 /**
+ * Route an audio node through a stereo panner into the master bus (used for IEM L/R split).
+ * @param {AudioNode} input
+ * @param {number} [pan] -1 (left) to +1 (right)
+ * @returns {StereoPannerNode|null}
+ */
+export function addPanSupport(input, pan = 0) {
+  const ac = audio();
+  if (!ac || !master) return null;
+  if (typeof ac.createStereoPanner === "function") {
+    try {
+      const p = ac.createStereoPanner();
+      p.pan.value = Math.max(-1, Math.min(1, pan));
+      input.connect(p).connect(master);
+      return p;
+    } catch { /* fallback below */ }
+  }
+  input.connect(master);
+  return null;
+}
+
+/**
+ * Smoothly update stereo pan (-1 left .. +1 right) on a bus created by `addPanSupport`.
+ * @param {StereoPannerNode|null|undefined} panner
+ * @param {number} pan
+ */
+export function setBusPan(panner, pan) {
+  if (!panner) return;
+  const v = Math.max(-1, Math.min(1, Number(pan) || 0));
+  if (ctx && typeof panner.pan.setTargetAtTime === "function") {
+    panner.pan.setTargetAtTime(v, ctx.currentTime, 0.015);
+  } else {
+    panner.pan.value = v;
+  }
+}
+
+/**
+ * Schedule a crisp studio woodblock click on any destination bus (reused by ClickTrackEngine).
+ * @param {AudioContext} ac
+ * @param {AudioNode} dest
+ * @param {number} t
+ * @param {"strong"|"medium"|"weak"|"sub"} accent
+ * @param {number} [volume]
+ */
+export function scheduleWoodblock(ac, dest, t, accent, volume = 0.6) {
+  const f0 = accent === "strong" ? 1620 : accent === "medium" ? 1240 : accent === "sub" ? 720 : 940;
+  const scale = accent === "strong" ? 0.92 : accent === "medium" ? 0.68 : accent === "sub" ? 0.28 : 0.48;
+  const peak = volume * scale;
+  const o = ac.createOscillator();
+  const g = ac.createGain();
+  o.type = "triangle";
+  o.frequency.setValueAtTime(f0 * 1.18, t);
+  o.frequency.exponentialRampToValueAtTime(f0, t + 0.008);
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(Math.max(0.001, peak), t + 0.0015);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + (accent === "sub" ? 0.026 : 0.042));
+  o.connect(g).connect(dest);
+  o.start(t);
+  o.stop(t + 0.05);
+
+  if (accent === "sub") return;
+  const n = ac.createBufferSource();
+  n.buffer = noiseBuffer(ac, 0.015);
+  const bp = ac.createBiquadFilter();
+  bp.type = "bandpass";
+  bp.frequency.value = f0 * 1.8;
+  bp.Q.value = 2.4;
+  const ng = ac.createGain();
+  ng.gain.setValueAtTime(Math.max(0.0001, peak * 0.28), t);
+  ng.gain.exponentialRampToValueAtTime(0.0001, t + 0.012);
+  n.connect(bp).connect(ng).connect(dest);
+  n.start(t);
+}
+
+/**
+ * Schedule a gentle pitched cue chime (graceful fallback/companion for MD voice cues).
+ * @param {AudioContext} ac
+ * @param {AudioNode} dest
+ * @param {number} t
+ * @param {number} [freq]
+ * @param {number} [volume]
+ */
+export function scheduleCueChime(ac, dest, t, freq = 880, volume = 0.22) {
+  const o = ac.createOscillator();
+  const g = ac.createGain();
+  o.type = "sine";
+  o.frequency.setValueAtTime(freq, t);
+  o.frequency.setValueAtTime(freq * 1.25, t + 0.075);
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.linearRampToValueAtTime(Math.max(0.001, volume), t + 0.012);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + 0.34);
+  o.connect(g).connect(dest);
+  o.start(t);
+  o.stop(t + 0.36);
+}
+
+/**
  * Connect a voice node to master + stereo pan + studio room reverb send.
  * @param {AudioContext} ac @param {AudioNode} input @param {number} pan @param {number} reverbSend
  */

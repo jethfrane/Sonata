@@ -8,6 +8,8 @@
  *   cr?: string, d?: string, l?: { name: string, url: string }[], bpm?: number, g?: string, i?: string, m?: string }} SharedSong
  * @typedef {{ type: "set", t: string, d?: string, l?: { name: string, url: string }[], tg?: string[],
  *   s: SharedSong[] }} SharedSet
+ * @typedef {{ type: "clicktrack", id?: string, name: string, bpm: number, sig: string,
+ *   countIn: string, voiceCues: boolean, chimeCue: boolean, panSplit: boolean, sections: any[] }} SharedClickTrack
  */
 
 /** Only plain web links are ever shown as links (never javascript:, data: or file: URLs). @param {string} url */
@@ -96,6 +98,60 @@ export function unpackSong(d) {
   };
 }
 
+/**
+ * Compact shareable form of a click track for `/c/` shortlinks (tag 8).
+ * @param {any} track
+ * @returns {SharedClickTrack}
+ */
+export function packClickTrack(track) {
+  const bpm = Math.min(300, Math.max(30, Math.round(Number(track?.bpm) || 120)));
+  const sig = ["4/4", "3/4", "6/8", "2/4"].includes(track?.sig) ? track.sig : "4/4";
+  const countIn = ["1234", "123go", "none"].includes(track?.countIn) ? track.countIn : "1234";
+  const sections = (Array.isArray(track?.sections) ? track.sections : []).map((s, idx) => ({
+    id: String(s?.id || `sec-${idx + 1}`).slice(0, 32),
+    name: String(s?.name || `Section ${idx + 1}`).trim().slice(0, 40),
+    ...(s?.cue ? { cue: String(s.cue).trim().slice(0, 60) } : {}),
+    bars: Math.min(128, Math.max(1, Math.round(Number(s?.bars) || 4))),
+    sig: ["4/4", "3/4", "6/8", "2/4"].includes(s?.sig) ? s.sig : sig,
+    ...(Number(s?.bpm) >= 30 && Number(s?.bpm) <= 300 ? { bpm: Math.round(Number(s.bpm)) } : {}),
+    sub: ["quarter", "eighth", "triplet"].includes(s?.sub) ? s.sub : "quarter",
+    feel: ["normal", "half-time", "double-time", "build", "breakdown"].includes(s?.feel) ? s.feel : "normal"
+  }));
+  return {
+    type: "clicktrack",
+    ...(track?.id ? { id: String(track.id).slice(0, 40) } : {}),
+    name: String(track?.name || "Click Track").trim().slice(0, 60),
+    bpm,
+    sig,
+    countIn,
+    voiceCues: track?.voiceCues !== false,
+    chimeCue: track?.chimeCue !== false,
+    panSplit: Boolean(track?.panSplit),
+    sections
+  };
+}
+
+/**
+ * Restore a click track object from a decoded `/c/` payload or raw `[8, ...]` array.
+ * @param {any} payload
+ */
+export function unpackClickTrack(payload) {
+  const raw = Array.isArray(payload) ? fromCompact(payload) : payload;
+  if (!raw || typeof raw !== "object") return null;
+  const p = packClickTrack(raw);
+  return {
+    id: p.id || `ct-${Date.now().toString(36)}`,
+    name: p.name,
+    bpm: p.bpm,
+    sig: p.sig,
+    countIn: p.countIn,
+    voiceCues: p.voiceCues,
+    chimeCue: p.chimeCue,
+    panSplit: p.panSplit,
+    sections: p.sections
+  };
+}
+
 /** @param {Uint8Array} bytes */
 const toBase64Url = (bytes) => {
   let bin = "";
@@ -159,18 +215,47 @@ function arrayToSong(a, detokenize = false) {
   return d;
 }
 
-/** Compact array form of a shared song or setlist. @param {SharedSong|SharedSet} data */
+/** Compact array form of a shared song, setlist, or click track. @param {SharedSong|SharedSet|SharedClickTrack} data */
 export function toCompact(data) {
   const d = /** @type {any} */ (data);
+  if (d.type === "clicktrack") {
+    const p = packClickTrack(d);
+    return [8, p.name, p.bpm, p.sig, p.countIn, p.voiceCues ? 1 : 0, p.chimeCue ? 1 : 0, p.panSplit ? 1 : 0,
+      p.sections.map((s) => [s.id, s.name, s.cue || "", s.bars, s.sig, s.bpm || 0, s.sub, s.feel]), p.id || ""];
+  }
   if (d.type === "set") return [7, d.t, d.d || "", (d.l || []).map((/** @type {any} */ l) => [l.name, l.url]), d.s.map((s) => songToArray(s, true))];
   return [6, ...songToArray(d, true)];
 }
 
-/** Back from the compact array (v4, v5, v6, v7, or pass legacy object through). @param {any} v */
+/** Back from the compact array (v4–v8, or pass legacy object through). @param {any} v */
 export function fromCompact(v) {
   if (!Array.isArray(v)) return v;
   if (v[0] === 4) return arrayToSong(v.slice(1), false);
   if (v[0] === 6) return arrayToSong(v.slice(1), true);
+  if (v[0] === 8) {
+    const sig = String(v[3] || "4/4");
+    const sections = Array.isArray(v[8]) ? v[8].filter(Array.isArray).map((s, idx) => ({
+      id: String(s[0] || `sec-${idx + 1}`),
+      name: String(s[1] || `Section ${idx + 1}`),
+      ...(s[2] ? { cue: String(s[2]) } : {}),
+      bars: Number(s[3]) || 4,
+      sig: String(s[4] || sig),
+      ...(Number(s[5]) >= 30 ? { bpm: Number(s[5]) } : {}),
+      sub: String(s[6] || "quarter"),
+      feel: String(s[7] || "normal")
+    })) : [];
+    return packClickTrack({
+      id: v[9] ? String(v[9]) : undefined,
+      name: String(v[1] ?? "Click Track"),
+      bpm: Number(v[2]) || 120,
+      sig,
+      countIn: String(v[4] || "1234"),
+      voiceCues: v[5] !== 0,
+      chimeCue: v[6] !== 0,
+      panSplit: Boolean(v[7]),
+      sections
+    });
+  }
   if (v[0] === 5 || v[0] === 7) {
     const detok = v[0] === 7;
     /** @type {any} */
@@ -193,8 +278,8 @@ async function deflate(text) {
 }
 
 /**
- * The ?s= value for a song or setlist.
- * @param {SharedSong|SharedSet} data
+ * The ?s= value for a song, setlist, or click track.
+ * @param {SharedSong|SharedSet|SharedClickTrack} data
  * @returns {Promise<string>}
  */
 export async function encodeShare(data) {
@@ -300,7 +385,7 @@ export async function decodeShare(value) {
  * Short path-based share URL: https://sonata.jethrofrane.xyz/c/<payload>
  * Drops the 32-char slug & ?s= query wrapper; legacy ?s= and /q/ links remain supported.
  * @param {string} base e.g. https://sonata.jethrofrane.xyz/
- * @param {SharedSong|SharedSet} data
+ * @param {SharedSong|SharedSet|SharedClickTrack} data
  */
 export async function shareUrl(base, data) {
   const origin = base.replace(/\/?$/, "/");

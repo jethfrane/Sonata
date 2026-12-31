@@ -438,6 +438,9 @@ export class Drive {
             if (remote.settings && typeof remote.settings === "object" && remAt > locAt) {
               this.applyingRemoteSettings = true;
               this.store.settings = normalizeSettings(remote.settings);
+              if (this.store.settings.arrangerName) {
+                try { localStorage.setItem("sonata_arranger_name", this.store.settings.arrangerName); } catch { /* ignore */ }
+              }
               this.store.persist();
               try { localStorage.setItem(SETTINGS_AT_KEY, remote.settingsUpdatedAt); } catch { /* ignore */ }
               this.store.emit("change", "settings");
@@ -448,7 +451,7 @@ export class Drive {
         const snap = this.store.snapshot();
         const locSettingsAt = (() => { try { return localStorage.getItem(SETTINGS_AT_KEY) || ""; } catch { return ""; } })();
         const sameLib = Boolean(id && remote && libraryFingerprint(remote) === libraryFingerprint(snap));
-        const sameSettings = Boolean(remote && JSON.stringify(remote.settings || null) === JSON.stringify(this.store.settings));
+        const sameSettings = Boolean(remote && remote.settings && JSON.stringify(normalizeSettings(remote.settings)) === JSON.stringify(normalizeSettings(this.store.settings)));
         if (sameLib && sameSettings) break; // Drive already holds this library & settings
         if (id && round < 2 && await this.remoteVersion(id) !== version) continue; // changed while merging
         const dev = currentDevice();

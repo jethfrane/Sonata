@@ -1714,3 +1714,84 @@ test("v8.1.0 /c/ shortlink format round-trips, compresses cleanly, and stays sho
   assert.equal(parsed.songs.length, 1);
   assert.equal(parsed.songs[0].t, sample.t);
 });
+
+test("v8.2.0 17-fret pentatonic patternMeta loop and octave wrap", async () => {
+  const { DEFAULT_FRETS, patternMeta } = await import("../js/core/scales.js");
+  const { TUNINGS } = await import("../js/core/chords.js");
+  assert.equal(DEFAULT_FRETS, 17);
+  const meta = patternMeta(9, "minor-pentatonic", TUNINGS.guitar.strings, 17);
+  assert.equal(meta.length, 5);
+  assert.deepEqual(meta.map((m) => m.nextIdx), [1, 2, 3, 4, 0]);
+  assert.deepEqual(meta.map((m) => m.prevIdx), [4, 0, 1, 2, 3]);
+  assert.equal(meta[4].wrapsToOctave, true);
+  assert.ok(meta[4].octaveRepeatSet.size > 0, "Pattern 5 marks octave repeat notes wrapping into Pattern 1 (+12fr)");
+  assert.ok(meta[4].fretSpan[1] <= 17 && meta[0].fretSpan[0] >= 0);
+});
+
+test("v8.2.0 click track schema, chart parser, cuePhrase, and /c/ round-trip", async () => {
+  const { buildClickTrackFromChart, normalizeClickTrack, cuePhrase } = await import("../js/core/clicktrack.js");
+  const { packClickTrack, unpackClickTrack, shareUrl, decodeShare } = await import("../js/core/share.js");
+
+  const body = "## Intro\nG C\n## Verse 1\n> Half-time\nG D\n## Chorus\nC G\n## Bridge\n> Build\nAm F\n## Outro\nG";
+  const built = buildClickTrackFromChart(body, 118, "4/4", "Sunday Opener");
+  assert.equal(built.bpm, 118);
+  assert.equal(built.sig, "4/4");
+  assert.equal(built.sections.length, 5);
+  assert.equal(built.sections[1].feel, "half-time");
+  assert.equal(built.sections[3].feel, "build");
+  assert.equal(cuePhrase(built.sections[1], "123go"), "1, 2, 3, go");
+  assert.ok(cuePhrase(built.sections[1]).toLowerCase().includes("verse"));
+
+  const norm = normalizeClickTrack({ name: "Test", bpm: 999, sig: "invalid", sections: [{ name: "Tag", bars: 0, sig: "6/8", sub: "eighth", feel: "breakdown" }] });
+  assert.equal(norm.bpm, 300);
+  assert.equal(norm.sig, "4/4");
+  assert.equal(norm.sections[0].bars, 4);
+  assert.equal(norm.sections[0].sig, "6/8");
+  assert.equal(norm.sections[0].feel, "breakdown");
+
+  const packed = packClickTrack(built);
+  assert.equal(packed.type, "clicktrack");
+  const unpacked = unpackClickTrack(packed);
+  assert.equal(unpacked.name, "Sunday Opener");
+  assert.equal(unpacked.bpm, 118);
+  assert.equal(unpacked.sections.length, 5);
+
+  const url = await shareUrl("https://sonata.jethrofrane.xyz/", packed);
+  assert.ok(url.startsWith("https://sonata.jethrofrane.xyz/c/"));
+  const decoded = await decodeShare(url.split("/c/")[1]);
+  assert.equal(decoded.type, "clicktrack");
+  assert.equal(decoded.name, "Sunday Opener");
+  assert.equal(decoded.sections.length, 5);
+});
+
+test("v8.2.0 shared container schema, duplicateSharedSong, clickPresets & fingerprint compat", () => {
+  const mem = new Map();
+  const ls = { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, String(v)), removeItem: (k) => mem.delete(k) };
+  const legacy = { id: "leg1", title: "Legacy", body: "G C D", updatedAt: "2026-09-01T00:00:00.000Z" };
+  mem.set(KEYS.songs, JSON.stringify([legacy]));
+  const st = new Store(/** @type {any} */ (ls)).load();
+
+  const fpBefore = libraryFingerprint(st.songs, st.setlists);
+  st.showShared(/** @type {any} */ ({ title: "Team Song", artist: "Leader", body: "C F G", manualKey: "C:major", origin: "https://sonata.jethrofrane.xyz/c/abc" }));
+  const shared = st.saveShared();
+  assert.equal(shared.sharedWithMe, true);
+  assert.equal(shared.sourceMeta?.type, "link");
+  st.update(shared, { transpose: 2, capo: 1 });
+  assert.equal(shared.transpose, 2);
+  assert.equal(shared.capo, 1);
+
+  const dup = st.duplicateSharedSong(shared.id);
+  assert.ok(dup && dup.id !== shared.id);
+  assert.ok(!dup.sharedWithMe);
+  assert.equal(dup.sourceMeta, undefined);
+  assert.equal(dup.origin, undefined);
+  assert.equal(dup.title, "Team Song");
+
+  st.clickPresets = [{ id: "p1", name: "Warm 4/4", bpm: 76, sig: "4/4", countIn: "123go", voiceCues: true, chimeCue: true, panSplit: false, sections: [{ id: "s1", name: "Intro", bars: 4, sig: "4/4", sub: "quarter" }] }];
+  st.persist();
+  const st2 = new Store(/** @type {any} */ (ls)).load();
+  assert.equal(st2.clickPresets.length, 1);
+  assert.equal(st2.clickPresets[0].name, "Warm 4/4");
+  assert.equal(typeof fpBefore, "string");
+  assert.ok(fpBefore.length > 0);
+});

@@ -6,7 +6,7 @@ import { store, app, soundingKey, shapeKey, renderOptions, nudgeTranspose, tick,
 import { metronome } from "./sound.js";
 import { buildLines, linesToHtml } from "../core/chart.js";
 import { keyShort, pretty } from "../core/music.js";
-import { syncMetroButton, initMetronome } from "./metronome.js";
+import { syncMetroButton, initMetronome, clickEngine } from "./metronome.js";
 import { stepSetlist } from "./editor.js";
 import { openSongSwitcher, openKeySheet, openChordSheet, chordHearModule } from "./sheets-lazy.js";
 
@@ -46,7 +46,11 @@ export function initStage() {
   $("stageMode").addEventListener("change", (e) => { mode = /** @type {HTMLSelectElement} */ (e.target).value; renderStage(); });
   $("stageScrollBtn").addEventListener("click", () => toggleScroll());
   $("stageSpeed").addEventListener("input", (e) => { store.settings.autoScrollSpeed = Number(/** @type {HTMLInputElement} */ (e.target).value); store.changed("settings"); });
-  $("stageMetroBtn").addEventListener("click", () => { metronome.toggle(); syncMetroButton(); });
+  $("stageMetroBtn").addEventListener("click", () => {
+    if (clickEngine.running) { clickEngine.stop(); syncStageClickPill(null); syncWakeLock(); return; }
+    metronome.toggle();
+    syncMetroButton();
+  });
   $("stageThemeBtn").addEventListener("click", () => {
     const i = (THEMES.indexOf(store.settings.presTheme) + 1) % THEMES.length;
     store.settings.presTheme = THEMES[i];
@@ -84,7 +88,30 @@ export function initStage() {
   $("stageFsBtn").addEventListener("click", toggleFullscreen);
   document.addEventListener("fullscreenchange", syncFullscreen);
   document.addEventListener("webkitfullscreenchange", syncFullscreen);
-  document.addEventListener("visibilitychange", () => { if (open && document.visibilityState === "visible") lockScreen(); });
+  document.addEventListener("visibilitychange", () => { if ((open || clickEngine.running) && document.visibilityState === "visible") lockScreen(); });
+  // Live Click Track section & bar pill inside #stageDock
+  const dock = $("stageDock");
+  if (dock && !document.getElementById("stageClickPill")) {
+    const pill = document.createElement("span");
+    pill.id = "stageClickPill";
+    pill.className = "stage-click-pill";
+    pill.hidden = true;
+    pill.setAttribute("aria-live", "polite");
+    const beatEl = document.getElementById("stageBeat");
+    if (beatEl && beatEl.nextSibling) dock.insertBefore(pill, beatEl.nextSibling);
+    else dock.appendChild(pill);
+  }
+  clickEngine.onEvent((ev) => {
+    if (ev.type === "stop" || ev.type === "done") {
+      syncStageClickPill(null);
+      syncWakeLock();
+    } else if (ev.type === "start") {
+      lockScreen();
+      syncStageClickPill(ev);
+    } else if (ev.type === "beat" || ev.type === "section" || ev.type === "countin" || ev.type === "cue") {
+      syncStageClickPill(ev);
+    }
+  });
   app.beatListeners.add((b) => {
     const el = $("stageBeat");
     el.classList.toggle("down", b === 0);
@@ -172,6 +199,35 @@ async function lockScreen() {
   try { if ("wakeLock" in navigator && !wakeLock) { wakeLock = await /** @type {any} */ (navigator).wakeLock.request("screen"); wakeLock.addEventListener?.("release", () => { wakeLock = null; }); } } catch { wakeLock = null; }
 }
 
+/** Keep screen awake while either Stage view or a Click Track is active. */
+function syncWakeLock() {
+  if (open || clickEngine.running) {
+    lockScreen();
+  } else if (wakeLock) {
+    try { wakeLock.release(); } catch { /* ignore */ }
+    wakeLock = null;
+  }
+}
+
+/** @param {import("../core/clicktrack.js").ClickEvent|null} ev */
+function syncStageClickPill(ev) {
+  const pill = document.getElementById("stageClickPill");
+  if (!pill) return;
+  if (!ev || !clickEngine.running) {
+    pill.hidden = true;
+    pill.textContent = "";
+    return;
+  }
+  pill.hidden = false;
+  if (ev.isCountIn) {
+    pill.textContent = t("countIn", "Count-in");
+  } else {
+    const name = ev.section?.name || "Section";
+    pill.textContent = `${name} · ${ev.bar}/${ev.totalBars}`;
+  }
+  if (open) measureChrome();
+}
+
 const fsElement = () => document.fullscreenElement || /** @type {any} */ (document).webkitFullscreenElement || null;
 /** Whether this device can put the stage in full screen (iPhone cannot). */
 const fsRequest = () => { const el = /** @type {any} */ (stage()); return el.requestFullscreen || el.webkitRequestFullscreen || null; };
@@ -231,8 +287,7 @@ export function closeStage() {
   stage().hidden = true;
   document.body.classList.remove("stage-open");
   if (fsElement()) toggleFullscreen();
-  try { wakeLock?.release(); } catch { /* ignore */ }
-  wakeLock = null;
+  syncWakeLock();
   // A click started from the stage dock should not keep ticking after you leave.
   if (metronome.running && app.view !== "play") { metronome.stop(); syncMetroButton(); }
   stageListener?.(false);

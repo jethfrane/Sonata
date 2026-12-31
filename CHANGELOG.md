@@ -2,6 +2,16 @@
 
 All notable changes to **Sonata** are documented here, following [Semantic Versioning](https://semver.org/).
 
+## [8.2.0] - 2026-12-31
+
+### Added & Improved
+- **17-Fret Pentatonic Pattern 1→2→3→4→5→Pattern 1 (+12fr) Flow & Simplified 2-Mode Fretboard (`js/core/scales.js`, `js/ui/play.js`, `css/music.css`)**: Extended the Studio Fretboard from 15 to 17 frets so all 5 CAGED pentatonic shapes fit uncut and Pattern 5 clearly wraps back into Pattern 1 (+12fr) with a dashed copper octave indicator (`.fc.oct`) and shaded fret-zone bracket (`.fb-zone`). Simplified `#guitarPlayer` into a focused `Scales | Chords` toggle (with `Build chord` inside Chords mode) and looping `[‹ Prev] · Pattern N of 5 · [Next ›]` navigation.
+- **Musician Click Tracks w/ Spoken MD Voice Cues & IEM L/R Split (`js/core/clicktrack.js`, `js/audio.js`, `js/ui/metronome.js`, `js/ui/stage.js`)**: Added structured Click Tracks built from chart sections (`## Intro`, `## Verse`, `## Chorus`, `## Bridge`, `## Outro`, feel cues), audio-clock lookahead scheduling with subdivisions, `1, 2, 3, go` / `1, 2, 3, 4` count-ins, 1-bar-ahead spoken MD voice cues (with pitched chime fallback), StereoPanner L/R split (click left `-1`, cues right `+1`), `/c/` compact share links, presets, Stage dock bar pill, and Screen Wake Lock while Stage or Click Track is active.
+- **Refined Studio Strobe / Cent Tuner (`js/ui/tuner.js`, `css/music.css`)**: Added a `±50 ct` LED cent meter bar (amber/copper shifting to teal/green inside `±3 ct`), live signed cents + Hz readout, on-card tuning preset pills (`Guitar`, `Drop D`, `Bass`, `Ukulele`), **Lock string** toggle, and smooth needle damping.
+- **Dedicated `Shared` Container & Personal Duplication (`index.html`, `js/core/store.js`, `js/ui/library.js`, `js/ui/liveset.js`)**: Added `All | Favorites | Shared` filter tabs isolating read-only upstream charts (`sharedWithMe || origin`) with `Duplicate to My Songs`, upstream `Refresh`, local Key/Capo preservation, and `Shared` badge pills on shared setlists.
+- **Official 6-Color Google Drive SVG, Profile Arranger Editor & Collapsible Sidebar Rail (`js/ui/dom.js`, `js/ui/backup.js`, `css/shell.css`, `css/backup.css`, `js/ui/i18n-fil.js`)**: Verified/refined `GDRIVE` to the official 2020 6-facet `viewBox="0 0 87.3 78"` SVG mark, added editable **Display / Default Arranger Name** with avatar `onerror` initials fallback in Profile, introduced a collapsible desktop sidebar rail (`220px ↔ 60px`, `#railToggleBtn`, `Cmd/Ctrl+\`), tightened vertical padding above the fold, and updated Filipino translations.
+- **4-Platform Native Readiness (`public/manifest.webmanifest`, `capacitor.config.json`, `src-tauri/tauri.conf.json`, `docs/native-apps.md`)**: Added `display_override: ["window-controls-overlay", "standalone"]`, iOS/Android Capacitor defaults, Tauri v2 desktop configuration (`xyz.jethrofrane.sonata`, min `380×600`), and macOS/Windows/iOS/Android build checklists.
+
 ## [8.1.0] - 2026-12-31
 
 ### Added & Improved

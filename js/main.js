@@ -258,7 +258,9 @@ function onDriveStatus(status) {
   if (p.picture && status !== "signed-out") {
     avatar.removeAttribute("data-icon");
     avatar.removeAttribute("data-icon-painted");
+    const init = esc((p.givenName || p.name || p.email || "G").charAt(0).toUpperCase());
     avatar.innerHTML = `<img src="${esc(p.picture)}" alt="" decoding="async" referrerpolicy="no-referrer">`;
+    avatar.querySelector("img")?.addEventListener("error", () => { avatar.innerHTML = `<span class="avatar-initials">${init}</span>`; }, { once: true });
   } else {
     setIcon(avatar, "gdrive");
   }
@@ -316,9 +318,16 @@ async function handleShareLink() {
   const qr = location.pathname.match(/^\/q\/([A-Za-z2-7]+)/i);
   if (!raw && !qr && !compact) return false;
   history.replaceState(null, "", qr || compact ? "/" : location.pathname);
-  const { decodeShare, decodeQr, unpackSong } = await import("./core/share.js");
+  const { decodeShare, decodeQr, unpackSong, unpackClickTrack } = await import("./core/share.js");
   const data = qr ? await decodeQr(qr[1]) : await decodeShare(compact ? compact[1] : raw || "");
-  // A link must hold a song ({ t, b }) or a setlist ({ type: "set", s: [...] }); anything else is damaged.
+  if (data?.type === "clicktrack") {
+    const ct = unpackClickTrack(data);
+    if (ct) {
+      sessionStorage.setItem("sonata_incoming_clicktrack", JSON.stringify(ct));
+      store.clickPresets = [ct, ...store.clickPresets.filter((x) => x.id !== ct.id && x.name !== ct.name)];
+      store.changed(); show("play", { sub: "metronome" }); return true;
+    }
+  }
   const isObj = Boolean(data) && typeof data === "object" && !Array.isArray(data);
   const valid = isObj && (data.type === "set" ? Array.isArray(data.s) : typeof data.t === "string" || typeof data.b === "string");
   if (!valid) { toast(t("badLink", "This link couldn't be opened. It may be cut off."), "error", { ms: 5000 }); return false; }
@@ -518,6 +527,15 @@ async function boot() {
   $("settingsBtn").addEventListener("click", () => openSettings());
   $("accountBtn").addEventListener("click", () => openBackup());
   $("helpBtn").addEventListener("click", () => openHelp());
+  const setRail = (/** @type {boolean} */ on) => {
+    $("app").classList.toggle("rail", on);
+    const rb = $("railToggleBtn");
+    if (rb) { rb.setAttribute("aria-pressed", String(on)); rb.title = rb.ariaLabel = on ? t("expandSidebar", "Expand sidebar") : t("collapseSidebar", "Collapse sidebar"); }
+    try { localStorage.setItem("sonata_rail", on ? "1" : "0"); } catch {}
+  };
+  let railOn = false; try { railOn = localStorage.getItem("sonata_rail") === "1"; } catch {}
+  setRail(railOn);
+  $("railToggleBtn")?.addEventListener("click", () => setRail(!$("app").classList.contains("rail")));
   $("themeBtn").addEventListener("click", () => {
     const now = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
     store.settings.theme = now;
@@ -529,6 +547,7 @@ async function boot() {
   });
   dark.addEventListener("change", () => { if (store.settings.theme === "system") applyTheme(); });
   document.addEventListener("keydown", (e) => {
+    if ((e.metaKey || e.ctrlKey) && e.key === "\\") { e.preventDefault(); setRail(!$("app").classList.contains("rail")); }
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s") { e.preventDefault(); store.persist(); toast(t("savedNow", "Saved"), "success", { ms: 1400 }); }
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") { e.preventDefault(); openSongSwitcher(); }
     if ((e.metaKey || e.ctrlKey) && e.key === "Enter" && app.view === "editor") { e.preventDefault(); openStage(); }

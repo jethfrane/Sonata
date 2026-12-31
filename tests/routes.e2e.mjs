@@ -82,6 +82,7 @@ const names = await page.locator("#pianoPlayer .cp-chips .chip").allTextContents
 ok(names.some((n) => n.includes("maj7")) && names.some((n) => n.includes("7")), "7ths per key: " + names.slice(0, 5).join(" "));
 await page.click('[data-inst="guitar"]'); await page.waitForTimeout(150);
 ok(await page.locator("#fretboard .fc.on").count() > 12, "guitar player is separate (still showing the scale)");
+await page.click('#guitarPlayer [data-role="fb-mode"][data-mode="chords"]'); await page.waitForTimeout(120);
 await page.locator("#guitarPlayer [data-chord]").first().click(); await page.waitForTimeout(150);
 ok(await page.locator("#fretboard .fc.on").count() < 60 && await page.locator("#fretboard .fc.on").count() > 3, "guitar chord shows shape notes");
 

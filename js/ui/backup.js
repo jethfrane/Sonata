@@ -4,7 +4,9 @@
 import "../../css/backup.css";
 import { esc, icon, toast, openSheet, download, relativeTime, confirmSheet, copyText } from "./dom.js";
 import { t, getLang } from "./i18n.js";
-import { store, app } from "./ctx.js";
+import { TRASH_TTL_MS } from "../core/store.js";
+import { keyShort, pretty } from "../core/music.js";
+import { store, app, soundingKey } from "./ctx.js";
 import { listSnapshots, getSnapshot, saveSnapshot, fingerprint } from "../core/snapshots.js";
 import { buildBackupFile, readBackupFile } from "../core/backupfile.js";
 
@@ -123,9 +125,17 @@ function driveCard() {
   const dev = d.lastDevice?.label ? ` · ${d.lastDevice.label}` : "";
   const synced = d.lastSynced ? `${t("lastSynced", "Last synced {when}", { when: relativeTime(d.lastSynced, getLang()) })}${dev}` : t("neverSynced", "Not synced yet");
   const text = d.status === "syncing" ? t("syncing", "Syncing…") : d.status === "expired" ? t("reconnectText", "Your Google session expired. Reconnect to keep syncing.") : d.status === "offline" ? t("offline", "Offline") : d.error || synced;
+  const arranger = get("sonata_arranger_name") || store.settings.arrangerName || "";
+  const initials = (p.givenName || p.name || p.email || "G").charAt(0).toUpperCase();
+  const statusLbl = d.status === "synced" ? t("synced", "Synced") : d.status === "syncing" || d.status === "connecting" ? t("syncing", "Syncing…") : d.status === "offline" ? t("offline", "Offline") : d.status === "expired" ? t("reconnect", "Reconnect") : t("syncIssue", "Sync issue");
   return `<section class="bk-card">${head}
-    <div class="profile">${p.picture ? `<img src="${esc(p.picture)}" alt="" width="48" height="48" referrerpolicy="no-referrer">` : `<span class="avatar-fallback">${esc((p.givenName || p.email || "?").charAt(0).toUpperCase())}</span>`}
-      <div><strong>${esc(p.name || p.givenName || "Google")}</strong><span class="muted">${esc(p.email || "")}</span></div></div>
+    <div class="profile">${p.picture ? `<img class="bk-avatar-img" data-initials="${esc(initials)}" src="${esc(p.picture)}" alt="" width="48" height="48" referrerpolicy="no-referrer">` : `<span class="avatar-fallback">${esc(initials)}</span>`}
+      <div class="profile-info"><strong>${esc(p.name || p.givenName || "Google")}</strong><span class="muted">${esc(p.email || "")}</span></div>
+      <span class="bk-sync-pill ${esc(d.status)}"><span class="bk-sync-dot"></span>${esc(statusLbl)}</span>
+    </div>
+    <label class="field bk-arranger"><span>${esc(t("displayArranger", "Display / Default arranger name"))}</span>
+      <input class="input" id="arrangerNameInput" type="text" maxlength="80" value="${esc(arranger)}" placeholder="${esc(t("displayArrangerPh", "e.g. Jethro Frane (used on new charts)"))}">
+    </label>
     <p class="status-line ${esc(d.status)}">${esc(text)}</p>
     <div class="btn-row">
       ${d.status === "expired" ? `<button class="btn primary" type="button" id="gSignIn">${icon("refresh")}${esc(t("reconnect", "Reconnect"))}</button>` : `<button class="btn primary" type="button" id="gSync"${d.status === "syncing" ? " disabled" : ""}>${icon("refresh")}${esc(t("syncNow", "Sync now"))}</button>`}
@@ -193,7 +203,19 @@ export async function openBackup(section = "") {
   /** Stop redrawing once this sheet is gone (the dialog is shared with every other sheet). */
   let unsub = () => {};
   let closed = false;
+  const bindAvatarFallback = () => {
+    body.querySelectorAll("img.bk-avatar-img").forEach((el) => {
+      const img = /** @type {HTMLImageElement} */ (el);
+      img.addEventListener("error", () => {
+        const span = document.createElement("span");
+        span.className = "avatar-fallback";
+        span.textContent = img.dataset.initials || "G";
+        img.replaceWith(span);
+      }, { once: true });
+    });
+  };
   const body = openSheet({ title: t("backupTitle", "Backup & restore"), body: await draw(), onClose: () => { closed = true; unsub(); }, focus: false });
+  bindAvatarFallback();
   const scrollToAi = () => {
     if (section !== "ai" || closed) return;
     requestAnimationFrame(() => body.querySelector("#aiMcpCard")?.scrollIntoView({ block: "start", behavior: "smooth" }));
@@ -204,6 +226,7 @@ export async function openBackup(section = "") {
     const html = await draw();
     if (closed) return;
     body.innerHTML = html;
+    bindAvatarFallback();
   };
   unsub = store.on("drive-status", () => { redraw(); });
   // Drive is loaded here, so the sign-in popup can open straight from the tap.
@@ -235,6 +258,14 @@ export async function openBackup(section = "") {
   });
   body.addEventListener("change", async (e) => {
     const input = /** @type {HTMLInputElement} */ (e.target);
+    if (input.id === "arrangerNameInput") {
+      const v = input.value.trim().slice(0, 80);
+      set("sonata_arranger_name", v);
+      store.settings.arrangerName = v;
+      store.changed("settings");
+      toast(t("savedNow", "Saved"), "success", { ms: 1400 });
+      return;
+    }
     if (input.id !== "importBackup") return;
     const file = input.files?.[0];
     if (!file) return;
@@ -245,4 +276,93 @@ export async function openBackup(section = "") {
     snaps = await listSnapshots();
     openBackup();
   });
+}
+
+/**
+ * Render the Trash recovery view inside #libraryList (lazy-loaded so first-load stays lean).
+ * @param {{ list: HTMLElement, q: string, query: string, ns: number, nl: number, lang: string,
+ *   fold: (s: string) => string, paginate: <T>(items: T[]) => any, pagerHtml: (pg: any) => string,
+ *   empty: (title: string, text: string, actions: string, ic?: string) => string }} ctx
+ */
+export function renderTrashList(ctx) {
+  const { list, q, query, ns, nl, lang, fold, paginate, pagerHtml, empty } = ctx;
+  const nt = store.trash.length;
+  const trashNote = t("trashNotice", "Deleted songs and setlists stay in Trash for 30 days before permanent removal.");
+  if (!nt) {
+    list.innerHTML = empty(
+      t("trashEmptyTitle", "Trash is empty"),
+      t("trashEmptyText", trashNote),
+      !ns && !nl ? `<button class="btn" type="button" data-act="all">${esc(t("showAllSongs", "Show all songs"))}</button>` : "",
+      "trash"
+    );
+    return;
+  }
+  const trashCard = `<div class="trash-card">
+    <div class="trash-card-copy">
+      <div class="trash-card-head">${icon("trash")}<b>${esc(t("filterTrash", "Trash"))}</b><span class="filter-badge">${nt}</span></div>
+      <p class="muted">${esc(trashNote)}</p>
+    </div>
+    <button class="btn danger-outline small" type="button" data-act="trash-empty">${icon("trash")}${esc(t("emptyTrash", "Empty trash"))}</button>
+  </div>`;
+  const entries = store.trash
+    .slice()
+    .sort((a, b) => (Date.parse(b.trashedAt) || 0) - (Date.parse(a.trashedAt) || 0))
+    .filter((e) => !q || fold(e.kind === "song" ? `${e.item.title} ${e.item.artist} ${e.item.creator} ${e.item.body}` : `${e.item.title} ${e.item.description} ${(e.item.tags || []).join(" ")}`).includes(q));
+  if (!entries.length) {
+    list.innerHTML = trashCard + empty(t("noMatches", "No matches for \"{q}\"", { q: query }), "", `<button class="btn" type="button" data-act="clear">${esc(t("clearSearch", "Clear search"))}</button>`, "trash");
+    return;
+  }
+  const pg = paginate(entries);
+  const nowMs = Date.now();
+  list.innerHTML = trashCard + pg.slice.map((/** @type {any} */ e) => {
+    const trashedMs = Date.parse(e.trashedAt) || nowMs;
+    const left = Math.max(0, Math.ceil((TRASH_TTL_MS - (nowMs - trashedMs)) / 86400000));
+    const badge = e.kind === "song"
+      ? `<span class="key-badge" title="${esc(t("key", "Key"))}">${esc(!e.item.body.trim() && e.item.manualKey === "auto" ? "–" : pretty(keyShort(soundingKey(e.item))))}</span>`
+      : `<span class="row-icon">${icon("list")}</span>`;
+    const meta = e.kind === "setlist"
+      ? t(e.item.items.length === 1 ? "songCount1" : "songsInSet", e.item.items.length === 1 ? "1 song" : "{n} songs", { n: e.item.items.length })
+      : e.item.artist;
+    const sub = [meta, relativeTime(e.trashedAt, lang), t("daysLeft", "{n}d left", { n: left })].filter(Boolean).map(esc).join(" · ");
+    return `<div class="row trash-row" data-id="${esc(e.id)}">
+      <div class="row-main">
+        ${badge}
+        <span class="row-text"><span class="row-title">${esc(e.item.title || t("untitled", "Untitled"))}</span><span class="row-sub">${sub}</span></span>
+      </div>
+      <div class="trash-acts">
+        <button type="button" class="btn small trash-restore-btn" data-act="trash-restore">${icon("undo")}${esc(t("restore", "Restore"))}</button>
+        <button type="button" class="btn small ghost danger-text" data-act="trash-purge" aria-label="${esc(t("deleteForever", "Delete forever"))}">${icon("trash")}<span>${esc(t("deleteForever", "Delete forever"))}</span></button>
+      </div>
+    </div>`;
+  }).join("") + pagerHtml(pg);
+}
+
+/** @param {string} act @param {string} id @param {() => void} redraw */
+export async function handleTrashAction(act, id, redraw) {
+  if (act === "trash-restore") {
+    const res = store.restoreFromTrash([id]);
+    redraw();
+    if (res.songs.length || res.setlists.length) toast(t("restoredFromTrash", "Restored from Trash"), "success");
+  } else if (act === "trash-purge") {
+    const entry = store.trash.find((x) => x.id === id);
+    if (!entry) return;
+    const ok = await confirmSheet({
+      title: t("deleteForeverTitle", "Delete forever?"),
+      message: t("deleteForeverText", "\"{title}\" will be permanently deleted and cannot be recovered.", { title: entry.item.title || t("untitled", "Untitled") }),
+      confirm: t("deleteForever", "Delete forever"),
+      cancel: t("cancel", "Cancel"),
+      danger: true
+    });
+    if (ok) { store.purgeFromTrash([id]); redraw(); }
+  } else if (act === "trash-empty") {
+    if (!store.trash.length) return;
+    const ok = await confirmSheet({
+      title: t("emptyTrashTitle", "Empty trash?"),
+      message: t("emptyTrashText", "All {n} items in Trash will be permanently deleted. This cannot be undone.", { n: store.trash.length }),
+      confirm: t("emptyTrash", "Empty trash"),
+      cancel: t("cancel", "Cancel"),
+      danger: true
+    });
+    if (ok) { store.emptyTrash(); redraw(); toast(t("trashEmptied", "Trash emptied"), "info"); }
+  }
 }

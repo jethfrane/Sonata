@@ -1,5 +1,18 @@
 [
   {
+    "version": "8.2.0",
+    "date": "2026-12-31",
+    "whatsNew": "17-fret Pentatonic Pattern 1→5→1 loop, simplified 2-mode Fretboard, Click Tracks with MD voice cues & IEM L/R split, Strobe/Cent Tuner, dedicated Shared container, official 6-color Google Drive icon, collapsible sidebar rail, and 4-platform native readiness.",
+    "changes": [
+      "17-fret Pentatonic loop & 2-mode Fretboard: all 5 CAGED boxes fit uncut with Pattern 5 wrapping clearly into Pattern 1 (+12fr), shaded fret-zone bracket, looping Prev/Next stepper, and focused Scales | Chords toggle.",
+      "Musician Click Tracks: build section-by-section clicks from any song chart with count-in, subdivisions, 1-bar-ahead spoken MD voice cues (with chime fallback), IEM L/R stereo split, Stage live bar pill, Screen Wake Lock, presets, and /c/ share links.",
+      "Studio Strobe / Cent Tuner: ±50 ct LED cent bar turning green/teal inside ±3 ct, signed cents + Hz readout, on-card Guitar/Drop D/Bass/Ukulele presets, Lock string toggle, and damped needle.",
+      "Dedicated Shared container: new All | Favorites | Shared filter tab keeps upstream shared charts isolated with local key/capo, upstream Refresh, and 1-tap Duplicate to My Songs.",
+      "Official Google Drive mark, Profile & Sidebar Rail: 6-color 2020 folded-ribbon Google Drive SVG, editable Display/Arranger name with avatar initials fallback, collapsible 220px↔60px desktop sidebar rail (Cmd/Ctrl+\\), and Filipino translation parity.",
+      "4-platform native readiness: manifest window-controls-overlay, iOS/Android Capacitor defaults, Tauri v2 desktop config (macOS/Windows), and updated build checklists."
+    ]
+  },
+  {
     "version": "8.1.0",
     "date": "2026-12-31",
     "whatsNew": "Studio teal and copper color system, direct tap-to-hear chords with Guitar/Piano/Uke voices, unified Studio Fretboard with 5-box Major and Minor Pentatonics, shorter /c/ share links, and 44px mobile controls.",

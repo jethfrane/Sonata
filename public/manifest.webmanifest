@@ -1,11 +1,15 @@
 {
   "name": "Sonata · Chord charts & music tools",
   "short_name": "Sonata",
-  "description": "Write, transpose and present chord charts. Circle of fifths, piano, fretboard, tuner and metronome.",
+  "description": "Write, transpose and present chord charts. Shared setlists, click tracks with voice cues, circle of fifths, piano, fretboard, tuner and metronome.",
   "id": "/",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
+  "display_override": [
+    "window-controls-overlay",
+    "standalone"
+  ],
   "orientation": "any",
   "background_color": "#F7F5F0",
   "theme_color": "#0D6B5F",

@@ -18,9 +18,9 @@ export function safeHref(url) {
 /** @param {unknown} s */
 export const esc = (s) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 
-// 24px Lucide-style icons + official multi-color Google Drive brand mark.
+// 24px Lucide-style icons + official 2020 6-facet Google Drive SVG mark (viewBox="0 0 87.3 78").
 const STAR = '<path d="m12 2.8 2.9 5.8 6.4.9-4.6 4.5 1.1 6.4L12 17.4l-5.8 3 1.1-6.4-4.6-4.5 6.4-.9z"';
-const GDRIVE = '<path fill="#0066DA" d="m4.5 19.6 4-7L5 6.7l-3.1 5.4a2 2 0 0 0 0 2z"/><path fill="#00AC47" d="M8.5 6.7 5 12.7l-3.1 1.4a2 2 0 0 1 0-2L6.8 3.6c.4-.6 1-.9 1.7-.9h3.5z"/><path fill="#EA4335" d="M19.5 19.6c.5-.1.9-.5 1.2-1l1.4-2.5a2 2 0 0 0 0-2L19 8.7l-3.5 6z"/><path fill="#2684FC" d="M8.5 14.7H2l2.5 4.3c.3.6 1 1 1.7 1h11.6c.7 0 1.4-.4 1.7-1l2.5-4.3z"/><path fill="#FFBA00" d="M15.5 14.7H22l-4.9-8.5c-.3-.6-1-.9-1.7-.9H8.5z"/>';
+const GDRIVE = '<path fill="#0066da" d="m6.6 66.85 3.85 6.65c.8 1.4 1.95 2.5 3.3 3.3l13.75-23.8h-27.5c0 1.55.4 3.1 1.2 4.5z"/><path fill="#00ac47" d="m43.65 25-13.75-23.8c-1.35.8-2.5 1.9-3.3 3.3l-25.4 44a9.06 9.06 0 0 0-1.2 4.5h27.5z"/><path fill="#ea4335" d="m73.55 76.8c1.35-.8 2.5-1.9 3.3-3.3l1.6-2.75 7.65-13.25c.8-1.4 1.2-2.95 1.2-4.5h-27.502l5.852 11.5z"/><path fill="#00832d" d="m43.65 25 13.75-23.8c-1.35-.8-2.9-1.2-4.5-1.2h-18.5c-1.6 0-3.15.45-4.5 1.2z"/><path fill="#2684fc" d="m59.8 53h-32.3l-13.75 23.8c1.35.8 2.9 1.2 4.5 1.2h50.8c1.6 0 3.15-.45 4.5-1.2z"/><path fill="#ffba00" d="m73.4 26.5-12.7-22c-.8-1.4-1.95-2.5-3.3-3.3l-13.75 23.8 16.15 28h27.45c0-1.55-.4-3.1-1.2-4.5z"/>';
 /** @type {Record<string, string>} */
 const ICONS = {
   gdrive: GDRIVE,
@@ -99,7 +99,8 @@ ICONS.chevron = ICONS["chevron-right"];
 
 /** @param {string} name @param {string} [cls] */
 export function icon(name, cls = "icon") {
-  return `<svg class="${cls}" viewBox="0 0 24 24" fill="none"${name === "gdrive" ? "" : ' stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"'} aria-hidden="true" focusable="false">${ICONS[name] || ICONS.music}</svg>`;
+  if (name === "gdrive") return `<svg class="${cls}" viewBox="0 0 87.3 78" aria-hidden="true" focusable="false">${GDRIVE}</svg>`;
+  return `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${ICONS[name] || ICONS.music}</svg>`;
 }
 
 /** Replace every [data-icon] placeholder with its SVG. @param {ParentNode} [root] */
@@ -483,32 +484,12 @@ export function initSelectMenus() {
       const items = /** @type {HTMLElement[]} */ ([...activeMenu.querySelectorAll("button:not(:disabled)")]);
       const curIdx = items.indexOf(/** @type {HTMLElement} */ (document.activeElement));
       const baseIdx = curIdx >= 0 ? curIdx : Math.max(0, items.findIndex((b) => b.classList.contains("on")));
-      if (e.key === "ArrowDown") {
-        e.preventDefault();
-        e.stopPropagation();
-        items[(baseIdx + 1) % items.length]?.focus();
-      } else if (e.key === "ArrowUp") {
-        e.preventDefault();
-        e.stopPropagation();
-        items[(baseIdx - 1 + items.length) % items.length]?.focus();
-      } else if (e.key === "Home") {
-        e.preventDefault();
-        e.stopPropagation();
-        items[0]?.focus();
-      } else if (e.key === "End") {
-        e.preventDefault();
-        e.stopPropagation();
-        items[items.length - 1]?.focus();
-      } else if (e.key === "Enter" || e.key === " ") {
-        e.preventDefault();
-        e.stopPropagation();
-        const focused = curIdx >= 0 ? items[curIdx] : items[baseIdx];
-        focused?.click();
-      } else if (e.key === "Escape" || e.key === "Tab") {
-        e.preventDefault();
-        e.stopPropagation();
-        closeMenu(true);
-      }
+      const stop = () => { e.preventDefault(); e.stopPropagation(); };
+      const k = e.key;
+      if (k === "ArrowDown" || k === "ArrowUp") { stop(); items[(baseIdx + (k === "ArrowDown" ? 1 : -1) + items.length) % items.length]?.focus(); }
+      else if (k === "Home" || k === "End") { stop(); items[k === "Home" ? 0 : items.length - 1]?.focus(); }
+      else if (k === "Enter" || k === " ") { stop(); (curIdx >= 0 ? items[curIdx] : items[baseIdx])?.click(); }
+      else if (k === "Escape" || k === "Tab") { stop(); closeMenu(true); }
       return;
     }
     if (e.ctrlKey || e.metaKey || e.altKey) return;

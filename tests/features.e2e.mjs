@@ -121,9 +121,11 @@ await p.waitForTimeout(120);
 ok((await p.textContent("#pianoReadout .ro-name")) === "Dm7" && (await p.textContent("#pianoReadout .ro-notes")).includes("1–♭3–5–♭7"), "Build chord on piano stacks tapped notes and names Dm7 (1–♭3–5–♭7)");
 await p.click('#pianoPlayer [data-role="save-built"]'); await p.waitForTimeout(120);
 ok(await p.locator('#pianoPlayer .cp-chips [data-chord="Dm7"].on').count() === 1, "keeping a built chord adds and selects it in the player chips");
-// Build chord mode on guitar: tap open/fretted C major shape and auto-name C
+// Build chord mode on guitar: switch to Chords tab, tap open/fretted C major shape and auto-name C
 await p.click('button[data-inst="guitar"]'); await p.waitForTimeout(150);
+await p.click('#guitarPlayer [data-role="fb-mode"][data-mode="chords"]'); await p.waitForTimeout(120);
 await p.click('#guitarPlayer [data-role="build"]'); await p.waitForTimeout(80);
+await p.click('#guitarPlayer [data-role="clear-build"]').catch(() => {});
 await p.click('#fretboard .fc[data-string="4"][data-fret="3"]');
 await p.click('#fretboard .fc[data-string="3"][data-fret="2"]');
 await p.click('#fretboard .fc[data-string="2"][data-fret="0"]');
@@ -137,9 +139,9 @@ await p.click('.ui-select-menu .ui-select-opt[data-val="uke"]'); await p.waitFor
 ok((await p.inputValue("#tuningSelect")) === "uke", "choosing an option in the floating menu updates the select and fretboard");
 // Unified Studio Fretboard: 5-box Major & Minor Pentatonic explorer + /play/drums redirect
 await p.selectOption("#tuningSelect", "guitar"); await p.waitForTimeout(120);
-await p.click('#guitarPlayer [data-role="build"]'); await p.waitForTimeout(100);
+await p.click('#guitarPlayer [data-role="fb-mode"][data-mode="scales"]'); await p.waitForTimeout(120);
 await p.selectOption('[data-role="fb-scale"]', "minor-pentatonic"); await p.waitForTimeout(150);
-ok(await p.locator('[data-role="fb-pos"]').count() === 6, "Minor Pentatonic shows Full neck + Box 1–5 chips");
+ok(await p.locator('[data-role="fb-pos"]').count() === 6, "Minor Pentatonic shows Full neck + Pattern 1–5 chips");
 await p.click('[data-role="fb-pos"][data-pos="1"]'); await p.waitForTimeout(150);
 ok(await p.locator("#fretboard .fc.dim").count() > 0, "selecting Box 1 dims frets outside the box");
 await p.click('[data-role="fb-lbl"][data-lbl="degrees"]'); await p.waitForTimeout(150);
@@ -1139,6 +1141,80 @@ console.log("\nv7.4.0 upgrades");
 
   await p.close();
   await ctx.close();
+}
+
+console.log("v8.2.0: 17-fret Pentatonic loop, Click Track Builder, Tuner LED bar, Shared container, GDRIVE SVG, Profile & Sidebar rail");
+{
+  const p = await open("/play/guitar", {
+    songs: [
+      { id: "v82-own", title: "My Song", artist: "Me", manualKey: "A:minor", bpm: 112, body: "## Intro\nAm G\n## Verse 1\n> Half-time\nAm F C G\n## Chorus\nC G Am F\n## Bridge\n> Build\nDm F G" },
+      { id: "v82-shared", title: "Shared Upstream", artist: "MD", manualKey: "G:major", body: "## Verse\nG C D", sharedWithMe: true, sourceMeta: { type: "link", id: "abc", syncedAt: "2026-12-31T00:00:00.000Z" } }
+    ]
+  });
+
+  // 1. 17-fret Pentatonic Pattern 1 -> 2 -> 3 -> 4 -> 5 -> Pattern 1 (+12fr) loop
+  await p.selectOption('[data-role="fb-scale"]', "minor-pentatonic"); await p.waitForTimeout(150);
+  await p.click('[data-role="fb-pos"][data-pos="0"]'); await p.waitForTimeout(100);
+  for (let i = 0; i < 4; i++) await p.click('[data-role="fb-next"]');
+  await p.waitForTimeout(150);
+  const p5State = await p.evaluate(() => ({
+    label: document.querySelector(".fb-step-label")?.textContent || "",
+    hasZone: Boolean(document.querySelector("#fretboard .fb-zone")),
+    hasOct: document.querySelectorAll("#fretboard .fc.oct, #fretboard .oct-zone").length > 0
+  }));
+  ok(p5State.label.includes("Pattern 5") && p5State.hasZone && p5State.hasOct, "Pattern 5 renders fret-zone bracket and octave wrap indicator (+12fr)");
+  await p.click('[data-role="fb-next"]'); await p.waitForTimeout(100);
+  ok((await p.textContent(".fb-step-label")).includes("Pattern 1"), "Next on Pattern 5 loops cleanly back to Pattern 1");
+
+  // 2. Click Track Builder inside Metronome
+  await p.click('button[data-inst="metronome"]'); await p.waitForTimeout(200);
+  await p.click('[data-metro-mode="track"]'); await p.waitForTimeout(150);
+  await p.click('[data-ct-act="build-song"]'); await p.waitForTimeout(200);
+  ok(await p.locator(".ct-sections [data-ct-act='remove-sec']").count() === 4, "Click Track Builder parses Intro, Verse 1, Chorus, Bridge from active song");
+
+  // 3. Upgraded Tuner LED cent bar, tuning presets & Lock string
+  await p.click('button[data-inst="tuner"]'); await p.waitForTimeout(200);
+  const tunerOk = await p.evaluate(() => ({
+    leds: document.querySelectorAll("#tunerLedBar .tuner-led").length,
+    presets: [...document.querySelectorAll("#tuner .tuner-preset")].map((b) => b.textContent?.trim()),
+    hasLock: Boolean(document.getElementById("tunerLockBtn"))
+  }));
+  ok(tunerOk.leds === 21 && tunerOk.presets.includes("Drop D") && tunerOk.hasLock, "Tuner renders 21-LED cent bar, Drop D/Bass/Ukulele presets, and Lock string toggle");
+
+  // 4. Collapsible sidebar rail + official 6-color GDRIVE SVG
+  await p.click("#railToggleBtn"); await p.waitForTimeout(150);
+  ok(await p.evaluate(() => document.querySelector(".app")?.classList.contains("rail") && localStorage.getItem("sonata_rail") === "1"), "#railToggleBtn collapses desktop sidebar rail and persists preference");
+  await p.click("#railToggleBtn"); await p.waitForTimeout(150);
+  const gdriveCheck = await p.evaluate(() => {
+    const svg = document.querySelector('svg[viewBox="0 0 87.3 78"]');
+    if (!svg) return { ok: false, fills: 0 };
+    const fills = new Set([...svg.querySelectorAll("path")].map((x) => x.getAttribute("fill")));
+    return { ok: true, fills: fills.size };
+  });
+  ok(gdriveCheck.ok && gdriveCheck.fills === 6, "official 6-color 2020 Google Drive SVG renders with exact viewBox 0 0 87.3 78");
+
+  // 5. Shared container isolation + Duplicate to My Songs
+  await p.click('button.tab[data-view="songs"]'); await p.waitForTimeout(150);
+  await p.click('[data-filter="shared"]'); await p.waitForTimeout(200);
+  ok((await p.locator("#libraryList .row[data-id]").count()) === 1 && (await p.textContent("#libraryList")).includes("Shared Upstream"), "Shared filter isolates upstream shared charts");
+  await p.click('[data-act="dup-shared"]'); await p.waitForTimeout(250);
+  await p.click('button.tab[data-view="songs"]'); await p.waitForTimeout(150);
+  await p.click('[data-filter="all"]'); await p.waitForTimeout(200);
+  ok((await p.locator("#libraryList .row[data-id]").count()) === 3, "Duplicate to My Songs clones shared chart into an editable personal copy");
+
+  // 6. Profile editable arranger name (signed-in Drive profile + avatar initials fallback)
+  await p.evaluate(() => {
+    localStorage.setItem("sonata_user_profile", JSON.stringify({ name: "Jethro Frane", givenName: "Jethro", email: "jethro@example.com", picture: "" }));
+    sessionStorage.setItem("sonata_google_token", "qa-tok");
+    sessionStorage.setItem("sonata_google_token_expiry", String(Date.now() + 3600000));
+  });
+  await p.reload(); await p.waitForTimeout(400);
+  await p.click("#accountBtn"); await p.waitForTimeout(450);
+  await p.fill("#arrangerNameInput", "Jethro QA");
+  await p.locator("#arrangerNameInput").press("Enter");
+  await p.dispatchEvent("#arrangerNameInput", "change"); await p.waitForTimeout(250);
+  ok(await p.evaluate(() => localStorage.getItem("sonata_arranger_name") === "Jethro QA"), "Profile Display / Default Arranger Name persists to localStorage");
+  await p.close();
 }
 
 console.log(`\n${pass} passed, ${fail} failed; page errors: ${errors.length ? errors.join(" | ") : "none"}`);

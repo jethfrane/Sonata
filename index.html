@@ -41,16 +41,19 @@
 
   <div class="app" id="app" data-view="songs">
     <aside class="sidebar">
-      <a class="brand" href="/songs" aria-label="Sonata home">
-        <img src="/icons/icon.svg" alt="" width="30" height="30">
-        <span class="wordmark">Sonata</span>
-      </a>
+      <div class="side-top">
+        <a class="brand" href="/songs" aria-label="Sonata home">
+          <img src="/icons/icon.svg" alt="" width="30" height="30">
+          <span class="wordmark">Sonata</span>
+        </a>
+        <button class="icon-btn small rail-toggle" id="railToggleBtn" type="button" aria-label="Collapse sidebar" aria-pressed="false" data-i18n-attr="aria-label:collapseSidebar,title:collapseSidebar"><span data-icon="chevron-left"></span></button>
+      </div>
 
       <nav class="tabs" aria-label="Main" data-i18n-attr="aria-label:navMain">
-        <button class="tab" data-view="songs" type="button"><span data-icon="library"></span><span data-i18n="navSongs">Songs</span></button>
-        <button class="tab" data-view="setlists" type="button"><span data-icon="list"></span><span data-i18n="navSetlists">Setlists</span></button>
-        <button class="tab" data-view="editor" type="button"><span data-icon="edit"></span><span data-i18n="navChart">Chart</span></button>
-        <button class="tab" data-view="tools" type="button"><span data-icon="sliders"></span><span data-i18n="navTools">Tools</span></button>
+        <button class="tab" data-view="songs" type="button" title="Songs"><span data-icon="library"></span><span data-i18n="navSongs">Songs</span></button>
+        <button class="tab" data-view="setlists" type="button" title="Setlists"><span data-icon="list"></span><span data-i18n="navSetlists">Setlists</span></button>
+        <button class="tab" data-view="editor" type="button" title="Chart"><span data-icon="edit"></span><span data-i18n="navChart">Chart</span></button>
+        <button class="tab" data-view="tools" type="button" title="Tools"><span data-icon="sliders"></span><span data-i18n="navTools">Tools</span></button>
       </nav>
 
       <section class="side-recent" aria-labelledby="recentTitle">
@@ -95,6 +98,7 @@
             <div class="segmented" role="group" aria-label="Filter">
               <button type="button" data-filter="all" class="active" data-i18n="filterAll">All</button>
               <button type="button" data-filter="favorites" data-i18n="filterFavorites">Favorites</button>
+              <button type="button" data-filter="shared"><span data-i18n="filterShared">Shared</span><span class="filter-badge" id="sharedCount" hidden></span></button>
             </div>
             <select class="select" id="librarySort" aria-label="Sort" data-i18n-attr="aria-label:sort">
               <option value="recent" data-i18n="sortRecent">Latest</option>

@@ -11,18 +11,21 @@ export const KEYS = {
   deleted: "sonata:v12:deleted",
   trash: "sonata:v12:trash",
   lastSynced: "sonata:v12:last_synced",
-  bank: "sonata:v12:bank"
+  bank: "sonata:v12:bank",
+  clickPresets: "sonata:v12:clickpresets"
 };
 
 /** How long soft-deleted items stay in Trash before permanent removal (30 days). */
 export const TRASH_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
 /**
+ * @typedef {{ type: "link"|"set"|"bank", id: string, owner?: string, syncedAt?: string }} SourceMeta
  * @typedef {{ name: string, url: string }} Link
  * @typedef {{ id: string, title: string, artist: string, creator: string, description: string,
  *   links: Link[], body: string, modes?: Partial<Record<"chords-only"|"nashville"|"roman"|"lyrics", string>>, manualKey: string, isFavorite: boolean, pinned?: boolean, transpose: number,
  *   capo: number, bpm: number|null, genre: string, mood?: string, inBank: boolean, createdAt: string, updatedAt: string,
- *   lastOpenedAt: string, status?: "draft"|"final", readonly?: boolean, origin?: string, originHash?: string, setlistKey?: string, setlistCapo?: number }} Song
+ *   lastOpenedAt: string, status?: "draft"|"final", readonly?: boolean, origin?: string, originHash?: string,
+ *   sharedWithMe?: boolean, sourceMeta?: SourceMeta, clickTrack?: any, setlistKey?: string, setlistCapo?: number }} Song
  *   `origin`: the share id of the song this copy was saved from (see shareId in share.js).
  * @typedef {{ songId: string, key?: string, capo?: number }} SetlistItem
  * @typedef {{ id: string, title: string, description: string, links: Link[],
@@ -55,12 +58,18 @@ export const DEFAULT_SETTINGS = {
   enharmonicPref: "auto",
   viewMode: "chords",
   a4: 440,
-  autoFillArranger: true
+  autoFillArranger: true,
+  arrangerName: ""
 };
+
+/** Monotonic ISO timestamp strictly greater than all supplied dates. @param {string[]} vals */
+const nextIso = (...vals) => new Date(Math.max(Date.now(), ...vals.map((v) => (Date.parse(v) || 0) + 1))).toISOString();
 
 export const now = () => new Date().toISOString();
 export const uid = (prefix = "song") => `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 
+/** @param {unknown} v */
+const isObj = (v) => Boolean(v && typeof v === "object" && !Array.isArray(v));
 /** @param {unknown} v */
 const str = (v) => (typeof v === "string" ? v : v == null ? "" : String(v));
 /** @param {unknown} v @param {string} fallback */
@@ -72,7 +81,7 @@ const int = (v, lo, hi, d) => { const n = Math.round(Number(v)); return Number.i
 export function normalizeLinks(links) {
   if (!Array.isArray(links)) return [];
   return links
-    .filter((l) => l && typeof l === "object" && !Array.isArray(l))
+    .filter((l) => isObj(l))
     .map((l) => ({ name: str(l.name).trim(), url: str(l.url).trim() }))
     .filter((l) => l.name || l.url);
 }
@@ -84,7 +93,7 @@ export function normalizeLinks(links) {
  * @returns {Song|null}
  */
 export function normalizeSong(s) {
-  if (!s || typeof s !== "object" || Array.isArray(s)) return null;
+  if (!isObj(s)) return null;
   const t = now();
   const updatedAt = time(s.updatedAt, t);
   const bpm = Number(s.bpm);
@@ -112,7 +121,7 @@ export function normalizeSong(s) {
   if (s.pinned) song.pinned = true;
   if (s.status === "draft" || s.status === "final") song.status = s.status;
   if (s.readonly) song.readonly = true;
-  if (s.modes && typeof s.modes === "object" && !Array.isArray(s.modes)) {
+  if (isObj(s.modes)) {
     /** @type {Record<string, string>} */
     const m = {};
     for (const k of ["chords-only", "nashville", "roman", "lyrics"]) {
@@ -124,8 +133,15 @@ export function normalizeSong(s) {
   if (origin) song.origin = origin;
   const originHash = str(s.originHash).replace(/[^a-f0-9]/gi, "").slice(0, 8);
   if (originHash) song.originHash = originHash;
+  if (s.sharedWithMe === true) song.sharedWithMe = true;
+  const sm = s.sourceMeta;
+  if (sm?.id && ["link", "set", "bank"].includes(sm.type)) song.sourceMeta = { type: sm.type, id: str(sm.id).slice(0, 80), ...(sm.owner ? { owner: str(sm.owner).slice(0, 60) } : {}), ...(sm.syncedAt ? { syncedAt: str(sm.syncedAt).slice(0, 40) } : {}) };
+  if (isObj(s.clickTrack)) song.clickTrack = s.clickTrack;
   return song;
 }
+
+/** @param {any} raw */
+export const normalizeClickPreset = (raw) => (isObj(raw) && (Array.isArray(raw.sections) || raw.bpm || raw.name) ? raw : null);
 
 /** @param {unknown} raw @returns {string[]} */
 export function normalizeTags(raw) {
@@ -147,7 +163,7 @@ export function normalizeTags(raw) {
 
 /** @param {any} i @returns {SetlistItem|null} */
 export function normalizeSetlistItem(i) {
-  if (!i || typeof i !== "object" || Array.isArray(i) || typeof i.songId !== "string" || !i.songId.trim()) return null;
+  if (!isObj(i) || typeof i.songId !== "string" || !i.songId.trim()) return null;
   /** @type {SetlistItem} */
   const out = { songId: i.songId.trim() };
   const k = typeof i.key === "string" ? i.key.trim() : "";
@@ -161,7 +177,7 @@ export function normalizeSetlistItem(i) {
 
 /** @param {any} s @returns {Setlist|null} */
 export function normalizeSetlist(s) {
-  if (!s || typeof s !== "object" || Array.isArray(s) || !s.id) return null;
+  if (!isObj(s) || !s.id) return null;
   const items = Array.isArray(s.items)
     ? s.items.map(normalizeSetlistItem).filter(/** @returns {x is SetlistItem} */ (x) => Boolean(x))
     : [];
@@ -186,7 +202,7 @@ export function normalizeSetlist(s) {
 
 /** @param {any} raw @returns {Settings} */
 export function normalizeSettings(raw) {
-  const s = { ...DEFAULT_SETTINGS, ...(raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {}) };
+  const s = { ...DEFAULT_SETTINGS, ...(isObj(raw) ? raw : {}) };
   if (!["light", "dark", "system"].includes(s.theme)) s.theme = "system";
   if (!ACCENT_THEMES.includes(s.accentTheme)) s.accentTheme = "blue";
   if (!["en", "fil"].includes(s.language)) s.language = "en";
@@ -204,6 +220,7 @@ export function normalizeSettings(raw) {
   s.a4 = int(s.a4, 415, 466, 440);
   s.editorLineHeight = Math.min(2.4, Math.max(1.2, Number(s.editorLineHeight) || 1.55));
   s.haptics = s.haptics !== false;
+  s.arrangerName = str(s.arrangerName).trim().slice(0, 80);
   return s;
 }
 
@@ -213,7 +230,7 @@ export function normalizeSettings(raw) {
  * @returns {{ ok: true } | { ok: false, error: string }}
  */
 export function validateBackup(d) {
-  if (!d || typeof d !== "object" || Array.isArray(d)) return { ok: false, error: "This file is not a Sonata backup." };
+  if (!isObj(d)) return { ok: false, error: "This file is not a Sonata backup." };
   // A file that names another app is not ours, whatever else it holds.
   if (d.app !== undefined && d.app !== "sonata") return { ok: false, error: "This file is not a Sonata backup." };
   if (d.songs === undefined && d.setlists === undefined) return { ok: false, error: "No songs or setlists found in this file." };
@@ -233,7 +250,7 @@ export const BACKUP_LIMITS = { bytes: 25 * 1024 * 1024, songs: 20000, setlists: 
  * @returns {TrashEntry|null}
  */
 export function normalizeTrashEntry(x) {
-  if (!x || typeof x !== "object" || Array.isArray(x)) return null;
+  if (!isObj(x)) return null;
   if (x.kind !== "song" && x.kind !== "setlist") return null;
   const id = str(x.id).trim();
   if (!id) return null;
@@ -246,14 +263,14 @@ export function normalizeTrashEntry(x) {
   const trashedAt = iso(x.trashedAt, iso(x.updatedAt, t));
   const updatedAt = iso(x.updatedAt, trashedAt);
   if (x.kind === "song") {
-    const raw = x.item && typeof x.item === "object" && !Array.isArray(x.item) ? { ...x.item, id: str(x.item.id).trim() || id } : null;
+    const raw = isObj(x.item) ? { ...x.item, id: str(x.item.id).trim() || id } : null;
     const item = normalizeSong(raw);
     if (!item) return null;
     /** @type {SongTrashEntry} */
     const entry = { kind: "song", id, trashedAt, updatedAt, item };
     if (Array.isArray(x.setlistRefs)) {
       const refs = x.setlistRefs
-        .filter((/** @type {any} */ r) => r && typeof r === "object" && !Array.isArray(r) && typeof r.setlistId === "string" && r.setlistId.trim())
+        .filter((/** @type {any} */ r) => isObj(r) && typeof r.setlistId === "string" && r.setlistId.trim())
         .map((/** @type {any} */ r) => {
           /** @type {SetlistRef} */
           const ref = { setlistId: str(r.setlistId).trim(), index: Math.max(0, Math.round(Number(r.index) || 0)) };
@@ -268,7 +285,7 @@ export function normalizeTrashEntry(x) {
     }
     return entry;
   }
-  const raw = x.item && typeof x.item === "object" && !Array.isArray(x.item) ? { ...x.item, id: str(x.item.id).trim() || id } : null;
+  const raw = isObj(x.item) ? { ...x.item, id: str(x.item.id).trim() || id } : null;
   const item = normalizeSetlist(raw);
   if (!item) return null;
   return { kind: "setlist", id, trashedAt, updatedAt, item };
@@ -277,8 +294,8 @@ export function normalizeTrashEntry(x) {
 /**
  * Merge two libraries. Newest edit wins per item; deletions win over edits.
  * Used by Drive sync and by backup import (import merges instead of wiping).
- * @param {{ songs?: any[], setlists?: any[], trash?: any[], deletedIds?: string[] }} local
- * @param {{ songs?: any[], setlists?: any[], trash?: any[], deletedIds?: string[] }} remote
+ * @param {{ songs?: any[], setlists?: any[], trash?: any[], deletedIds?: string[], clickPresets?: any[] }} local
+ * @param {{ songs?: any[], setlists?: any[], trash?: any[], deletedIds?: string[], clickPresets?: any[] }} remote
  * @param {number} [nowMs]
  */
 export function mergeLibraries(local, remote, nowMs = Date.now()) {
@@ -344,21 +361,27 @@ export function mergeLibraries(local, remote, nowMs = Date.now()) {
 
   const songs = mergeKind(local.songs || [], remote.songs || [], localTrash, remoteTrash, "song", normalizeSong);
   const setlists = mergeKind(local.setlists || [], remote.setlists || [], localTrash, remoteTrash, "setlist", normalizeSetlist);
+  const cpMap = new Map();
+  for (const r of [...(remote.clickPresets || []), ...(local.clickPresets || [])]) {
+    const p = normalizeClickPreset(r);
+    if (p) cpMap.set(p.id || p.name.toLowerCase(), p);
+  }
   return {
     songs: songs.active,
     setlists: setlists.active,
     trash: [...songs.trash, ...setlists.trash],
-    deletedIds: deleted.slice(-5000)
+    deletedIds: deleted.slice(-5000),
+    clickPresets: [...cpMap.values()]
   };
 }
 
-/** Same library content? Used to skip a Drive upload when nothing changed. @param {{ songs?: any[], setlists?: any[], trash?: any[], deletedIds?: string[] }} d */
+/** Same library content? Used to skip a Drive upload when nothing changed. @param {{ songs?: any[], setlists?: any[], trash?: any[], deletedIds?: string[], clickPresets?: any[] }} d */
 export const libraryFingerprint = (d) => {
   /** @type {any[]} */
   const parts = [
     // "last opened" changes on every tap on a song; it alone is not worth an upload.
-    // New fields (genre, mood, song bank, pinned) left at their defaults compare equal to older files that lack them.
-    (d.songs || []).map((/** @type {any} */ s) => ({ ...s, lastOpenedAt: undefined, genre: s.genre || undefined, mood: s.mood || undefined, inBank: s.inBank || undefined, pinned: s.pinned || undefined })),
+    // New fields (genre, mood, song bank, pinned, shared, clickTrack) left at their defaults compare equal to older files that lack them.
+    (d.songs || []).map((/** @type {any} */ s) => ({ ...s, lastOpenedAt: undefined, genre: s.genre || undefined, mood: s.mood || undefined, inBank: s.inBank || undefined, pinned: s.pinned || undefined, sharedWithMe: s.sharedWithMe || undefined, sourceMeta: s.sourceMeta || undefined, clickTrack: s.clickTrack || undefined })),
     (d.setlists || []).map((/** @type {any} */ sl) => ({ ...sl, isFavorite: sl.isFavorite || undefined, tags: sl.tags?.length ? sl.tags : undefined })),
     [...(d.deletedIds || [])].sort()
   ];
@@ -369,6 +392,7 @@ export const libraryFingerprint = (d) => {
       .sort((a, b) => a.id.localeCompare(b.id));
     if (trash.length) parts.push(trash);
   }
+  if (d.clickPresets && d.clickPresets.length) parts.push(d.clickPresets);
   return JSON.stringify(parts);
 };
 
@@ -403,6 +427,7 @@ export class Store {
     /** @type {Setlist[]} */ this.setlists = [];
     /** @type {TrashEntry[]} */ this.trash = [];
     /** @type {string[]} */ this.deletedIds = [];
+    /** @type {any[]} */ this.clickPresets = [];
     /** @type {Settings} */ this.settings = normalizeSettings({});
     /** Song bank profile (this device; the public copy lives in the musician's Drive). */
     this.bank = normalizeProfile({});
@@ -429,6 +454,8 @@ export class Store {
     this.deletedIds = Array.isArray(del) ? del.filter((x) => typeof x === "string") : [];
     const trash = readJson(st, KEYS.trash, []);
     this.trash = Array.isArray(trash) ? trash.map(normalizeTrashEntry).filter(/** @returns {e is TrashEntry} */ (e) => Boolean(e)) : [];
+    const cp = readJson(st, KEYS.clickPresets, []);
+    this.clickPresets = Array.isArray(cp) ? cp.map(normalizeClickPreset).filter(Boolean) : [];
     this.pruneExpiredTrash();
     this.settings = normalizeSettings(readJson(st, KEYS.settings, {}));
     this.bank = normalizeProfile(readJson(st, KEYS.bank, {}));
@@ -473,6 +500,7 @@ export class Store {
     this.setlists = reuse(this.setlists, m.setlists);
     this.trash = reuse(this.trash, m.trash);
     this.deletedIds = m.deletedIds;
+    this.clickPresets = m.clickPresets || [];
     if (!this.songs.some((x) => x.id === this.activeId) && this.activeId !== "shared") this.activeId = this.songs[0]?.id || null;
   }
 
@@ -501,6 +529,7 @@ export class Store {
       st.setItem(KEYS.bank, JSON.stringify(this.bank));
       st.setItem(KEYS.deleted, JSON.stringify(this.deletedIds));
       st.setItem(KEYS.trash, JSON.stringify(this.trash));
+      st.setItem(KEYS.clickPresets, JSON.stringify(this.clickPresets));
       if (this.activeId && this.activeId !== "shared") st.setItem(KEYS.active, this.activeId);
       this.stamp = this.readStamp();
       this.savedAt = Date.now();
@@ -638,11 +667,7 @@ export class Store {
     if (!matched.length) return [];
     /** @type {SongTrashEntry[]} */
     const entries = matched.map((song) => {
-      const prevTs = Math.max(
-        Date.parse(song.updatedAt) || 0,
-        ...this.trash.filter((e) => e.id === song.id).map((e) => Date.parse(e.updatedAt || e.trashedAt) || 0)
-      );
-      const ts = new Date(Math.max(Date.now(), prevTs + 1)).toISOString();
+      const ts = nextIso(song.updatedAt, ...this.trash.filter((e) => e.id === song.id).map((e) => e.updatedAt || e.trashedAt));
       /** @type {SetlistRef[]} */
       const setlistRefs = [];
       for (const sl of this.setlists) {
@@ -670,10 +695,7 @@ export class Store {
     for (const sl of this.setlists) {
       const before = sl.items.length;
       sl.items = sl.items.filter((i) => !set.has(i.songId));
-      if (sl.items.length !== before) {
-        const prevSl = Date.parse(sl.updatedAt || sl.date) || 0;
-        sl.updatedAt = new Date(Math.max(Date.now(), prevSl + 1)).toISOString();
-      }
+      if (sl.items.length !== before) sl.updatedAt = nextIso(sl.updatedAt || sl.date);
     }
     if (this.activeId && set.has(this.activeId)) this.activeId = this.songs[0]?.id || null;
     this.changed();
@@ -684,6 +706,13 @@ export class Store {
   /** @param {Song} song */
   duplicate(song) {
     return this.createSong({ ...song, title: `${song.title} (copy)`, isFavorite: false, pinned: false });
+  }
+
+  /** @param {string} id */
+  duplicateSharedSong(id) {
+    const s = this.song(id); if (!s) return null;
+    const { sharedWithMe, sourceMeta, origin, originHash, readonly, ...rest } = s;
+    return this.createSong(rest);
   }
 
   /** @param {Partial<Setlist>} data */
@@ -726,11 +755,7 @@ export class Store {
   trashSetlist(id) {
     const set = this.setlists.find((s) => s.id === id);
     if (!set) return null;
-    const prevTs = Math.max(
-      Date.parse(set.updatedAt || set.date) || 0,
-      ...this.trash.filter((e) => e.id === id).map((e) => Date.parse(e.updatedAt || e.trashedAt) || 0)
-    );
-    const ts = new Date(Math.max(Date.now(), prevTs + 1)).toISOString();
+    const ts = nextIso(set.updatedAt || set.date, ...this.trash.filter((e) => e.id === id).map((e) => e.updatedAt || e.trashedAt));
     /** @type {SetlistTrashEntry} */
     const entry = {
       kind: "setlist",
@@ -764,11 +789,7 @@ export class Store {
     const pendingRefs = [];
     const hadActive = Boolean(this.activeId && this.song(this.activeId));
     for (const entry of matched) {
-      const prevTs = Math.max(
-        Date.parse(entry.updatedAt || entry.trashedAt) || 0,
-        Date.parse(entry.kind === "song" ? entry.item.updatedAt : (entry.item.updatedAt || entry.item.date)) || 0
-      );
-      const ts = new Date(Math.max(Date.now(), prevTs + 1)).toISOString();
+      const ts = nextIso(entry.updatedAt || entry.trashedAt, entry.kind === "song" ? entry.item.updatedAt : (entry.item.updatedAt || entry.item.date));
       if (entry.kind === "song") {
         if (!this.songs.some((s) => s.id === entry.id)) {
           const song = { ...entry.item, id: entry.id, updatedAt: ts };
@@ -794,8 +815,7 @@ export class Store {
         ...(ref.key ? { key: ref.key } : {}),
         ...(ref.capo !== undefined ? { capo: ref.capo } : {})
       });
-      const prevSl = Date.parse(sl.updatedAt || sl.date) || 0;
-      sl.updatedAt = new Date(Math.max(Date.now(), prevSl + 1)).toISOString();
+      sl.updatedAt = nextIso(sl.updatedAt || sl.date);
     }
     if (!hadActive && restoredSongs.length) {
       this.activeId = restoredSongs[0].id;
@@ -927,7 +947,12 @@ export class Store {
   saveShared() {
     if (!this.shared) return null;
     const { readonly, id, ...rest } = this.shared;
-    return this.createSong(rest);
+    const sid = rest.sourceMeta?.id || rest.origin || "";
+    return this.createSong({
+      ...rest,
+      sharedWithMe: true,
+      ...(sid ? { sourceMeta: { type: "link", id: sid, syncedAt: now() } } : {})
+    });
   }
 
   closeShared() {
@@ -938,13 +963,18 @@ export class Store {
 
   /** Data written to Drive and to backup files. */
   snapshot() {
-    return { app: "sonata", version: 2, songs: this.songs, setlists: this.setlists, trash: this.trash, deletedIds: this.deletedIds, exportedAt: now() };
+    return {
+      app: "sonata", version: 2, songs: this.songs, setlists: this.setlists,
+      trash: this.trash, deletedIds: this.deletedIds,
+      ...(this.clickPresets.length ? { clickPresets: this.clickPresets } : {}),
+      exportedAt: now()
+    };
   }
 
   /**
    * Restore from a backup file: brings back songs even if they were deleted
    * here later, and keeps anything newer on this device.
-   * @param {{ songs?: any[], setlists?: any[] }} data
+   * @param {{ songs?: any[], setlists?: any[], clickPresets?: any[] }} data
    * @param {{ prefer?: boolean }} [o] prefer: the backup's version of a song wins even over a newer
    *   edit here (going back to an earlier version). Songs added since are kept either way.
    */
@@ -979,12 +1009,12 @@ export class Store {
       if (trashed) return { ...raw, items, updatedAt: after(trashed) };
       return o.prefer && cur && !same(normalizeSetlist({ ...raw, items }), cur) ? { ...raw, items, updatedAt: after(cur) } : { ...raw, items };
     });
-    return this.mergeIn({ songs, setlists });
+    return this.mergeIn({ songs, setlists, clickPresets: data.clickPresets });
   }
 
   /**
    * Merge another library into this one (backup import or Drive).
-   * @param {{ songs?: any[], setlists?: any[], trash?: any[], deletedIds?: string[] }} data
+   * @param {{ songs?: any[], setlists?: any[], trash?: any[], deletedIds?: string[], clickPresets?: any[] }} data
    */
   mergeIn(data) {
     const before = this.songs.length;

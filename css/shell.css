@@ -1,7 +1,7 @@
 /* App shell. Desktop: a sidebar with navigation and recent songs.
    Phone/tablet (< 1024px): a compact frosted top bar and a slim horizontal bottom tab bar. */
 
-.app { min-height: 100dvh; display: grid; grid-template-columns: var(--side-w) minmax(0, 1fr); }
+.app { min-height: 100dvh; display: grid; grid-template-columns: var(--side-w) minmax(0, 1fr); transition: grid-template-columns .18s var(--ease); }
 .main { min-width: 0; }
 .view { display: none; }
 .app[data-view="songs"] #view-songs, .app[data-view="editor"] #view-editor,
@@ -10,15 +10,19 @@
 
 .sidebar {
   position: sticky; top: 0; z-index: var(--z-shell, 20);
-  display: flex; flex-direction: column; gap: 18px;
-  height: 100dvh; padding: 18px 14px 14px;
+  display: flex; flex-direction: column; gap: 14px;
+  height: 100dvh; padding: 14px 12px 12px;
   border-right: 1px solid var(--line);
   background: var(--surface-2);
+  overflow: hidden;
 }
 html[data-theme="dark"] .sidebar { background: color-mix(in srgb, var(--bg) 70%, #0b0c0f); }
-.brand { display: inline-flex; align-items: center; gap: 10px; padding: 2px 8px; color: var(--text); text-decoration: none; }
-.brand img { width: 30px; height: 30px; border-radius: 9px; box-shadow: 0 2px 8px color-mix(in srgb, var(--accent) 28%, transparent); }
+.side-top { display: flex; align-items: center; justify-content: space-between; gap: 4px; min-width: 0; }
+.brand { display: inline-flex; align-items: center; gap: 10px; padding: 2px 6px; color: var(--text); text-decoration: none; min-width: 0; }
+.brand img { width: 30px; height: 30px; border-radius: 9px; flex: none; box-shadow: 0 2px 8px color-mix(in srgb, var(--accent) 28%, transparent); }
 .wordmark { font-weight: 750; font-size: 19px; letter-spacing: -.03em; }
+.rail-toggle { width: 28px; height: 28px; color: var(--muted); }
+.rail-toggle .icon { width: 16px; height: 16px; transition: transform .18s var(--ease); }
 
 .tabs { display: grid; gap: 2px; }
 .tab {
@@ -75,6 +79,7 @@ html[data-theme="dark"] .tab.active { background: color-mix(in srgb, var(--accen
 .account-avatar { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); color: var(--accent-strong); overflow: hidden; }
 .account-avatar .icon { width: 17px; height: 17px; }
 .account-avatar img { width: 100%; height: 100%; object-fit: cover; }
+.avatar-initials { font-size: 12px; font-weight: 700; color: var(--accent-strong); line-height: 1; }
 .account-btn[data-status="synced"] .account-label { color: var(--success); }
 .account-btn[data-status="expired"] .account-label, .account-btn[data-status="error"] .account-label { color: var(--warning); }
 .account-btn[data-unprotected] .account-avatar { position: relative; overflow: visible; }
@@ -85,8 +90,8 @@ html[data-theme="dark"] .tab.active { background: color-mix(in srgb, var(--accen
 .sync-dot[data-status="expired"], .sync-dot[data-status="error"] { background: var(--warning); }
 @keyframes pulse { 50% { opacity: .35; } }
 
-.page { max-width: 1120px; margin: 0 auto; padding: 32px var(--gutter) 56px; }
-.page-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin-bottom: 20px; flex-wrap: wrap; }
+.page { max-width: 1120px; margin: 0 auto; padding: 20px var(--gutter) 40px; }
+.page-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 14px; margin-bottom: 14px; flex-wrap: wrap; }
 .page-head h1 { font-size: var(--fs-2xl); font-weight: 750; letter-spacing: -.035em; line-height: 1.1; }
 .page-sub { margin-top: 6px; color: var(--muted); font-size: var(--fs-sm); max-width: 62ch; }
 .page-actions { display: flex; gap: 8px; flex-wrap: wrap; }
@@ -124,30 +129,38 @@ html[data-theme="dark"] .tab.active { background: color-mix(in srgb, var(--accen
 .tool-card:hover .tool-card-go { opacity: 1; color: var(--accent-strong); transform: translateX(2px); }
 
 @media (min-width: 1024px) {
+  .app { --side-w: 220px; }
+  .app.rail { --side-w: 60px; }
+  .app.rail .sidebar { padding: 14px 8px 12px; align-items: center; }
+  .app.rail .side-top, .app.rail .side-foot { flex-direction: column; align-items: center; }
+  .app.rail :is(.wordmark, .side-recent, .tab > span:last-child, .account-label) { display: none; }
+  .app.rail .rail-toggle .icon { transform: rotate(180deg); }
+  .app.rail .tabs, .app.rail .side-foot { width: 100%; }
+  .app.rail :is(.brand, .tab, .account-btn) { padding: 0; justify-content: center; }
+  .app.rail .account-btn { flex: none; width: 40px; }
   .side-foot { flex-wrap: wrap; row-gap: 2px; }
   .account-btn { flex: 1 1 100%; }
 }
 @media (min-width: 1024px) and (max-width: 1279px) {
-  :root { --side-w: 204px; --gutter: 20px; }
+  :root { --gutter: 20px; }
 }
 
 /* ---------- Mobile-first phone & tablet shell ---------- */
 @media (max-width: 1023px) {
   :root { --top-h: 48px; --nav-h: 54px; --gutter: 16px; }
   .app { display: block; }
+  .sidebar, .bottom-nav { backdrop-filter: saturate(180%) blur(18px); }
   .sidebar {
     height: calc(var(--top-h) + env(safe-area-inset-top)); flex-direction: row; align-items: center; gap: 6px;
     padding: env(safe-area-inset-top) max(8px, env(safe-area-inset-right)) 0 max(12px, env(safe-area-inset-left));
-    border-right: 0; border-bottom: 1px solid color-mix(in srgb, var(--line) 80%, transparent);
+    border: 0; border-bottom: 1px solid var(--line);
     background: color-mix(in srgb, var(--surface) 92%, var(--bg));
-    backdrop-filter: saturate(180%) blur(18px); -webkit-backdrop-filter: saturate(180%) blur(18px);
   }
-  html[data-theme="dark"] .sidebar { background: color-mix(in srgb, var(--surface) 92%, var(--bg)); }
   .brand { padding: 0; gap: 8px; }
   .brand img { width: 26px; height: 26px; border-radius: 8px; }
-  .tabs, .side-recent { display: none; }
+  .tabs, .side-recent, .rail-toggle { display: none; }
   .side-foot { margin-left: auto; padding: 0; border: 0; gap: 2px; }
-  .account-btn { flex: none; padding: 3px 10px 3px 4px; gap: 7px; border: 1px solid color-mix(in srgb, var(--line) 85%, transparent); border-radius: 999px; background: var(--surface); min-height: 36px; height: 36px; }
+  .account-btn { flex: none; padding: 3px 10px 3px 4px; gap: 7px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); height: 36px; }
   .account-btn:hover { border-color: var(--line-strong); background: var(--surface-2); }
   .sync-dot { left: 24px; top: 4px; border-color: var(--surface); }
   .bottom-nav {
@@ -156,8 +169,7 @@ html[data-theme="dark"] .tab.active { background: color-mix(in srgb, var(--accen
     height: calc(var(--nav-h) + env(safe-area-inset-bottom));
     padding: 4px max(8px, env(safe-area-inset-right)) calc(4px + env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
     background: color-mix(in srgb, var(--surface) 94%, var(--bg));
-    backdrop-filter: saturate(180%) blur(18px); -webkit-backdrop-filter: saturate(180%) blur(18px);
-    border-top: 1px solid color-mix(in srgb, var(--line) 80%, transparent);
+    border-top: 1px solid var(--line);
   }
   .bn {
     min-width: 0; min-height: 44px; display: flex; align-items: center; justify-content: center; gap: 6px;

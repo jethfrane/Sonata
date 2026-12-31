@@ -1,15 +1,14 @@
 // @ts-check
-import { $, $$, esc, icon, toast, confirmSheet, relativeTime, paintIcons } from "./dom.js";
+import { $, $$, esc, icon, toast, relativeTime, paintIcons } from "./dom.js";
 import { t, getLang } from "./i18n.js";
 import { store, app, soundingKey, tick, renderOptions, profileName } from "./ctx.js";
 import { keyShort, pretty } from "../core/music.js";
-import { TRASH_TTL_MS } from "../core/store.js";
 import { buildLines, linesToHtml } from "../core/chart.js";
 import { openShare, openSetlistEditor, printSetlist, openBankManager, openLinksImport, startTour, openConflictsSheet, openChordSheet, chordHearModule } from "./sheets-lazy.js";
 import { normalizeSongTitle } from "../core/title-norm.js";
 import { addDemoSong } from "./editor.js";
 
-/** @type {"all"|"favorites"|"setlists"|"bank"|"trash"} */
+/** @type {"all"|"favorites"|"shared"|"setlists"|"bank"|"trash"} */
 let filter = "all";
 let setTagFilter = "";
 let statusFilter = "";
@@ -75,32 +74,19 @@ export function initLibrary() {
   } catch { /* ignore */ }
   $("newSongBtn").addEventListener("click", () => { newSong(); });
   $("newSetlistBtn").addEventListener("click", () => openSetlistEditor());
-  $("newMobileBtn")?.addEventListener("click", async () => {
-    const { openContextMenu } = await import("./contextmenu.js");
-    const r = $("newMobileBtn").getBoundingClientRect();
-    openContextMenu({
-      x: r.right,
-      y: r.bottom + 4,
-      items: [
-        { label: t("newSong", "New song"), icon: "plus", onSelect: () => newSong() },
-        { label: t("importSongs", "Import"), icon: "download", onSelect: () => openLinksImport() },
-        { label: t("newSetlist", "New setlist"), icon: "list", onSelect: () => openSetlistEditor() }
-      ]
-    });
-  });
-  $("songsMoreBtn")?.addEventListener("click", async () => {
-    const { openContextMenu } = await import("./contextmenu.js");
-    const r = $("songsMoreBtn").getBoundingClientRect();
-    const nt = store.trash.length;
-    openContextMenu({
-      x: r.right,
-      y: r.bottom + 4,
-      items: [
-        { label: t("filterBank", "Song Bank"), icon: "bank", onSelect: () => setLibraryFilter("bank") },
-        { label: nt ? `${t("filterTrash", "Trash")} (${nt})` : t("filterTrash", "Trash"), icon: "trash", onSelect: () => setLibraryFilter("trash") }
-      ]
-    });
-  });
+  const popMenu = async (/** @type {string} */ id, /** @type {any[]} */ items) => {
+    const r = $(id).getBoundingClientRect();
+    (await ctxMenu()).openContextMenu({ x: r.right, y: r.bottom + 4, items });
+  };
+  $("newMobileBtn")?.addEventListener("click", () => popMenu("newMobileBtn", [
+    { label: t("newSong", "New song"), icon: "plus", onSelect: () => newSong() },
+    { label: t("importSongs", "Import"), icon: "download", onSelect: () => openLinksImport() },
+    { label: t("newSetlist", "New setlist"), icon: "list", onSelect: () => openSetlistEditor() }
+  ]));
+  $("songsMoreBtn")?.addEventListener("click", () => popMenu("songsMoreBtn", [
+    { label: t("filterBank", "Song Bank"), icon: "bank", onSelect: () => setLibraryFilter("bank") },
+    { label: store.trash.length ? `${t("filterTrash", "Trash")} (${store.trash.length})` : t("filterTrash", "Trash"), icon: "trash", onSelect: () => setLibraryFilter("trash") }
+  ]));
   $("libraryList").addEventListener("click", onListClick);
   $("libraryList").addEventListener("contextmenu", onListContextMenu);
   $("libraryList").addEventListener("dblclick", (e) => {
@@ -186,7 +172,7 @@ function renderSoon() { cancelAnimationFrame(soon); soon = requestAnimationFrame
 let recentTimer = /** @type {any} */ (0);
 function recentSoon() { clearTimeout(recentTimer); recentTimer = setTimeout(renderRecent, 250); }
 
-/** @param {"all"|"favorites"|"setlists"|"bank"|"trash"} f */
+/** @param {"all"|"favorites"|"shared"|"setlists"|"bank"|"trash"} f */
 export function setLibraryFilter(f) {
   if (filter === f) return;
   filter = f;
@@ -345,6 +331,14 @@ async function onListClick(e) {
   else if (act === "pin") togglePin(id);
   else if (act === "present") { store.exitSetlist(); store.open(id); app.openStage(); }
   else if (act === "share") { store.open(id); openShare(); }
+  else if (act === "dup-shared") {
+    const copy = store.duplicateSharedSong(id);
+    if (copy) { toast(t("savedEditableCopy", "Saved your editable copy"), "success"); filter = "all"; renderLibrary(); app.show("editor"); }
+  }
+  else if (act === "refresh-shared") {
+    btn.setAttribute("aria-busy", "true");
+    try { await (await import("./liveset.js")).refreshSharedSong(id); } finally { btn.removeAttribute("aria-busy"); renderLibrary(); }
+  }
   else if (act === "more") (await ctxMenu()).songMenu(id, menuDeps());
   else if (act === "set-open") { if (store.playSetlist(id)) app.show("editor"); else openSetlistEditor(id); }
   else if (act === "set-play") { if (store.playSetlist(id)) app.openStage(); else openSetlistEditor(id); }
@@ -352,33 +346,8 @@ async function onListClick(e) {
   else if (act === "set-share") openShare(id);
   else if (act === "set-fav") toggleSetlistFavorite(id);
   else if (act === "set-more") (await ctxMenu()).setlistMenu(id, menuDeps());
-  else if (act === "trash-restore") {
-    const res = store.restoreFromTrash([id]);
-    renderLibrary();
-    if (res.songs.length || res.setlists.length) toast(t("restoredFromTrash", "Restored from Trash"), "success");
-  }
-  else if (act === "trash-purge") {
-    const entry = store.trash.find((x) => x.id === id);
-    if (!entry) return;
-    const ok = await confirmSheet({
-      title: t("deleteForeverTitle", "Delete forever?"),
-      message: t("deleteForeverText", "\"{title}\" will be permanently deleted and cannot be recovered.", { title: entry.item.title || t("untitled", "Untitled") }),
-      confirm: t("deleteForever", "Delete forever"),
-      cancel: t("cancel", "Cancel"),
-      danger: true
-    });
-    if (ok) { store.purgeFromTrash([id]); renderLibrary(); }
-  }
-  else if (act === "trash-empty") {
-    if (!store.trash.length) return;
-    const ok = await confirmSheet({
-      title: t("emptyTrashTitle", "Empty trash?"),
-      message: t("emptyTrashText", "All {n} items in Trash will be permanently deleted. This cannot be undone.", { n: store.trash.length }),
-      confirm: t("emptyTrash", "Empty trash"),
-      cancel: t("cancel", "Cancel"),
-      danger: true
-    });
-    if (ok) { store.emptyTrash(); renderLibrary(); toast(t("trashEmptied", "Trash emptied"), "info"); }
+  else if (act === "trash-restore" || act === "trash-purge" || act === "trash-empty") {
+    (await import("./backup.js")).handleTrashAction(act, id, renderLibrary);
   }
   else if (act === "create") newSong();
   else if (act === "demo") { addDemoSong(); app.show("editor"); }
@@ -483,7 +452,7 @@ function setlistRowHtml(s, lang) {
   const preview = songs.slice(0, 4).map((x) => x.title).join(" · ");
   const badges = [
     s.liveId ? `<span class="meta-pill pill-live">${esc(t("liveOnDrive", "Live on Drive"))}</span>` : "",
-    s.source ? `<span class="meta-pill pill-shared">${esc(t("syncedFromDrive", "Synced from Drive"))}</span>` : "",
+    s.source ? `<span class="meta-pill pill-shared">${esc(t("statusShared", "Shared"))}</span>` : "",
     ...(s.tags || []).map((tg) => `<span class="meta-pill pill-tag">${esc(tg)}</span>`)
   ].filter(Boolean).join("");
   const updated = relativeTime(s.updatedAt || s.date, lang);
@@ -525,10 +494,14 @@ export function renderLibrary() {
   const heading = $("songsHeading");
   if (heading) {
     heading.textContent = filter === "setlists" ? t("navSetlists", "Setlists")
+      : filter === "shared" ? t("filterShared", "Shared")
       : filter === "bank" ? t("songBank", "Song Bank")
       : filter === "trash" ? t("filterTrash", "Trash")
       : t("songsTitle", "Songs");
   }
+  const sharedCount = document.getElementById("sharedCount");
+  const nShared = store.songs.filter((s) => s.sharedWithMe || s.origin).length;
+  if (sharedCount) { sharedCount.textContent = nShared ? String(nShared) : ""; sharedCount.hidden = !nShared; }
   const trashCount = $("trashCount");
   trashCount.textContent = nt ? String(nt) : "";
   trashCount.hidden = !nt;
@@ -544,54 +517,8 @@ export function renderLibrary() {
   $("libraryList").closest(".songs-split")?.classList.remove("with-peek");
 
   if (filter === "trash") {
-    if (!nt) {
-      list.innerHTML = empty(
-        t("trashEmptyTitle", "Trash is empty"),
-        t("trashEmptyText", "Deleted songs and setlists stay in Trash for 30 days before permanent removal."),
-        !ns && !nl ? `<button class="btn" type="button" data-act="all">${esc(t("showAllSongs", "Show all songs"))}</button>` : "",
-        "trash"
-      );
-      return;
-    }
-    const trashCard = `<div class="trash-card">
-      <div class="trash-card-copy">
-        <div class="trash-card-head">${icon("trash")}<b>${esc(t("filterTrash", "Trash"))}</b><span class="filter-badge">${nt}</span></div>
-        <p class="muted">${esc(t("trashNotice", "Deleted songs and setlists stay in Trash for 30 days before permanent removal."))}</p>
-      </div>
-      <button class="btn danger-outline small" type="button" data-act="trash-empty">${icon("trash")}${esc(t("emptyTrash", "Empty trash"))}</button>
-    </div>`;
-    const entries = store.trash
-      .slice()
-      .sort((a, b) => (Date.parse(b.trashedAt) || 0) - (Date.parse(a.trashedAt) || 0))
-      .filter((e) => !q || fold(e.kind === "song" ? `${e.item.title} ${e.item.artist} ${e.item.creator} ${e.item.body}` : `${e.item.title} ${e.item.description} ${(e.item.tags || []).join(" ")}`).includes(q));
-    if (!entries.length) {
-      list.innerHTML = trashCard + empty(t("noMatches", "No matches for \"{q}\"", { q: query }), "", `<button class="btn" type="button" data-act="clear">${esc(t("clearSearch", "Clear search"))}</button>`, "trash");
-      return;
-    }
-    const pg = paginate(entries);
-    const nowMs = Date.now();
-    list.innerHTML = trashCard + pg.slice.map((e) => {
-      const trashedMs = Date.parse(e.trashedAt) || nowMs;
-      const left = Math.max(0, Math.ceil((TRASH_TTL_MS - (nowMs - trashedMs)) / 86400000));
-      const badge = e.kind === "song"
-        ? `<span class="key-badge" title="${esc(t("key", "Key"))}">${esc(!e.item.body.trim() && e.item.manualKey === "auto" ? "–" : pretty(keyShort(soundingKey(e.item))))}</span>`
-        : `<span class="row-icon">${icon("list")}</span>`;
-      const meta = e.kind === "setlist"
-        ? t(e.item.items.length === 1 ? "songCount1" : "songsInSet", e.item.items.length === 1 ? "1 song" : "{n} songs", { n: e.item.items.length })
-        : e.item.artist;
-      const sub = [meta, relativeTime(e.trashedAt, lang), t("daysLeft", "{n}d left", { n: left })].filter(Boolean).map(esc).join(" · ");
-      return `<div class="row trash-row" data-id="${esc(e.id)}">
-        <div class="row-main">
-          ${badge}
-          <span class="row-text"><span class="row-title">${esc(e.item.title || t("untitled", "Untitled"))}</span><span class="row-sub">${sub}</span></span>
-        </div>
-        <div class="trash-acts">
-          <button type="button" class="btn small trash-restore-btn" data-act="trash-restore">${icon("undo")}${esc(t("restore", "Restore"))}</button>
-          <button type="button" class="btn small ghost danger-text" data-act="trash-purge" aria-label="${esc(t("deleteForever", "Delete forever"))}">${icon("trash")}<span>${esc(t("deleteForever", "Delete forever"))}</span></button>
-        </div>
-      </div>`;
-    }).join("") + pagerHtml(pg);
-    paintIcons(list);
+    const ctx = { list, q, query, ns, nl, lang, fold, paginate, pagerHtml, empty };
+    import("./backup.js").then((m) => { if (filter === "trash") { m.renderTrashList(ctx); paintIcons(list); } });
     return;
   }
 
@@ -631,6 +558,7 @@ export function renderLibrary() {
     songs = songs.filter((s) => s.isFavorite);
     favSetlists = sortSetlists(sort, store.setlists.filter((s) => s.isFavorite && (!q || fold(`${s.title} ${(s.tags || []).join(" ")}`).includes(q))));
   }
+  if (filter === "shared") songs = songs.filter((s) => s.sharedWithMe || s.origin);
   if (filter === "bank") songs = songs.filter((s) => s.inBank);
   const draftCount = songs.filter((s) => s.status === "draft").length;
   const finalCount = songs.filter((s) => s.status === "final").length;
@@ -675,10 +603,12 @@ export function renderLibrary() {
     return;
   }
 
+  const sharedBanner = filter === "shared" ? `<div class="shared-banner">${icon("share")}<span>${esc(t("sharedHint", "Read-only upstream charts — your local key & capo stay yours."))}</span></div>` : "";
   const bankCard = filter === "bank" ? `<div class="bank-card"><div><b>${esc(store.bank.fileId ? t("bankIsLive", "Your Song Bank is live") : t("songBank", "Song Bank"))}</b><p class="muted">${esc(store.bank.fileId ? t("bankLiveSub", "{n} songs · people scan your QR to browse", { n: store.songs.filter((x) => x.inBank).length }) : t("bankPitch", "List the songs you know or offer. People scan your QR, browse your songs, read charts in their key and support you."))}</p></div><button class="btn primary" type="button" data-act="bank">${icon(store.bank.fileId ? "share" : "bank")}${esc(store.bank.fileId ? t("manageShare", "Manage & share") : t("setUpBank", "Set up"))}</button></div>` : "";
   if (!songs.length && !favSetlists.length) {
     if (filter === "bank" && !statusFilter && !q) { list.innerHTML = bankCard + empty(t("songBank", "Song Bank"), t("bankNoSongs", "No songs in your Song Bank yet. Open Set up, or use a song's ⋮ menu → Add to Song Bank."), "", "bank"); paintIcons(list); return; }
-    list.innerHTML = bankCard + statusBar + (q || statusFilter
+    if (filter === "shared" && !statusFilter && !q) { list.innerHTML = sharedBanner + empty(t("sharedEmptyTitle", "No shared songs yet"), t("sharedEmptyText", "Songs from share links or live setlists show up here."), `<button class="btn" type="button" data-act="all">${esc(t("showAllSongs", "Show all songs"))}</button>`, "share"); paintIcons(list); return; }
+    list.innerHTML = sharedBanner + bankCard + statusBar + (q || statusFilter
       ? empty(t("noMatches", "No matches for \"{q}\"", { q: query || (statusFilter === "draft" ? t("statusDraft", "In progress") : t("statusFinal", "Final")) }), "", `<button class="btn" type="button" data-act="clear">${esc(t("clearSearch", "Clear search"))}</button>`, "search")
       : empty(t("filterFavorites", "Favorites"), t("noFavorites", "No favorites yet. Tap the star on a song."), `<button class="btn" type="button" data-act="all">${esc(t("showAllSongs", "Show all songs"))}</button>`, "star"));
     return;
@@ -711,15 +641,16 @@ export function renderLibrary() {
     if (!signed && !dismissed) syncNudge = `<div class="sync-nudge">${icon("gdrive")}<span>${esc(t("syncNudgeText", "Sync"))}</span><button type="button" class="btn small primary" data-act="drive-signin">${esc(t("signIn", "Sign in"))}</button><button type="button" class="icon-btn small" data-act="dismiss-nudge" aria-label="Close">${icon("x")}</button></div>`;
   }
 
-  list.innerHTML = syncNudge + bankCard + statusBar + favSetsHtml + favSongsHead + shown.map((s) => {
+  list.innerHTML = syncNudge + sharedBanner + bankCard + statusBar + favSetsHtml + favSongsHead + shown.map((s) => {
     const k = !s.body.trim() && s.manualKey === "auto" ? "–" : pretty(keyShort(soundingKey(s)));
     const sets = [...(setsBySong.get(s.id) || [])];
     const badges = [
       s.status === "final" ? `<span class="meta-pill pill-final">${esc(t("statusFinal", "Final"))}</span>` : s.status === "draft" ? `<span class="meta-pill pill-draft">${esc(t("statusDraft", "In progress"))}</span>` : "",
       s.pinned ? `<span class="meta-pill pill-pin">${icon("pin")}${esc(t("pinned", "Pinned"))}</span>` : "",
       s.inBank ? `<span class="meta-pill pill-live">${esc(store.bank.fileId ? t("statusLiveBank", "Live") : t("statusInBank", "Bank"))}</span>` : "",
-      s.origin ? `<span class="meta-pill pill-shared">${esc(t("statusShared", "Shared"))}</span>` : ""
+      s.sharedWithMe || s.origin ? `<span class="meta-pill pill-shared">${esc(t("statusShared", "Shared"))}</span>` : ""
     ].filter(Boolean).join("");
+    const sharedActs = filter === "shared" ? `<div class="shared-acts"><button type="button" class="btn small ghost" data-act="dup-shared" title="${esc(t("duplicateToMine", "Duplicate"))}">${icon("duplicate")}<span>${esc(t("duplicateToMine", "Duplicate"))}</span></button>${s.sourceMeta?.id ? `<button type="button" class="icon-btn small" data-act="refresh-shared" aria-label="${esc(t("refresh", "Refresh"))}">${icon("refresh")}</button>` : ""}</div>` : "";
     const mCore = [s.bpm ? `${s.bpm} BPM` : "", s.capo ? t("capoN", "Capo {n}", { n: s.capo }) : ""].filter(Boolean).map(esc).join(" · ");
     const mMore = [s.genre, s.mood].filter(Boolean).map(esc).join(" · ");
     const mSpecs = (mCore || mMore) ? `${mCore}${mMore ? `<span class="row-extra">${mCore ? " · " : ""}${mMore}</span>` : ""}` : "";
@@ -740,11 +671,11 @@ export function renderLibrary() {
           ${specs ? `<span class="row-specs">${specs}</span>` : ""}
         </span>
       </button>
-      <div class="row-hover-acts">
+      ${sharedActs || `<div class="row-hover-acts">
         <button type="button" class="icon-btn small" data-act="present" aria-label="${esc(t("present", "Present"))}" title="${esc(t("present", "Present"))}">${icon("present")}</button>
         <button type="button" class="icon-btn small${s.pinned ? " on" : ""}" data-act="pin" aria-label="${esc(s.pinned ? t("unpin", "Unpin") : t("pin", "Pin"))}" title="${esc(s.pinned ? t("unpin", "Unpin") : t("pin", "Pin"))}">${icon("pin")}</button>
         <button type="button" class="icon-btn small" data-act="share" aria-label="${esc(t("share", "Share"))}" title="${esc(t("share", "Share"))}">${icon("share")}</button>
-      </div>
+      </div>`}
       <button type="button" class="icon-btn fav${s.isFavorite ? " on" : ""}" data-act="fav" aria-pressed="${s.isFavorite}" aria-label="${esc(t("favorite", "Favorite"))}">${icon(s.isFavorite ? "star-fill" : "star")}</button>
       <button type="button" class="icon-btn" data-act="more" aria-label="${esc(t("moreActions", "More actions"))}">${icon("more")}</button>
     </div>`;

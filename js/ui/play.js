@@ -4,7 +4,7 @@ import { t } from "./i18n.js";
 import { store, app, shapeKey, renderOptions, tick } from "./ctx.js";
 import { uniqueChords } from "../core/chart.js";
 import { SCALES, mod12, noteName, prefersFlats, keyFromTonic, keyShort, pretty, parseChord, diatonicChords, CHORD_TYPES, chordsForKey, chordInfo, identifyChord, transposeChord, DEGREE_FROM_SEMITONES, INTERVAL_LABELS } from "../core/music.js";
-import { SCALES_DEF, getScaleDef, positions, degreeLabel, formula, relativeOf } from "../core/scales.js";
+import { SCALES_DEF, DEFAULT_FRETS, getScaleDef, patternMeta, degreeLabel, formula, relativeOf } from "../core/scales.js";
 import { piano, pluck, playChord, preloadSamples } from "../audio.js";
 import { initTuner, setTuning, renderTunerStrings, stopTuner } from "./tuner.js";
 import { openChordSheet } from "./sheets-lazy.js";
@@ -17,7 +17,7 @@ export const TUNINGS = {
   uke: { label: "Ukulele · G C E A", kind: "uke", strings: [69, 64, 60, 67] }
 };
 
-const FRETS = 15;
+const FRETS = DEFAULT_FRETS;
 const PIANO_LOW = 48; // C3
 const PIANO_HIGH = 83; // B5
 const INSTS = ["piano", "guitar", "tuner", "metronome"];
@@ -63,8 +63,9 @@ export const currentInstrument = () => inst;
 
 /** Guitar fretboard scale state: Major/Minor Pentatonic, Blues, Major/Minor & Modes + 5-box positions. */
 const fbScale = {
+  mode: /** @type {"scales"|"chords"} */ ("scales"),
   id: "minor-pentatonic",
-  pos: -1, // -1 = Full neck, 0..N-1 = Box / Position
+  pos: -1, // -1 = Full neck, 0..N-1 = Pattern / Position
   labels: /** @type {"notes"|"degrees"} */ ("notes"),
   timer: /** @type {ReturnType<typeof setTimeout>|null} */ (null)
 };
@@ -72,7 +73,10 @@ const fbScale = {
 function readScaleQuery() {
   const q = new URLSearchParams(location.search);
   const qs = q.get("scale");
-  if (qs && SCALES_DEF.some((s) => s.id === qs)) fbScale.id = qs;
+  if (qs && SCALES_DEF.some((s) => s.id === qs)) {
+    fbScale.id = qs;
+    fbScale.mode = "scales";
+  }
   const qr = q.get("root");
   if (qr) {
     const map = /** @type {Record<string, number>} */ ({ c: 0, "c#": 1, db: 1, d: 2, "d#": 3, eb: 3, e: 4, f: 5, "f#": 6, gb: 6, g: 7, "g#": 8, ab: 8, a: 9, "a#": 10, bb: 10, b: 11 });
@@ -84,19 +88,41 @@ function readScaleQuery() {
   }
 }
 
-function activeBoxSet() {
-  if (fbScale.pos < 0) return null;
+/** Return metadata + display-string-order sets for the active fretboard pattern. */
+function activeBoxMeta() {
   const tun = TUNINGS[tuning].strings;
   const lowFirst = [...tun].reverse();
-  const list = positions(playKey().tonic, fbScale.id, lowFirst, FRETS);
-  const raw = list[fbScale.pos];
-  if (!raw) return null;
-  const out = new Set();
-  for (const k of raw) {
+  const list = patternMeta(playKey().tonic, fbScale.id, lowFirst, FRETS);
+  if (fbScale.pos < 0 || fbScale.pos >= list.length) return { list, active: null, cells: null, octCells: null };
+  const m = list[fbScale.pos];
+  /** @type {Set<string>} */
+  const cells = new Set();
+  for (const k of m.cells) {
     const [sLow, f] = k.split(":").map(Number);
-    out.add(`${tun.length - 1 - sLow}:${f}`);
+    cells.add(`${tun.length - 1 - sLow}:${f}`);
   }
-  return out;
+  /** @type {Set<string>} */
+  const octCells = new Set();
+  for (const k of m.octaveRepeatSet) {
+    const [sLow, f] = k.split(":").map(Number);
+    octCells.add(`${tun.length - 1 - sLow}:${f}`);
+  }
+  return { list, active: m, cells, octCells };
+}
+
+function activeBoxSet() {
+  return activeBoxMeta().cells;
+}
+
+function scrollToActivePattern() {
+  requestAnimationFrame(() => {
+    const zoneEl = /** @type {HTMLElement|null} */ (document.querySelector("#fretboard .fb-zone") || document.querySelector("#fretboard .fc.on:not(.dim)"));
+    const scroller = zoneEl?.closest(".fretboard-scroll");
+    if (zoneEl && scroller && scroller.scrollWidth > scroller.clientWidth + 8) {
+      const target = zoneEl.offsetLeft - Math.max(24, (scroller.clientWidth - zoneEl.offsetWidth) / 2);
+      scroller.scrollTo?.({ left: Math.max(0, target), behavior: "smooth" }) ?? (scroller.scrollLeft = Math.max(0, target));
+    }
+  });
 }
 
 function playFbScale() {
@@ -131,7 +157,7 @@ function playFbScale() {
 }
 
 function saveFbScale() {
-  try { localStorage.setItem("sonata_fb_scale", JSON.stringify({ id: fbScale.id, labels: fbScale.labels })); } catch { /* ignore */ }
+  try { localStorage.setItem("sonata_fb_scale", JSON.stringify({ id: fbScale.id, labels: fbScale.labels, mode: fbScale.mode })); } catch { /* ignore */ }
 }
 
 /** Switch the visible instrument. @param {string} name */
@@ -179,6 +205,7 @@ export function initPlay() {
     const sf = JSON.parse(localStorage.getItem("sonata_fb_scale") || "{}");
     if (sf.id && SCALES_DEF.some((s) => s.id === sf.id)) fbScale.id = sf.id;
     if (sf.labels === "degrees" || sf.labels === "notes") fbScale.labels = sf.labels;
+    if (sf.mode === "scales" || sf.mode === "chords") fbScale.mode = sf.mode;
     const pi = localStorage.getItem("sonata_play_inst");
     if (pi && INSTS.includes(pi)) inst = pi;
     const sus = localStorage.getItem("sonata_sustain");
@@ -189,6 +216,7 @@ export function initPlay() {
       players[k].chord = sp[k].chord || null;
       players[k].custom = Array.isArray(sp[k].custom) ? sp[k].custom.filter((x) => typeof x === "string" && chordInfo(x)) : [];
     }
+    if (players.guitar.chord) fbScale.mode = "chords";
   } catch { /* ignore */ }
   const susEl = /** @type {HTMLInputElement|null} */ (document.getElementById("pianoSustain"));
   if (susEl) {
@@ -396,20 +424,49 @@ function onPlayer(name, target) {
   const p = players[name];
   const role = btn.dataset.role;
   tick();
-  if (role === "fb-pos") {
-    fbScale.pos = Number(btn.dataset.pos);
+  if (role === "fb-mode") {
+    const nextMode = btn.dataset.mode === "chords" ? "chords" : "scales";
+    fbScale.mode = nextMode;
+    if (nextMode === "scales") {
+      players.guitar.chord = null;
+      players.guitar.build = false;
+    } else if (!players.guitar.chord && !players.guitar.build) {
+      const firstChord = chordsFor("guitar")[0];
+      if (firstChord) players.guitar.chord = firstChord;
+    }
+    saveFbScale();
+    savePlayer();
+    renderPlayer("guitar");
+    renderFretboard();
+    renderReadout("guitar");
+    return;
+  }
+  if (role === "fb-prev" || role === "fb-next") {
+    const meta = activeBoxMeta();
+    const total = meta.list.length;
+    if (fbScale.pos < 0) {
+      fbScale.pos = role === "fb-next" ? 0 : Math.max(0, total - 1);
+    } else if (meta.active) {
+      fbScale.pos = role === "fb-next" ? meta.active.nextIdx : meta.active.prevIdx;
+    }
+    fbScale.mode = "scales";
     players.guitar.chord = null;
     players.guitar.build = false;
     renderPlayer("guitar");
     renderFretboard();
     renderReadout("guitar");
-    requestAnimationFrame(() => {
-      const boxEl = /** @type {HTMLElement|null} */ (document.querySelector("#fretboard .fc.on:not(.dim)"));
-      const scroller = boxEl?.closest(".fretboard-scroll");
-      if (boxEl && scroller && scroller.scrollWidth > scroller.clientWidth + 8) {
-        scroller.scrollLeft = Math.max(0, boxEl.offsetLeft - scroller.clientWidth / 3);
-      }
-    });
+    scrollToActivePattern();
+    return;
+  }
+  if (role === "fb-pos") {
+    fbScale.pos = Number(btn.dataset.pos);
+    fbScale.mode = "scales";
+    players.guitar.chord = null;
+    players.guitar.build = false;
+    renderPlayer("guitar");
+    renderFretboard();
+    renderReadout("guitar");
+    scrollToActivePattern();
     return;
   }
   if (role === "fb-lbl") {
@@ -437,9 +494,10 @@ function onPlayer(name, target) {
     }
     return;
   }
-  if (role === "scale") { p.chord = null; p.build = false; }
+  if (role === "scale") { p.chord = null; p.build = false; if (name === "guitar") { fbScale.mode = "scales"; saveFbScale(); } }
   else if (role === "build") {
     p.build = !p.build;
+    if (name === "guitar" && p.build) { fbScale.mode = "chords"; saveFbScale(); }
     if (p.build && !builtMidis(name).length && p.chord) {
       seedBuiltFromChord(name, p.chord);
     }
@@ -559,21 +617,41 @@ function renderPlayer(name) {
     ? `${builtId ? `<button type="button" class="chip accent" data-role="save-built">+ ${esc(t("keepChord", "Keep {c}", { c: pretty(builtId) }))}</button>` : ""}<button type="button" class="chip" data-role="clear-build">${esc(t("clearNotes", "Clear"))}</button>`
     : "";
   const addInput = `<input type="text" class="input cp-add" data-role="add-chord" placeholder="${esc(t("addChordPh", "+ Type chord (e.g. D/F#)"))}" aria-label="${esc(t("addChordLabel", "Type a chord to add and play"))}">`;
-  let scaleBar = "";
-  if (name === "guitar" && !p.chord && !p.build) {
-    const def = getScaleDef(fbScale.id);
-    const groups = ["Pentatonic", "Modes", "Minor"];
-    const scSel = `<select class="select cp-type" data-role="fb-scale" aria-label="${esc(t("scaleSelect", "Scale"))}">${groups.map((g) => `<optgroup label="${esc(g)}">${SCALES_DEF.filter((s) => s.group === g).map((s) => `<option value="${s.id}"${s.id === fbScale.id ? " selected" : ""}>${esc(s.label)}</option>`).join("")}</optgroup>`).join("")}</select>`;
-    const boxCount = def.id === "blues" || def.iv.length === 5 ? 5 : def.iv.length;
-    const isPenta = boxCount === 5;
-    const boxBtns = `<button type="button" class="chip${fbScale.pos === -1 ? " on" : ""}" data-role="fb-pos" data-pos="-1" aria-pressed="${fbScale.pos === -1}">${esc(t("fullNeck", "Full neck"))}</button>` +
-      Array.from({ length: boxCount }, (_, i) => `<button type="button" class="chip${fbScale.pos === i ? " on" : ""}" data-role="fb-pos" data-pos="${i}" aria-pressed="${fbScale.pos === i}">${isPenta ? `${esc(t("boxLabel", "Box"))} ${i + 1}` : `${esc(t("posLabel", "Pos"))} ${i + 1}`}</button>`).join("");
-    const rel = relativeOf(playKey().tonic, fbScale.id);
-    const relBtn = rel ? `<button type="button" class="chip" data-role="fb-rel">${esc(t("relativeScale", "Relative"))}: ${esc(pretty(noteName(rel.rootPc, prefersFlats(playKey()))))} ${esc(getScaleDef(rel.id).label)}</button>` : "";
-    const lblBtns = `<button type="button" class="chip${fbScale.labels === "notes" ? " on" : ""}" data-role="fb-lbl" data-lbl="notes" aria-pressed="${fbScale.labels === "notes"}">${esc(t("notesLabel", "Notes"))}</button><button type="button" class="chip${fbScale.labels === "degrees" ? " on" : ""}" data-role="fb-lbl" data-lbl="degrees" aria-pressed="${fbScale.labels === "degrees"}">${esc(t("degreesLabel", "Degrees"))}</button>`;
-    scaleBar = `<div class="cp-bar fb-scale-bar">${scSel}<button type="button" class="chip accent" data-role="fb-play">▶ ${esc(t("playScale", "Play scale"))}</button>${lblBtns}${relBtn}</div><div class="cp-chips fb-box-row">${boxBtns}</div>`;
+  const host = $(name + "Player");
+  if (name === "guitar") {
+    const isScaleView = fbScale.mode === "scales" && !p.chord && !p.build;
+    const modeSwitch = `<div class="segmented fb-mode-tabs" role="group" aria-label="${esc(t("fretboardMode", "Fretboard mode"))}">` +
+      `<button type="button" data-role="fb-mode" data-mode="scales" class="${isScaleView ? "active" : ""}" aria-pressed="${isScaleView}">${esc(t("scalesTab", "Scales"))}</button>` +
+      `<button type="button" data-role="fb-mode" data-mode="chords" class="${!isScaleView ? "active" : ""}" aria-pressed="${!isScaleView}">${esc(t("chordsTab", "Chords"))}</button>` +
+      `</div>`;
+    if (isScaleView) {
+      const def = getScaleDef(fbScale.id);
+      const groups = ["Pentatonic", "Modes", "Minor"];
+      const scSel = `<select class="select cp-type" data-role="fb-scale" aria-label="${esc(t("scaleSelect", "Scale"))}">${groups.map((g) => `<optgroup label="${esc(g)}">${SCALES_DEF.filter((s) => s.group === g).map((s) => `<option value="${s.id}"${s.id === fbScale.id ? " selected" : ""}>${esc(s.label)}</option>`).join("")}</optgroup>`).join("")}</select>`;
+      const meta = activeBoxMeta();
+      const boxCount = meta.list.length;
+      const isPenta = def.id === "blues" || def.iv.length === 5;
+      const active = meta.active;
+      const stepLabel = active
+        ? `${esc(active.name)} of ${boxCount} · ${esc(t("fretsRange", "Frets {a}–{b}", { a: active.fretSpan[0], b: active.fretSpan[1] }))}${active.wrapsToOctave ? ` · <span class="fb-oct-hint">→ ${esc(t("pattern1Oct", "Pattern 1 (+12fr)"))}</span>` : ""}`
+        : `${esc(t("fullNeck", "Full neck"))} · ${esc(t("fretsRange", "Frets 0–{b}", { b: FRETS }))}`;
+      const stepper = `<div class="fb-stepper">` +
+        `<button type="button" class="chip fb-step-btn" data-role="fb-prev" aria-label="${esc(t("prevPattern", "Previous pattern"))}">‹ ${esc(t("prev", "Prev"))}</button>` +
+        `<span class="fb-step-label" aria-live="polite">${stepLabel}</span>` +
+        `<button type="button" class="chip fb-step-btn" data-role="fb-next" aria-label="${esc(t("nextPattern", "Next pattern"))}">${esc(t("next", "Next"))} ›</button>` +
+        `</div>`;
+      const boxBtns = `<button type="button" class="chip${fbScale.pos === -1 ? " on" : ""}" data-role="fb-pos" data-pos="-1" aria-pressed="${fbScale.pos === -1}">${esc(t("fullNeck", "Full neck"))}</button>` +
+        meta.list.map((pm, i) => `<button type="button" class="chip${fbScale.pos === i ? " on" : ""}" data-role="fb-pos" data-pos="${i}" aria-pressed="${fbScale.pos === i}">${isPenta ? `${esc(t("patternLabel", "Pattern"))} ${i + 1}` : `${esc(t("posLabel", "Pos"))} ${i + 1}`}</button>`).join("");
+      const rel = relativeOf(playKey().tonic, fbScale.id);
+      const relBtn = rel ? `<button type="button" class="chip" data-role="fb-rel">${esc(t("relativeScale", "Relative"))}: ${esc(pretty(noteName(rel.rootPc, prefersFlats(playKey()))))} ${esc(getScaleDef(rel.id).label)}</button>` : "";
+      const lblBtns = `<button type="button" class="chip${fbScale.labels === "notes" ? " on" : ""}" data-role="fb-lbl" data-lbl="notes" aria-pressed="${fbScale.labels === "notes"}">${esc(t("notesLabel", "Notes"))}</button><button type="button" class="chip${fbScale.labels === "degrees" ? " on" : ""}" data-role="fb-lbl" data-lbl="degrees" aria-pressed="${fbScale.labels === "degrees"}">${esc(t("degreesLabel", "Degrees"))}</button>`;
+      host.innerHTML = `<div class="cp-bar fb-top-bar">${modeSwitch}${scSel}<button type="button" class="chip accent" data-role="fb-play">▶ ${esc(t("playScale", "Play scale"))}</button>${lblBtns}${relBtn}</div>${stepper}<div class="cp-chips fb-box-row">${boxBtns}</div>`;
+      return;
+    }
+    host.innerHTML = `<div class="cp-bar fb-top-bar">${modeSwitch}${sel}<button type="button" class="chip${p.build ? " on" : ""}" data-role="build" aria-pressed="${p.build}">${esc(t("buildChord", "Build chord"))}</button>${canPlayAgain ? `<button type="button" class="chip" data-role="again" aria-label="${esc(t("playAgain", "Play again"))}">▶ ${esc(t("strum", "Strum"))}</button>` : ""}${canShapes ? `<button type="button" class="chip" data-role="shapes">${esc(t("chordShapes", "Shapes"))}</button>` : ""}${buildActions}${addInput}</div><div class="cp-chips">${chips}</div>`;
+    return;
   }
-  $(name + "Player").innerHTML = `<div class="cp-bar">${sel}<button type="button" class="chip${!p.chord && !p.build ? " on" : ""}" data-role="scale" aria-pressed="${!p.chord && !p.build}">${esc(t("scaleChip", "Scale"))}</button><button type="button" class="chip${p.build ? " on" : ""}" data-role="build" aria-pressed="${p.build}">${esc(t("buildChord", "Build chord"))}</button>${canPlayAgain ? `<button type="button" class="chip" data-role="again" aria-label="${esc(t("playAgain", "Play again"))}">▶ ${esc(name === "guitar" ? t("strum", "Strum") : t("playIt", "Play"))}</button>` : ""}${canShapes ? `<button type="button" class="chip" data-role="shapes">${esc(t("chordShapes", "Shapes"))}</button>` : ""}${buildActions}${addInput}</div>${scaleBar}<div class="cp-chips">${chips}</div>`;
+  host.innerHTML = `<div class="cp-bar">${sel}<button type="button" class="chip${!p.chord && !p.build ? " on" : ""}" data-role="scale" aria-pressed="${!p.chord && !p.build}">${esc(t("scaleChip", "Scale"))}</button><button type="button" class="chip${p.build ? " on" : ""}" data-role="build" aria-pressed="${p.build}">${esc(t("buildChord", "Build chord"))}</button>${canPlayAgain ? `<button type="button" class="chip" data-role="again" aria-label="${esc(t("playAgain", "Play again"))}">▶ ${esc(t("playIt", "Play"))}</button>` : ""}${canShapes ? `<button type="button" class="chip" data-role="shapes">${esc(t("chordShapes", "Shapes"))}</button>` : ""}${buildActions}${addInput}</div><div class="cp-chips">${chips}</div>`;
 }
 
 /** Held notes per instrument, so the readout can name what you are playing. @type {Record<string, number[]>} */
@@ -907,12 +985,16 @@ function renderFretboard() {
   const tun = TUNINGS[tuning];
   const host = $("fretboard");
   const scaleMode = !p.chord && !p.build;
-  const box = scaleMode ? activeBoxSet() : null;
+  const boxInfo = scaleMode ? activeBoxMeta() : { list: [], active: null, cells: null, octCells: null };
+  const box = boxInfo.cells;
+  const octBox = boxInfo.octCells;
+  const activeMeta = boxInfo.active;
   const def = getScaleDef(fbScale.id);
   const rootPc = playKey().tonic;
   host.style.setProperty("--strings", String(tun.strings.length));
-  const marks = [3, 5, 7, 9, 12, 15];
-  let head = `<div class="fb-row fb-nums"><span class="fb-open"></span>`;
+  host.style.setProperty("--frets", String(FRETS));
+  const marks = [3, 5, 7, 9, 12, 15, 17];
+  let head = `<div class="fb-row fb-nums"><span class="fb-open">0</span>`;
   for (let f = 1; f <= FRETS; f++) head += `<span class="fb-num${marks.includes(f) ? " mark" : ""}">${f}</span>`;
   head += "</div>";
   const rows = tun.strings.map((open, si) => {
@@ -925,17 +1007,29 @@ function renderFretboard() {
       const root = on && pc === h.root;
       const isBlue = scaleMode && on && def.id === "blues" && iv === 6;
       const is35 = scaleMode && on && (iv === 3 || iv === 4 || iv === 7);
-      const dim = Boolean(box && on && !box.has(`${si}:${f}`));
+      const inOct = Boolean(activeMeta?.wrapsToOctave && octBox?.has(`${si}:${f}`));
+      const dim = Boolean(box && on && !box.has(`${si}:${f}`) && !inOct);
       const name = noteName(pc, h.flats);
       const label = scaleMode && fbScale.labels === "degrees" ? degreeLabel(iv) : pretty(name);
-      cells += `<button type="button" class="fc${f === 0 ? " open" : ""}${on ? " on" : ""}${root ? " root" : ""}${isBlue ? " blue" : is35 ? " deg35" : ""}${on && pc === h.bass ? " bass" : ""}${dim ? " dim" : ""}" data-midi="${midi}" data-string="${si}" data-fret="${f}" aria-label="${esc(`${name} · fret ${f}`)}">${on ? `<span>${esc(label)}</span>` : ""}</button>`;
+      cells += `<button type="button" class="fc${f === 0 ? " open" : ""}${on ? " on" : ""}${root ? " root" : ""}${isBlue ? " blue" : is35 ? " deg35" : ""}${on && pc === h.bass ? " bass" : ""}${inOct ? " oct" : ""}${dim ? " dim" : ""}" data-midi="${midi}" data-string="${si}" data-fret="${f}" aria-label="${esc(`${name} · fret ${f}${inOct ? " (Pattern 1 +12fr)" : ""}`)}">${on ? `<span>${esc(label)}</span>` : ""}</button>`;
     }
     return `<div class="fb-row fb-string" style="--g:${(1 + si * 0.5).toFixed(2)}px">${cells}</div>`;
   }).join("");
   let inlays = `<div class="fb-inlays" aria-hidden="true"><span class="fb-open"></span>`;
   for (let f = 1; f <= FRETS; f++) inlays += `<span class="${f === 12 ? "dbl" : marks.includes(f) ? "dot" : ""}"></span>`;
   inlays += "</div>";
-  host.innerHTML = head + `<div class="fb-board">${inlays}${rows}</div>`;
+  // Active pattern zone bracket behind the active fretSpan (+ dashed copper octave wrap on Pattern 5)
+  let zones = "";
+  if (activeMeta) {
+    const [zA, zB] = activeMeta.fretSpan;
+    zones += `<div class="fb-zones" aria-hidden="true"><span class="fb-zone" style="grid-column:${zA + 1} / ${zB + 2}"></span>`;
+    if (activeMeta.wrapsToOctave && activeMeta.octaveFretSpan) {
+      const [oA, oB] = activeMeta.octaveFretSpan;
+      zones += `<span class="fb-zone oct-zone" style="grid-column:${oA + 1} / ${oB + 2}" data-label="${esc(t("pattern1Oct", "Pattern 1 (+12fr)"))}"></span>`;
+    }
+    zones += `</div>`;
+  }
+  host.innerHTML = head + `<div class="fb-board">${inlays}${zones}${rows}</div>`;
 }
 
 export function renderPlay() {

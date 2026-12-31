@@ -18,21 +18,23 @@ Chord charts, setlists, and music tools for musicians and worship teams. Write a
 
 Four primary tabs (**Songs · Setlists · Chart · Tools**), plus a public Song Bank and optional AI Agent / MCP integration tucked under Backup & restore:
 
-- **Songs & Setlists**: Import a chart from a web link, pasted chords, `.txt`/ChordPro file, photo/QR, or Sonata links; search titles, artists, genres, moods, and lyrics; organize favorites and setlists with per-song key overrides; duplicate/conflict checker; 30-day Trash with undo.
+- **Songs & Setlists**: Import a chart from a web link, pasted chords, `.txt`/ChordPro file, photo/QR, or Sonata links; search titles, artists, genres, moods, and lyrics; organize **All | Favorites | Shared** (read-only upstream charts with local key/capo, `Refresh`, and `Duplicate to My Songs`) and setlists with per-song key overrides; duplicate/conflict checker; 30-day Trash with undo.
 - **Chart**: Write chords above lyrics or inline (`[G]Amazing`), auto-format pasted charts, transpose keys and capo, and switch between Chords, Chords only, Numbers (Nashville), or Lyrics. **Tap any chord** in Chart View, Song Peek, Stage, or Song Bank to hear **Guitar, Piano, or Ukulele** audio immediately with no popup; **long-press or right-click** to open the chord diagram sheet. Mobile editing includes a keyboard quick bar and preserves scroll/caret position.
 - **Tools**:
-  - **Fretboard & Scales** (`/play/guitar`): Unified Studio Fretboard with **Major Pentatonic**, **Minor Pentatonic** (5 playable box shapes + Full Neck), Blues, Major/Minor & Modes across guitar, bass, and ukulele, `Notes | Degrees` toggle, `▶ Play scale`, accurate minor-mode flat spelling, and relative scale jumps.
+  - **Fretboard & Scales** (`/play/guitar`): Simplified 2-mode (`Scales | Chords`) **17-fret Studio Fretboard** with **Major & Minor Pentatonic** 5-box shapes looping **Pattern 1→2→3→4→5→Pattern 1 (+12fr)** (shaded fret-zone bracket + octave repeat indicator), Blues, Major/Minor & Modes across guitar, bass, and ukulele, `Notes | Degrees` toggle, `▶ Play scale`, accurate minor-mode flat spelling, and relative scale jumps.
+  - **Click Tracks & Metronome** (`/play/metronome`): Audio-clock metronome plus **Click Track Builder** generated from chart sections (`## Intro`, `## Verse`, `## Chorus`, `## Bridge`, `## Outro`, feel cues) with count-ins, subdivisions, 1-bar-ahead spoken **MD voice cues** (with pitched chime fallback), **IEM L/R stereo split** (click left, cues right), Stage dock bar pill, Screen Wake Lock, presets, and `/c/` share links.
+  - **Studio Strobe / Cent Tuner** (`/play/tuner`): Chromatic mic tuner with `±50 ct` LED cent meter bar, live Hz + signed cents readout, on-card `Guitar | Drop D | Bass | Ukulele` presets, **Lock string** toggle, and smooth needle damping.
   - **Chord Finder** (`/chords`): Playable shapes for guitar, ukulele, bass, and piano with finger numbers, strum/arpeggio playback, and PNG/ZIP export.
   - **Circle of Fifths & Key Finder** (`/theory`, `/tools/key-finder`): Major and Minor circle of fifths, diatonic chords, and progression key detection.
   - **Audio to Chords**: On-device NNLS Chroma DSP chord, key, and BPM detection.
-  - **Practice**: Interactive Piano, Chromatic Microphone Tuner, and Audio-Clock Metronome.
-- **Share with band**: Generate dictionary-packed `/c/` compact share links and QR codes (zero central database, backward-compatible with `?s=`, `/share/`, and `/q/`), publish live `/set/<id>` links via Google Drive for setlists or single songs, or export PNG, 2-column Compact Cheat Sheet, PDF, TXT, or ChordPro.
+  - **Practice**: Interactive Piano and full offline instrument audio.
+- **Shell, Branding & Share with band**: Official 6-color 2020 Google Drive SVG mark, Profile **Display / Default Arranger Name** editor with avatar initials fallback, collapsible desktop sidebar rail (`220px ↔ 60px`, `Cmd/Ctrl+\`), dictionary-packed `/c/` compact share links (including Click Tracks) and QR codes, live `/set/<id>` links via Google Drive, and PNG, 2-column Compact Cheat Sheet, PDF, TXT, or ChordPro exports.
 
 ## Color System & Native Readiness
 
-Sonata v8.1 uses a standalone sheet-music palette designed for glare-free stage and rehearsal readability: **Warm Sheet Paper** (`#F7F5F0`), **Studio Carbon** (`#121316`), **Deep Studio Teal** (`#0D6B5F` light / `#4AC7B5` dark) for controls, and **Studio Copper** (`#B4430E` light / `#F5AD4C` dark) for chords, with `>=44×44px` minimum mobile touch targets.
+Sonata v8.2 uses a standalone sheet-music palette designed for glare-free stage and rehearsal readability: **Warm Sheet Paper** (`#F7F5F0`), **Studio Carbon** (`#121316`), **Deep Studio Teal** (`#0D6B5F` light / `#4AC7B5` dark) for controls, and **Studio Copper** (`#B4430E` light / `#F5AD4C` dark) for chords, with `>=44×44px` minimum mobile touch targets and `window-controls-overlay` desktop PWA support.
 
-Add it to your home screen from Safari (iOS) or Chrome (Android). For native app store packaging via Capacitor or TWA, see [docs/native-apps.md](docs/native-apps.md).
+Add it to your home screen from Safari (iOS) or Chrome (Android). For native **macOS, Windows, iOS, and Android** packaging via **Tauri v2** (`src-tauri/tauri.conf.json`) or **Capacitor** (`capacitor.config.json`) / TWA, see [docs/native-apps.md](docs/native-apps.md).
 
 ## Privacy
 

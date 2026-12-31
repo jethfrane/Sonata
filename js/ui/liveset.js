@@ -166,6 +166,12 @@ function applySet(set, data) {
   const conflicts = [];
   const ids = data.s.map((sd) => {
     const r = adoptShared(unpackSong(sd), { detectConflict: true });
+    if (set.source) {
+      store.update(r.song, {
+        sharedWithMe: true,
+        sourceMeta: { type: "set", id: set.source, syncedAt: new Date().toISOString() }
+      });
+    }
     if (r.status === "conflict" && r.incoming) conflicts.push({ song: r.song, incoming: r.incoming });
     else if (r.status !== "same") changed = true;
     return r.song.id;
@@ -261,6 +267,25 @@ export async function checkActiveLiveSet(o = {}) {
     }
   });
   return true;
+}
+
+/** Refresh one shared song from its upstream live setlist source while keeping local key & capo. @param {string} songId */
+export async function refreshSharedSong(songId) {
+  const song = store.song(songId);
+  const meta = song?.sourceMeta;
+  if (!song || !meta?.id) return false;
+  if (meta.type !== "set") {
+    toast(t("bankRefreshedSame", "Up to date."), "info", { ms: 2500 });
+    return false;
+  }
+  const { data } = await fetchSet(meta.id, { fresh: true });
+  if (!data) { toast(t("bankRefreshFailed", "Couldn't check for updates right now."), "error", { ms: 3500 }); return false; }
+  const match = data.s.map(unpackSong).find((u) => (song.origin && u.origin === song.origin) || u.title === song.title);
+  if (!match) { toast(t("bankRefreshedSame", "Up to date."), "info", { ms: 2500 }); return false; }
+  const r = adoptShared(match, { detectConflict: false });
+  store.update(r.song, { sharedWithMe: true, sourceMeta: { ...meta, syncedAt: new Date().toISOString() } });
+  toast(r.status === "updated" ? t("copyUpdated", "Your copy is up to date. Your key and capo were kept.") : t("bankRefreshedSame", "Up to date."), r.status === "updated" ? "success" : "info", { ms: 3500 });
+  return r.status === "updated";
 }
 
 /** Check the setlists this device follows (at most every 2 minutes each). */

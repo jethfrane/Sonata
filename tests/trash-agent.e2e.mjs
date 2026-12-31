@@ -217,7 +217,7 @@ const openSetlists = async (p) => { await p.locator('button[data-view="setlists"
 
   const tabCount = await p.locator(".library-toolbar [data-filter]").count();
   const songsOverflow = await p.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
-  ok(tabCount === 2 && songsOverflow <= 0, `375px Songs view with 2 filter tabs (All, Favorites) has zero horizontal overflow (${songsOverflow}px)`);
+  ok(tabCount === 3 && songsOverflow <= 0, `375px Songs view with 3 filter tabs (All, Favorites, Shared) has zero horizontal overflow (${songsOverflow}px)`);
 
   await openTrash(p);
   const trashOverflow = await p.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
