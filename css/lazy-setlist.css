@@ -134,7 +134,7 @@
 /* ---------- Client-Side Key & BPM Filter Chips ---------- */
 .lib-filter-chips {
   display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
-  margin: -4px 0 10px;
+  margin: 0; padding: 8px 14px; border-bottom: 1px solid var(--line); background: var(--surface);
 }
 .lib-key-filter {
   width: auto; min-width: 96px; min-height: 34px; height: 34px;
@@ -153,13 +153,19 @@
 .sl-inline-create p { font-size: var(--fs-sm); color: var(--text-2); }
 .sl-inline-create .btn { min-height: 44px; }
 
+@media (max-width: 1023px) {
+  .sl-detail { padding-bottom: calc(var(--nav-h, 54px) + env(safe-area-inset-bottom) + 20px); }
+}
 @media (max-width: 640px) {
   .sl-detail-head { padding: 14px; }
+  .sl-detail-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .sl-detail-actions .btn.primary { grid-column: 1 / -1; justify-content: center; }
+  .sl-detail-actions .btn { justify-content: center; }
   .sl-slot { padding: 8px 10px; }
   .sl-slot-main { flex-wrap: wrap; }
-  .sl-slot-controls { width: 100%; padding-left: 36px; justify-content: space-between; }
+  .sl-slot-controls { width: 100%; padding-left: 0; justify-content: space-between; }
   .sl-slot-note-wrap { padding-left: 0; }
-  .lib-filter-chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
+  .lib-filter-chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding: 8px 12px; gap: 6px; }
   .lib-filter-chips::-webkit-scrollbar { display: none; }
   .lib-key-filter { flex: none; height: 44px; min-height: 44px; }
   .lib-bpm-chip { flex: none; min-height: 36px; }
