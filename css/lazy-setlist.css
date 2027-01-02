@@ -161,5 +161,9 @@
   .sl-slot-note-wrap { padding-left: 0; }
   .lib-filter-chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
   .lib-filter-chips::-webkit-scrollbar { display: none; }
-  .lib-key-filter, .lib-bpm-chip { flex: none; min-height: 36px; }
+  .lib-key-filter { flex: none; height: 44px; min-height: 44px; }
+  .lib-bpm-chip { flex: none; min-height: 36px; }
+}
+@media (max-width: 640px) and (pointer: coarse) {
+  .lib-key-filter { height: 44px; min-height: 44px; }
 }

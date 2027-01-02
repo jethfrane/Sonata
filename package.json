@@ -33,7 +33,7 @@
     "workbox-window": "7.4.1"
   },
   "overrides": {
-    "glob": ">=13.0.8",
+    "glob": ">=15.0.14",
     "minimatch": ">=11.0.8"
   },
   "dependencies": {
