@@ -39,13 +39,21 @@ async function qrPng(url, title) {
   const ui = "'Inter Variable', Inter, system-ui, sans-serif";
   await Promise.all([document.fonts?.load(`800 44px ${ui}`), document.fonts?.load(`600 30px ${ui}`)]).catch(() => {});
   await document.fonts?.ready;
-  g.fillStyle = "#F7F6F3"; g.fillRect(0, 0, W, H);
-  // Clean white card with accent top bar
+  const cs = getComputedStyle(document.documentElement);
+  const tok = (/** @type {string} */ name, /** @type {string} */ fb) => cs.getPropertyValue(name).trim() || fb;
+  const bg = tok("--bg", "#F7F5F0");
+  const surface = tok("--surface", "#FFFFFF");
+  const line = tok("--line", "#E0DDD4");
+  const accent = tok("--accent", "#0D6B5F");
+  const text = tok("--text", "#17181A");
+  const muted = tok("--muted", "#5A5E66");
+  g.fillStyle = bg; g.fillRect(0, 0, W, H);
+  // Clean themed card with accent top bar
   const cx = 70, cy = 70, cw = W - 140, ch = H - 140;
-  g.fillStyle = "#ffffff"; g.beginPath(); g.roundRect(cx, cy, cw, ch, 40); g.fill();
-  g.strokeStyle = "#e1e4ea"; g.lineWidth = 2; g.stroke();
+  g.fillStyle = surface; g.beginPath(); g.roundRect(cx, cy, cw, ch, 40); g.fill();
+  g.strokeStyle = line; g.lineWidth = 2; g.stroke();
   g.save(); g.beginPath(); g.roundRect(cx, cy, cw, ch, 40); g.clip();
-  g.fillStyle = "#0D6B5F"; g.fillRect(cx, cy, cw, 12);
+  g.fillStyle = accent; g.fillRect(cx, cy, cw, 12);
   g.restore();
   // QR: large integer module size, 4-module quiet zone, pure black on white for fastest scanning.
   const quiet = 4, box = 780;
@@ -55,13 +63,13 @@ async function qrPng(url, title) {
   g.fillStyle = "#ffffff"; g.fillRect(qx, qy, side, side);
   g.fillStyle = "#000000";
   for (let r = 0; r < qr.n; r++) for (let col = 0; col < qr.n; col++) if (qr.dark(r, col)) g.fillRect(qx + (col + quiet) * mod, qy + (r + quiet) * mod, mod, mod);
-  g.strokeStyle = "#e1e4ea"; g.lineWidth = 2; g.strokeRect(qx - 1, qy - 1, side + 2, side + 2);
+  g.strokeStyle = line; g.lineWidth = 2; g.strokeRect(qx - 1, qy - 1, side + 2, side + 2);
   // Title + simple scan hint
-  g.textAlign = "center"; g.textBaseline = "alphabetic"; g.fillStyle = "#1c2027"; g.font = `800 54px ${ui}`;
+  g.textAlign = "center"; g.textBaseline = "alphabetic"; g.fillStyle = text; g.font = `800 54px ${ui}`;
   const lines = wrapLines(g, title, cw - 140, 2);
   let ty = qy + side + 92;
   for (const l of lines) { g.fillText(l, W / 2, ty); ty += 64; }
-  g.fillStyle = "#5a6170"; g.font = `600 30px ${ui}`;
+  g.fillStyle = muted; g.font = `600 30px ${ui}`;
   g.fillText("Scan with your phone camera", W / 2, ty + 16);
   return new Promise((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error("png"))), "image/png"));
 }
@@ -139,7 +147,7 @@ export async function openShare(setId) {
           ${s ? `<p class="card-hint">${esc(t("songLinksHint", "Song links: one short link per song in a message. Anyone can paste the whole message into Sonata (Songs → Import) to get the setlist."))}</p>` : ""}
         </div>
       </div>
-      ${s ? liveBlock() : (song ? `<h3 class="group-title">${esc(t("shortLiveLink", "Short live link"))}</h3><p class="card-text">${esc(t("shortLiveSongIntro", "Save this song to your Google Drive for a short ~50-character link that stays updated when you edit."))}</p><div class="share-actions"><button class="btn" type="button" id="liveSongBtn">${icon("link")}${esc(t("makeShortLink", "Create short link"))}</button></div>` : "")}
+      ${s ? liveBlock() : (song ? `<h3 class="group-title">${esc(t("shortLiveLink", "Short live link"))}</h3><p class="card-text">${esc(t("shortLiveSongIntro", "Save this song to your Google Drive for a short ~50-character link that stays updated when you edit."))}</p><div class="share-actions"><button class="btn" type="button" id="liveSongBtn">${icon("link")}${esc(t("makeShortLink", "Create short live link"))}</button></div>` : "")}
       <h3 class="group-title">${esc(t("exportFiles", "Export"))}${many > 1 ? ` <span class="muted">· ${esc(t("songsInSet", "{n} songs", { n: many }))}</span>` : ""}</h3>
       <div class="export-grid">
         <button class="btn" type="button" data-export="pdf">${icon("file")}PDF</button>

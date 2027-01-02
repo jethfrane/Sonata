@@ -1,5 +1,6 @@
 // @ts-check
 // PDF, PNG, TXT and print. The PDF/PNG and QR code libraries load only when used.
+import "../../css/lazy-print-export.css";
 import { $, esc, icon, download, slug, openSheet, toast, copyText } from "./dom.js";
 import { t } from "./i18n.js";
 import { openShare } from "./sheets-lazy.js";

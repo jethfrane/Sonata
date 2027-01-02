@@ -101,6 +101,9 @@ html[data-theme="dark"] .tab.active { background: color-mix(in srgb, var(--accen
 .page-sub { margin-top: 6px; color: var(--muted); font-size: var(--fs-sm); max-width: 62ch; }
 .page-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .bottom-nav { display: none; }
+.mob-fab { display: none; }
+body:has(dialog.sheet[open]) .bottom-nav, body.stage-open .bottom-nav { pointer-events: none; visibility: hidden; }
+body.stage-open .mob-fab { visibility: hidden; }
 
 /* ---------- Tools Hub & back crumb ---------- */
 .tool-crumb { margin-bottom: 10px; }
@@ -210,6 +213,23 @@ html[data-theme="dark"] .tab.active { background: color-mix(in srgb, var(--accen
   .bn { min-height: 44px; border-radius: 9px; font-size: 11.5px; gap: 5px; }
   .bn .icon { width: 16px; height: 16px; }
   .page { padding: 8px var(--gutter) 16px; }
+  #view-songs .page { padding-bottom: 84px; }
+  .app[data-view="songs"] .mob-fab:not([hidden]) {
+    position: fixed;
+    right: max(16px, env(safe-area-inset-right));
+    bottom: calc(var(--nav-h) + env(safe-area-inset-bottom) + 12px);
+    z-index: var(--z-nav, 25);
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+    min-width: 48px; min-height: 48px; height: 48px; padding: 0 18px;
+    border: 0; border-radius: var(--radius-pill, 999px);
+    background: var(--accent); color: var(--accent-ink);
+    font-size: var(--fs-sm); font-weight: 700; white-space: nowrap;
+    box-shadow: var(--shadow-lg), 0 4px 14px color-mix(in srgb, var(--accent) 34%, transparent);
+    transition: transform .14s var(--ease), background .14s var(--ease);
+  }
+  .app[data-view="songs"] .mob-fab:not([hidden]) .icon { width: 18px; height: 18px; }
+  .app[data-view="songs"] .mob-fab:not([hidden]):active { transform: scale(.96); }
+  .app:not([data-view="songs"]) .mob-fab, body:has(dialog.sheet[open]) .mob-fab { display: none; }
   .page-head { margin-bottom: 10px; gap: 6px; align-items: flex-start; }
   #view-songs .page-head > div:first-child { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; width: 100%; }
   .page-sub { margin-top: 3px; font-size: var(--fs-xs); line-height: 1.4; }

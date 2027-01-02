@@ -48,14 +48,15 @@ export const TRASH_TTL_MS = 30 * 24 * 60 * 60 * 1000;
  *   lastOpenedAt: string, status?: "draft"|"final", readonly?: boolean, origin?: string, originHash?: string,
  *   sharedWithMe?: boolean, sourceMeta?: SourceMeta, clickTrack?: any, setlistKey?: string, setlistCapo?: number }} Song
  *   `origin`: the share id of the song this copy was saved from (see shareId in share.js).
- * @typedef {{ songId: string, key?: string, capo?: number }} SetlistItem
+ * @typedef {{ songId: string, key?: string, capo?: number, note?: string }} SetlistItem
  * @typedef {{ id: string, title: string, description: string, links: Link[],
- *   items: SetlistItem[], date: string, updatedAt: string, isFavorite?: boolean, tags?: string[], liveId?: string, source?: string }} Setlist
- * @typedef {{ setlistId: string, index: number, key?: string, capo?: number }} SetlistRef
+ *   items: SetlistItem[], date: string, updatedAt: string, isFavorite?: boolean, tags?: string[], liveId?: string, source?: string, eventDate?: string }} Setlist
+ * @typedef {{ setlistId: string, index: number, key?: string, capo?: number, note?: string }} SetlistRef
  * @typedef {{ kind: "song", id: string, trashedAt: string, updatedAt: string, item: Song, setlistRefs?: SetlistRef[] }} SongTrashEntry
  * @typedef {{ kind: "setlist", id: string, trashedAt: string, updatedAt: string, item: Setlist }} SetlistTrashEntry
  * @typedef {SongTrashEntry | SetlistTrashEntry} TrashEntry
- * @typedef {typeof DEFAULT_SETTINGS} Settings
+ * @typedef {{ status: number, data1: number }} MidiBinding
+ * @typedef {typeof DEFAULT_SETTINGS & { midiMap?: Record<string, MidiBinding> }} Settings
  */
 
 export const ACCENT_THEMES = ["blue", "indigo", "teal", "emerald", "violet", "rose", "coral", "amber"];
@@ -212,6 +213,39 @@ export function normalizeTags(raw) {
   return out;
 }
 
+/** Validate an optional ISO event date (`YYYY-MM-DD` or `YYYY-MM-DDTHH:mm`). @param {unknown} v @returns {string} */
+export function normalizeEventDate(v) {
+  const s = str(v).trim();
+  const m = s.match(/^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2}))?$/);
+  if (!m) return "";
+  const y = Number(m[1]), mo = Number(m[2]), d = Number(m[3]);
+  if (mo < 1 || mo > 12 || d < 1 || d > 31) return "";
+  const check = new Date(Date.UTC(y, mo - 1, d));
+  if (check.getUTCFullYear() !== y || check.getUTCMonth() !== mo - 1 || check.getUTCDate() !== d) return "";
+  if (m[4] !== undefined) {
+    const hh = Number(m[4]), mm = Number(m[5]);
+    if (hh < 0 || hh > 23 || mm < 0 || mm > 59) return "";
+  }
+  return s;
+}
+
+/** Validate optional Web MIDI foot-controller mappings. @param {unknown} raw @returns {Record<string, MidiBinding>|undefined} */
+export function normalizeMidiMap(raw) {
+  if (!isObj(raw)) return undefined;
+  /** @type {Record<string, MidiBinding>} */
+  const out = {};
+  for (const [k, v] of Object.entries(/** @type {Record<string, any>} */ (raw))) {
+    const key = str(k).trim().slice(0, 40);
+    if (!key || !isObj(v)) continue;
+    const status = Math.round(Number(v.status));
+    const data1 = Math.round(Number(v.data1));
+    if (!Number.isFinite(status) || status < 0 || status > 255) continue;
+    if (!Number.isFinite(data1) || data1 < 0 || data1 > 127) continue;
+    out[key] = { status, data1 };
+  }
+  return Object.keys(out).length ? out : undefined;
+}
+
 /** @param {any} i @returns {SetlistItem|null} */
 export function normalizeSetlistItem(i) {
   if (!isObj(i) || typeof i.songId !== "string" || !i.songId.trim()) return null;
@@ -223,6 +257,8 @@ export function normalizeSetlistItem(i) {
     const c = int(i.capo, 0, 11, -1);
     if (c >= 0) out.capo = c;
   }
+  const note = typeof i.note === "string" ? i.note.trim().slice(0, 200) : "";
+  if (note) out.note = note;
   return out;
 }
 
@@ -248,11 +284,14 @@ export function normalizeSetlist(s) {
   if (s.isFavorite) set.isFavorite = true;
   const tags = normalizeTags(s.tags);
   if (tags.length) set.tags = tags;
+  const eventDate = normalizeEventDate(s.eventDate);
+  if (eventDate) set.eventDate = eventDate;
   return set;
 }
 
 /** @param {any} raw @returns {Settings} */
 export function normalizeSettings(raw) {
+  /** @type {Settings} */
   const s = { ...DEFAULT_SETTINGS, ...(isObj(raw) ? raw : {}) };
   if (!["light", "dark", "system"].includes(s.theme)) s.theme = "system";
   if (!ACCENT_THEMES.includes(s.accentTheme)) s.accentTheme = "blue";
@@ -272,6 +311,9 @@ export function normalizeSettings(raw) {
   s.editorLineHeight = Math.min(2.4, Math.max(1.2, Number(s.editorLineHeight) || 1.55));
   s.haptics = s.haptics !== false;
   s.arrangerName = str(s.arrangerName).trim().slice(0, 80);
+  const midiMap = normalizeMidiMap(s.midiMap);
+  if (midiMap) s.midiMap = midiMap;
+  else delete s.midiMap;
   return s;
 }
 
@@ -330,6 +372,8 @@ export function normalizeTrashEntry(x) {
             const c = int(r.capo, 0, 11, -1);
             if (c >= 0) ref.capo = c;
           }
+          const note = typeof r.note === "string" ? r.note.trim().slice(0, 200) : "";
+          if (note) ref.note = note;
           return ref;
         });
       if (refs.length) entry.setlistRefs = refs;
@@ -433,7 +477,15 @@ export const libraryFingerprint = (d) => {
     // "last opened" changes on every tap on a song; it alone is not worth an upload.
     // New fields (genre, mood, song bank, pinned, shared, clickTrack) left at their defaults compare equal to older files that lack them.
     (d.songs || []).map((/** @type {any} */ s) => ({ ...s, lastOpenedAt: undefined, genre: s.genre || undefined, mood: s.mood || undefined, inBank: s.inBank || undefined, pinned: s.pinned || undefined, sharedWithMe: s.sharedWithMe || undefined, sourceMeta: s.sourceMeta || undefined, clickTrack: s.clickTrack || undefined })),
-    (d.setlists || []).map((/** @type {any} */ sl) => ({ ...sl, isFavorite: sl.isFavorite || undefined, tags: sl.tags?.length ? sl.tags : undefined })),
+    (d.setlists || []).map((/** @type {any} */ sl) => ({
+      ...sl,
+      isFavorite: sl.isFavorite || undefined,
+      tags: sl.tags?.length ? sl.tags : undefined,
+      eventDate: sl.eventDate || undefined,
+      items: Array.isArray(sl.items)
+        ? sl.items.map((/** @type {any} */ it) => (it && typeof it === "object" ? { ...it, note: it.note || undefined } : it))
+        : sl.items
+    })),
     [...(d.deletedIds || [])].sort()
   ];
   if (d.trash && d.trash.length) {
@@ -704,6 +756,7 @@ export class Store {
         const copy = { songId: map.get(i.songId) || i.songId };
         if (i.key) copy.key = i.key;
         if (i.capo !== undefined) copy.capo = i.capo;
+        if (i.note) copy.note = i.note;
         return copy;
       }).filter((i) => this.song(i.songId));
       if (JSON.stringify(items) !== JSON.stringify(sl.items)) { sl.items = items; sl.updatedAt = t; }
@@ -757,6 +810,7 @@ export class Store {
             const ref = { setlistId: sl.id, index };
             if (item.key) ref.key = item.key;
             if (item.capo !== undefined) ref.capo = item.capo;
+            if (item.note) ref.note = item.note;
             setlistRefs.push(ref);
           }
         });
@@ -809,6 +863,14 @@ export class Store {
       if (data.isFavorite !== undefined) {
         if (data.isFavorite) existing.isFavorite = true;
         else delete existing.isFavorite;
+      }
+      if (data.eventDate !== undefined) {
+        const ed = normalizeEventDate(data.eventDate);
+        if (ed) existing.eventDate = ed;
+        else delete existing.eventDate;
+      }
+      if (Array.isArray(data.items)) {
+        existing.items = data.items.map(normalizeSetlistItem).filter(/** @returns {x is SetlistItem} */ (x) => Boolean(x));
       }
       this.changed();
       return existing;
@@ -893,7 +955,8 @@ export class Store {
       sl.items.splice(idx, 0, {
         songId,
         ...(ref.key ? { key: ref.key } : {}),
-        ...(ref.capo !== undefined ? { capo: ref.capo } : {})
+        ...(ref.capo !== undefined ? { capo: ref.capo } : {}),
+        ...(ref.note ? { note: ref.note } : {})
       });
       sl.updatedAt = nextIso(sl.updatedAt || sl.date);
     }
@@ -973,7 +1036,7 @@ export class Store {
     return { set, item: slot.item, itemIndex: slot.itemIndex, song: slot.song, index: this.setlist.index, slots };
   }
 
-  /** Update key/capo overrides for one slot inside a setlist without mutating the base song. @param {string} setId @param {number} itemIndex @param {{ key?: string|null, capo?: number|null }} patch */
+  /** Update key/capo/note overrides for one slot inside a setlist without mutating the base song. @param {string} setId @param {number} itemIndex @param {{ key?: string|null, capo?: number|null, note?: string|null }} patch */
   updateSetlistItem(setId, itemIndex, patch) {
     const set = this.setlists.find((s) => s.id === setId);
     const item = set?.items[itemIndex];
@@ -986,6 +1049,11 @@ export class Store {
     if (patch.capo !== undefined) {
       if (patch.capo === null) delete item.capo;
       else item.capo = Math.max(0, Math.min(11, Math.round(Number(patch.capo) || 0)));
+    }
+    if (patch.note !== undefined) {
+      const n = typeof patch.note === "string" ? patch.note.trim().slice(0, 200) : "";
+      if (!n) delete item.note;
+      else item.note = n;
     }
     set.updatedAt = now();
     this.changed("library");
@@ -1054,7 +1122,7 @@ export class Store {
   /**
    * Restore from a backup file: brings back songs even if they were deleted
    * here later, and keeps anything newer on this device.
-   * @param {{ songs?: any[], setlists?: any[], clickPresets?: any[] }} data
+   * @param {{ songs?: any[], setlists?: any[], trash?: any[], clickPresets?: any[] }} data
    * @param {{ prefer?: boolean }} [o] prefer: the backup's version of a song wins even over a newer
    *   edit here (going back to an earlier version). Songs added since are kept either way.
    */
@@ -1089,7 +1157,7 @@ export class Store {
       if (trashed) return { ...raw, items, updatedAt: after(trashed) };
       return o.prefer && cur && !same(normalizeSetlist({ ...raw, items }), cur) ? { ...raw, items, updatedAt: after(cur) } : { ...raw, items };
     });
-    return this.mergeIn({ songs, setlists, clickPresets: data.clickPresets });
+    return this.mergeIn({ songs, setlists, ...(Array.isArray(data.trash) ? { trash: data.trash } : {}), clickPresets: data.clickPresets });
   }
 
   /**

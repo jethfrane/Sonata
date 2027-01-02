@@ -51,7 +51,7 @@ const notifiedDigest = new Map();
  * @param {NonNullable<ReturnType<typeof parseSetFile>>} data
  */
 export function hasRemoteSetChanges(set, data) {
-  if (set.title !== data.t || (set.description || "") !== (data.d || "")) return true;
+  if (set.title !== data.t || (set.description || "") !== (data.d || "") || (set.eventDate || "") !== (data.ed || "")) return true;
   if (set.items.length !== data.s.length) return true;
   const localSongs = store.setlistSongs(set);
   if (localSongs.length !== data.s.length) return true;
@@ -141,22 +141,150 @@ export function watchLiveSets() {
 }
 
 const CACHE = (/** @type {string} */ id) => `sonata_set_${id}`;
+const IDB_NAME = "sonata-livesets";
+const IDB_STORE = "sets";
 
-/** Fetch a live setlist (falling back to the copy kept on this device). @param {string} id @param {{ fresh?: boolean }} [o] */
+/** In-memory leader notes per followed sourceId: sourceId -> { bySongId, byOrigin, byTitle }. @type {Map<string, Record<string, string>>} */
+const leaderNotesMem = new Map();
+
+/** @returns {Promise<IDBDatabase>} */
+function openLiveDb() {
+  return new Promise((resolve, reject) => {
+    if (typeof indexedDB === "undefined") { reject(new Error("no-idb")); return; }
+    const req = indexedDB.open(IDB_NAME, 1);
+    req.onupgradeneeded = () => {
+      if (!req.result.objectStoreNames.contains(IDB_STORE)) {
+        req.result.createObjectStore(IDB_STORE, { keyPath: "id" });
+      }
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error || new Error("idb"));
+    req.onblocked = () => reject(new Error("idb-blocked"));
+  });
+}
+
+/** @param {string} id @param {any} payload */
+async function idbPutSet(id, payload) {
+  try {
+    const db = await openLiveDb();
+    try {
+      await new Promise((resolve, reject) => {
+        const tx = db.transaction(IDB_STORE, "readwrite");
+        tx.objectStore(IDB_STORE).put({ id, payload, savedAt: Date.now() });
+        tx.oncomplete = () => resolve(undefined);
+        tx.onerror = () => reject(tx.error || new Error("idb"));
+        tx.onabort = () => reject(tx.error || new Error("idb"));
+      });
+    } finally { db.close(); }
+  } catch { /* IDB optional */ }
+}
+
+/** @param {string} id @returns {Promise<any>} */
+async function idbGetSet(id) {
+  try {
+    const db = await openLiveDb();
+    try {
+      return await new Promise((resolve, reject) => {
+        const tx = db.transaction(IDB_STORE, "readonly");
+        const req = tx.objectStore(IDB_STORE).get(id);
+        tx.oncomplete = () => resolve(req.result?.payload ?? null);
+        tx.onerror = () => reject(tx.error || new Error("idb"));
+        tx.onabort = () => reject(tx.error || new Error("idb"));
+      });
+    } finally { db.close(); }
+  } catch { return null; }
+}
+
+/** Extract read-only leader notes keyed by local songId from a parsed set payload.
+ * @param {string} sourceId
+ * @param {NonNullable<ReturnType<typeof parseSetFile>> | null} data
+ * @returns {Record<string, string>}
+ */
+function indexLeaderNotes(sourceId, data) {
+  /** @type {Record<string, string>} */
+  const map = {};
+  if (!sourceId || !data || !Array.isArray(data.s)) return map;
+  for (const sd of data.s) {
+    const ln = typeof sd?.ln === "string" ? sd.ln.trim().slice(0, 200) : "";
+    if (!ln) continue;
+    const hit = findCopy(unpackSong(sd));
+    if (hit?.song?.id) map[hit.song.id] = ln;
+  }
+  leaderNotesMem.set(sourceId, map);
+  return map;
+}
+
+/** Synchronously read cached read-only leader notes (`songId -> note`) for a followed `/set/<id>`.
+ * @param {string | null | undefined} sourceId
+ * @returns {Record<string, string>}
+ */
+export function getLeaderNotes(sourceId) {
+  if (!sourceId) return {};
+  const cached = leaderNotesMem.get(sourceId);
+  if (cached) return { ...cached };
+  try {
+    const raw = JSON.parse(localStorage.getItem(CACHE(sourceId)) || "null");
+    const parsed = parseSetFile(raw);
+    if (parsed) return { ...indexLeaderNotes(sourceId, parsed) };
+  } catch { /* ignore */ }
+  return {};
+}
+
+/** Asynchronously read cached read-only leader notes (including IndexedDB mirror fallback).
+ * @param {string | null | undefined} sourceId
+ * @returns {Promise<Record<string, string>>}
+ */
+export async function loadLeaderNotes(sourceId) {
+  if (!sourceId) return {};
+  const sync = getLeaderNotes(sourceId);
+  if (Object.keys(sync).length) return sync;
+  const fromIdb = parseSetFile(await idbGetSet(sourceId));
+  if (fromIdb) return { ...indexLeaderNotes(sourceId, fromIdb) };
+  return {};
+}
+
+/** Convenience lookup for one song's read-only leader note in a followed live setlist.
+ * @param {string | null | undefined} sourceId
+ * @param {string | null | undefined} songId
+ * @returns {string}
+ */
+export function getLeaderNoteForSong(sourceId, songId) {
+  if (!sourceId || !songId) return "";
+  return getLeaderNotes(sourceId)[songId] || "";
+}
+
+/** Fetch a live setlist (falling back to IndexedDB mirror and localStorage on this device). @param {string} id @param {{ fresh?: boolean }} [o] */
 export async function fetchSet(id, o = {}) {
   try {
     const r = await fetch(`/api/set?id=${encodeURIComponent(id)}${o.fresh ? "&fresh=1" : ""}`, { cache: o.fresh ? "no-store" : "no-cache", signal: AbortSignal.timeout(10000) });
     if (!r.ok) return { data: null, gone: r.status === 404 };
     const data = parseSetFile(await r.json());
-    if (data) { try { localStorage.setItem(CACHE(id), JSON.stringify({ ...data, type: "sonata-set" })); } catch { /* full */ } }
+    if (data) {
+      const payload = { ...data, type: "sonata-set" };
+      indexLeaderNotes(id, data);
+      idbPutSet(id, payload);
+      try { localStorage.setItem(CACHE(id), JSON.stringify(payload)); } catch { /* full: IDB mirror holds it */ }
+    }
     return { data, gone: !data };
   } catch {
-    try { return { data: parseSetFile(JSON.parse(localStorage.getItem(CACHE(id)) || "null")), gone: false }; } catch { return { data: null, gone: false }; }
+    const idbPayload = await idbGetSet(id);
+    const idbData = parseSetFile(idbPayload);
+    if (idbData) {
+      indexLeaderNotes(id, idbData);
+      return { data: idbData, gone: false };
+    }
+    try {
+      const lsData = parseSetFile(JSON.parse(localStorage.getItem(CACHE(id)) || "null"));
+      if (lsData) indexLeaderNotes(id, lsData);
+      return { data: lsData, gone: false };
+    } catch { return { data: null, gone: false }; }
   }
 }
 
 /**
  * Bring a followed setlist up to date from the file. Songs are updated in place.
+ * Personal per-slot key, capo, and note are NEVER overwritten; incoming leader notes (`ln`)
+ * are exposed read-only via `getLeaderNotes(sourceId)`.
  * @param {import("../core/store.js").Setlist} set @param {NonNullable<ReturnType<typeof parseSetFile>>} data
  * @returns {boolean} whether anything changed
  */
@@ -176,12 +304,13 @@ function applySet(set, data) {
     else if (r.status !== "same") changed = true;
     return r.song.id;
   });
+  if (set.source) indexLeaderNotes(set.source, data);
   if (conflicts.length) {
     import("./conflicts.js").then((m) => m.openSyncConflictDialog(conflicts)).catch(() => {});
   }
   const prevBySong = new Map();
   for (const it of set.items) {
-    if (it.key === undefined && it.capo === undefined) continue;
+    if (it.key === undefined && it.capo === undefined && !it.note) continue;
     if (!prevBySong.has(it.songId)) prevBySong.set(it.songId, []);
     prevBySong.get(it.songId).push(it);
   }
@@ -191,12 +320,30 @@ function applySet(set, data) {
     const item = { songId };
     if (ov?.key) item.key = ov.key;
     if (ov?.capo !== undefined) item.capo = ov.capo;
+    if (ov?.note) item.note = ov.note;
     return item;
   });
   const before = set.items.map((i) => i.songId).join(",");
   const nextTags = Array.isArray(data.tg) ? data.tg : [];
-  if (before !== ids.join(",") || set.title !== data.t || set.description !== data.d || JSON.stringify(set.tags || []) !== JSON.stringify(nextTags)) changed = true;
-  if (changed) store.saveSetlist({ id: set.id, title: data.t, description: data.d, links: data.l, ...(data.tg ? { tags: data.tg } : {}), items: nextItems });
+  const nextEventDate = data.ed || "";
+  if (
+    before !== ids.join(",") ||
+    set.title !== data.t ||
+    set.description !== data.d ||
+    (set.eventDate || "") !== nextEventDate ||
+    JSON.stringify(set.tags || []) !== JSON.stringify(nextTags)
+  ) changed = true;
+  if (changed) {
+    store.saveSetlist({
+      id: set.id,
+      title: data.t,
+      description: data.d,
+      links: data.l,
+      eventDate: nextEventDate,
+      ...(data.tg ? { tags: data.tg } : {}),
+      items: nextItems
+    });
+  }
   return changed;
 }
 

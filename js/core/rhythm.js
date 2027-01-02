@@ -549,6 +549,15 @@ export class RhythmTransport {
     return this.volume;
   }
 
+  /** Enable or disable spoken MD voice cues live without stopping playback. @param {boolean} enabled */
+  setVoiceCuesEnabled(enabled) {
+    const next = Boolean(enabled);
+    this.track.voiceCues = next;
+    if (!next) { try { this._speech.cancel(); } catch { /* ignore */ } }
+    this._emitState();
+    return next;
+  }
+
   /** Tap tempo; returns the updated BPM once at least two recent taps are recorded. */
   tap() {
     const t = this._clock.perfNow();

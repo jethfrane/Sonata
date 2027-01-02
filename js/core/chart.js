@@ -286,6 +286,15 @@ export function longestLine(lines) {
   return n;
 }
 
+/** Semantic pill class for a section heading. @param {string} text */
+function sectionPillClass(text) {
+  const s = String(text || "").trim().toLowerCase();
+  if (/^(?:verse|verso|estrof|stanza|primeira|segunda|terceira)/.test(s)) return "sec-verse";
+  if (/^(?:pre[- ]?chorus|post[- ]?chorus|chorus|refr[aã]o|coro|koro|refrain|hook|pr[eé][- ]?(?:refr[aã]o|coro))/.test(s)) return "sec-chorus";
+  if (/^(?:bridge|ponte|puente|tulalay|channel)/.test(s)) return "sec-bridge";
+  return "sec-other";
+}
+
 /**
  * @param {ChartLine[]} lines
  * @returns {string}
@@ -296,7 +305,7 @@ export function linesToHtml(lines) {
       case "empty": return `<div class="ln ln-empty"></div>`;
       case "divider": return `<hr class="ln-divider">`;
       case "header": return `<h3 class="ln ln-header">${esc(l.text)}</h3>`;
-      case "section": return `<div class="ln ln-section"><span>${esc(l.text)}</span></div>`;
+      case "section": return `<div class="ln ln-section"><span class="${sectionPillClass(l.text)}">${esc(l.text)}</span></div>`;
       case "note": return `<div class="ln ln-note">${esc(l.text)}</div>`;
       case "chords": return `<div class="ln ln-chords">${chordHtml(l.chords)}</div>`;
       case "lyrics": return `<div class="ln ln-lyrics">${esc(l.text) || "&nbsp;"}</div>`;

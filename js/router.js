@@ -1,6 +1,7 @@
 // @ts-check
 // Pure URL helpers: every section, song, stage and instrument has its own path.
-//   /songs  /tools  /tools/key-finder  /chords  /chords/<chord>  /theory  /play  /play/piano|guitar|tuner|metronome|drums
+//   /songs  /setlists  /setlists/<id>  /favorites  /shared  /trash
+//   /tools  /tools/key-finder  /chords  /chords/<chord>  /theory  /play  /play/piano|guitar|tuner|metronome
 //   /bank/<drive file id>   a public Song Bank      /set/<drive file id>   a live setlist
 //       /q/<CODE>   a song or setlist from a QR code
 //   /song/<slug>  /song/<slug>/stage  /song/<slug>/play/piano
@@ -54,7 +55,14 @@ export function parsePath(pathname) {
   if (seg[0] === "song" || seg[0] === "s") { slug = seg[1] || ""; seg.splice(0, 2); }
   let view = seg[0] || (slug ? "editor" : "");
   if (view === "library") view = "songs";
-  if (view === "setlists") return { view: "songs", slug, sub: "setlists", stage: false, raw: "" };
+  if (view === "setlists") {
+    return rawSeg[1]
+      ? { view: "setlists", slug: rawSeg[1], sub: "", stage: false, raw: rawSeg[1] }
+      : { view: "songs", slug, sub: "setlists", stage: false, raw: "" };
+  }
+  if (view === "favorites" || view === "shared" || view === "trash") {
+    return { view: "songs", slug, sub: view, stage: false, raw: "" };
+  }
   if (view === "instruments") view = "play";
   if (view === "chart") view = "editor";
   if (view === "tools" && seg[1] === "key-finder") {
@@ -77,13 +85,14 @@ export function parsePath(pathname) {
 }
 
 /**
- * @param {{ view: string, song?: { id: string, title: string }|null, sub?: string, stage?: boolean }} r
+ * @param {{ view: string, song?: { id: string, title: string }|null, sub?: string, slug?: string, stage?: boolean }} r
  */
 export function buildPath(r) {
   const song = r.song;
   if (r.stage) return song ? `/song/${songSlug(song)}/stage` : "/stage";
   if (r.view === "editor") return song ? `/song/${songSlug(song)}` : "/editor";
-  if (r.view === "songs" && r.sub === "setlists") return "/setlists";
+  if (r.view === "setlists") return r.slug || r.sub ? `/setlists/${encodeURIComponent(r.slug || r.sub || "")}` : "/setlists";
+  if (r.view === "songs" && (r.sub === "setlists" || r.sub === "favorites" || r.sub === "shared" || r.sub === "trash")) return `/${r.sub}`;
   if (r.view === "tools") return "/tools";
   if (r.view === "theory") return r.sub === "key-finder" ? "/tools/key-finder" : "/theory";
   if (r.view === "play") return `/play${r.sub ? `/${r.sub}` : ""}`;
@@ -102,5 +111,5 @@ export const PAGE_META = {
   theory: ["Circle of fifths", "Interactive major and minor circle of fifths with key signatures, relative keys, Roman and Nashville chord numerals, and live audio playback."],
   chords: ["Chords", "Look up any chord on guitar, ukulele, bass and piano with playable shapes, slash chords, note names, intervals and downloadable PNG diagrams."],
   bank: ["Song Bank", "Browse a musician or band's public Song Bank, filter by genre, and read chord charts in your preferred key."],
-  play: ["Play", "Interactive virtual piano, guitar/bass/ukulele fretboard, chromatic microphone tuner, metronome and drum beats & pads for practice and rehearsal."]
+  play: ["Play", "Interactive virtual piano, guitar/bass/ukulele fretboard, chromatic microphone tuner, metronome and click tracks for practice and rehearsal."]
 };

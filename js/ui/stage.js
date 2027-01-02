@@ -1,6 +1,7 @@
 // @ts-check
 import "../../css/stage.css";
-import { $, esc, setIcon, paintIcons, fitChart } from "./dom.js";
+import "../../css/lazy-stage-extra.css";
+import { $, esc, icon, setIcon, paintIcons, fitChart } from "./dom.js";
 import { t } from "./i18n.js";
 import { store, app, soundingKey, shapeKey, renderOptions, nudgeTranspose, tick, effectiveCapo } from "./ctx.js";
 import { rhythmTransport } from "../audio.js";
@@ -26,6 +27,13 @@ let pausedUntil = 0;
 let hideTimer;
 /** @type {string} */
 let mode = "chords";
+/** @type {"nashville"|"roman"} */
+let lastNumMode = "nashville";
+let queueOpen = false;
+/** @type {{ source: string, notes: Record<string, string> }} */
+let leaderNotesCache = { source: "", notes: {} };
+/** @type {typeof import("./midi-pedal.js")|null} */
+let midiMod = null;
 
 const stage = () => $("stage");
 const scroller = () => $("stageScroll");
@@ -46,7 +54,22 @@ export function initStage() {
   $("stageKeyUp").addEventListener("click", () => { tick(); nudgeTranspose(store.active(), 1); });
   $("stageFontDown").addEventListener("click", () => font(-4));
   $("stageFontUp").addEventListener("click", () => font(4));
-  $("stageMode").addEventListener("change", (e) => { mode = /** @type {HTMLSelectElement} */ (e.target).value; renderStage(); });
+  $("stageMode").addEventListener("change", (e) => { mode = /** @type {HTMLSelectElement} */ (e.target).value; syncNumToggle(); renderStage(); });
+  document.getElementById("stageNumToggleBtn")?.addEventListener("click", () => toggleNumbers());
+  document.getElementById("stageQueueBtn")?.addEventListener("click", () => toggleQueue());
+  document.getElementById("stageCuesBtn")?.addEventListener("click", () => {
+    const s = store.active();
+    if (s?.clickTrack?.sections?.length && rhythmTransport.mode !== "track" && rhythmTransport.track.id !== s.clickTrack.id) {
+      rhythmTransport.loadTrack(s.clickTrack);
+    }
+    const next = !rhythmTransport.track.voiceCues;
+    rhythmTransport.setVoiceCuesEnabled(next);
+    if (s?.clickTrack && !s.readonly) {
+      store.update(s, /** @type {any} */ ({ clickTrack: { ...s.clickTrack, voiceCues: next } }));
+    }
+    syncStageCuesBtn();
+  });
+  ensureQueueDrawer();
   $("stageScrollBtn").addEventListener("click", () => toggleScroll());
   $("stageSpeed").addEventListener("input", (e) => { store.settings.autoScrollSpeed = Number(/** @type {HTMLInputElement} */ (e.target).value); store.changed("settings"); });
   $("stageMetroBtn").addEventListener("click", () => {
@@ -107,14 +130,17 @@ export function initStage() {
     if (ev.type === "state") {
       const bpmEl = document.getElementById("stageBpm");
       if (bpmEl) bpmEl.textContent = String(rhythmTransport.bpm);
+      syncStageCuesBtn();
       return;
     }
     if (ev.type === "start") {
       $("stageMetroBtn").classList.toggle("on", rhythmTransport.running);
       syncStageClickPill(ev.mode === "track" ? ev : null);
+      syncStageCuesBtn();
     } else if (ev.type === "stop" || ev.type === "done") {
       $("stageMetroBtn").classList.toggle("on", rhythmTransport.running);
       syncStageClickPill(null);
+      syncStageCuesBtn();
     } else if (ev.type === "beat" || ev.type === "section" || ev.type === "countin") {
       pulseStageBeat(ev.beat);
       if (ev.mode === "track") syncStageClickPill(ev);
@@ -142,7 +168,7 @@ function onKey(e) {
   if (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA") return;
   // Space and Enter must still press a focused button or link.
   if ((tag === "BUTTON" || tag === "A") && (e.key === " " || e.key === "Enter")) return;
-  if (e.key === "Escape") { e.preventDefault(); closeStage(); }
+  if (e.key === "Escape") { e.preventDefault(); if (queueOpen) closeQueue(); else closeStage(); }
   else if (e.key === " ") { e.preventDefault(); toggleScroll(); }
   else if (e.key === "ArrowRight") { if (store.currentSetlist() || (!store.active()?.readonly && store.songs.length > 1)) { e.preventDefault(); stepSetlist(1); } }
   else if (e.key === "ArrowLeft") { if (store.currentSetlist() || (!store.active()?.readonly && store.songs.length > 1)) { e.preventDefault(); stepSetlist(-1); } }
@@ -264,6 +290,7 @@ export function openStage() {
   open = true;
   mode = store.settings.viewMode;
   /** @type {HTMLSelectElement} */ ($("stageMode")).value = mode;
+  syncNumToggle();
   /** @type {HTMLInputElement} */ ($("stageSpeed")).value = String(store.settings.autoScrollSpeed);
   stage().dataset.theme = store.settings.presTheme;
   stage().style.setProperty("--stage-font", `${store.settings.presentationFontSize}px`);
@@ -271,21 +298,44 @@ export function openStage() {
   stage().classList.remove("chrome-hidden");
   document.body.classList.add("stage-open");
   scroller().scrollTop = 0;
+  if (s.clickTrack?.sections?.length && !rhythmTransport.running) rhythmTransport.loadTrack(s.clickTrack);
   if (s.bpm && !rhythmTransport.running) rhythmTransport.setBpm(s.bpm);
   renderStage();
   paintIcons(stage());
   syncFullscreen();
   $("stageMetroBtn").classList.toggle("on", rhythmTransport.running);
+  syncStageCuesBtn();
   rhythmTransport.acquireWakeLock("stage");
   scroller().focus({ preventScroll: true });
   if (store.currentSetlist()?.set?.source) import("./liveset.js").then((m) => m.checkActiveLiveSet({ prompt: true })).catch(() => {});
+  const midiMap = store.settings.midiMap;
+  if (midiMap && Object.keys(midiMap).length) {
+    import("./midi-pedal.js").then((m) => {
+      midiMod = m;
+      if (!open) return;
+      m.initMidiListener({
+        nextSong: () => stepSetlist(1),
+        prevSong: () => stepSetlist(-1),
+        toggleScroll: () => toggleScroll(),
+        toggleMetro: () => {
+          if (rhythmTransport.mode === "track") rhythmTransport.stop();
+          else rhythmTransport.toggle("click");
+        },
+        pageDown: () => page(1),
+        pageUp: () => page(-1),
+        toggleNumbers: () => toggleNumbers()
+      });
+    }).catch(() => {});
+  }
   stageListener?.(true);
 }
 
 export function closeStage() {
   if (!open) return;
   open = false;
+  closeQueue();
   stopScroll();
+  midiMod?.disposeMidiListener();
   stage().hidden = true;
   document.body.classList.remove("stage-open");
   if (fsElement()) toggleFullscreen();
@@ -327,6 +377,17 @@ function renderStage() {
     /** @type {HTMLButtonElement} */ ($("stagePrev")).disabled = idx <= 0;
     /** @type {HTMLButtonElement} */ ($("stageNext")).disabled = idx >= store.songs.length - 1;
   }
+  const qBtn = document.getElementById("stageQueueBtn");
+  const qLbl = document.getElementById("stageQueueLabel");
+  if (qBtn) {
+    const showQ = Boolean(cur && cur.songs.length > 0);
+    qBtn.hidden = !showQ;
+    if (showQ && cur && qLbl) qLbl.textContent = t("stageQueueCount", "Setlist {i}/{n}", { i: cur.index + 1, n: cur.songs.length });
+    if (!showQ && queueOpen) closeQueue();
+    else if (queueOpen) renderQueueList();
+  }
+  syncNumToggle();
+  syncStageCuesBtn();
   measureChrome();
   const lines = s.body.trim() ? buildLines(s.body, renderOptions(s, /** @type {any} */ (mode))) : [];
   $("stageChart").innerHTML = lines.length
@@ -385,3 +446,127 @@ function stopScroll() {
   $("stageScrollBtn").classList.remove("on");
   wake();
 }
+
+function syncNumToggle() {
+  if (mode === "nashville" || mode === "roman") lastNumMode = mode;
+  const btn = document.getElementById("stageNumToggleBtn");
+  if (!btn) return;
+  const isNum = mode === "nashville" || mode === "roman";
+  btn.classList.toggle("on", isNum);
+  btn.setAttribute("aria-pressed", String(isNum));
+}
+
+function toggleNumbers() {
+  mode = mode === "nashville" || mode === "roman" ? "chords" : lastNumMode;
+  /** @type {HTMLSelectElement} */ ($("stageMode")).value = mode;
+  syncNumToggle();
+  renderStage();
+}
+
+function syncStageCuesBtn() {
+  const btn = document.getElementById("stageCuesBtn");
+  if (!btn) return;
+  const s = store.active();
+  const hasTrack = Boolean(s?.clickTrack?.sections?.length) || rhythmTransport.mode === "track";
+  btn.hidden = !hasTrack;
+  if (!hasTrack) return;
+  const on = rhythmTransport.mode === "track"
+    ? Boolean(rhythmTransport.track.voiceCues)
+    : (s?.clickTrack ? s.clickTrack.voiceCues !== false : Boolean(rhythmTransport.track.voiceCues));
+  btn.classList.toggle("on", on);
+  btn.setAttribute("aria-pressed", String(on));
+}
+
+function ensureQueueDrawer() {
+  if (document.getElementById("stageQueueDrawer")) return;
+  const backdrop = document.createElement("div");
+  backdrop.id = "stageQueueBackdrop";
+  backdrop.className = "stage-queue-backdrop";
+  backdrop.hidden = true;
+  backdrop.addEventListener("click", closeQueue);
+
+  const drawer = document.createElement("aside");
+  drawer.id = "stageQueueDrawer";
+  drawer.className = "stage-queue-drawer";
+  drawer.setAttribute("role", "dialog");
+  drawer.setAttribute("aria-label", t("stageQueue", "Setlist queue"));
+  drawer.hidden = true;
+  drawer.innerHTML = `<div class="stage-queue-head"><h3 id="stageQueueTitle"></h3><button class="icon-btn" id="stageQueueClose" type="button" aria-label="${esc(t("close", "Close"))}">${icon("x")}</button></div><div class="stage-queue-list" id="stageQueueList"></div>`;
+  drawer.querySelector("#stageQueueClose")?.addEventListener("click", closeQueue);
+  drawer.querySelector("#stageQueueList")?.addEventListener("click", (e) => {
+    const item = /** @type {HTMLElement|null} */ (/** @type {HTMLElement} */ (e.target).closest("[data-q-idx]"));
+    if (!item) return;
+    const cur = store.currentSetlist();
+    if (!cur) return;
+    store.playSetlist(cur.set.id, Number(item.dataset.qIdx));
+    closeQueue();
+  });
+  stage().append(backdrop, drawer);
+}
+
+/** @param {string} sourceId */
+function loadLeaderNotes(sourceId) {
+  if (!sourceId || leaderNotesCache.source === sourceId) return;
+  import("./liveset.js").then((m) => {
+    const fn = /** @type {any} */ (m).getLeaderNotes;
+    const notes = typeof fn === "function" ? fn(sourceId) || {} : {};
+    leaderNotesCache = { source: sourceId, notes };
+    if (queueOpen) renderQueueList();
+  }).catch(() => {});
+}
+
+function renderQueueList() {
+  const cur = store.currentSetlist();
+  const list = document.getElementById("stageQueueList");
+  const titleEl = document.getElementById("stageQueueTitle");
+  if (!cur || !list) { closeQueue(); return; }
+  if (titleEl) titleEl.textContent = cur.set.title || t("stageQueue", "Setlist queue");
+  const sourceId = cur.set.source || "";
+  if (sourceId) loadLeaderNotes(sourceId);
+  const leaderNotes = sourceId && leaderNotesCache.source === sourceId ? leaderNotesCache.notes : {};
+  const slots = store.setlistSlots(cur.set);
+  list.innerHTML = slots.map(({ song, item }, i) => {
+    const active = i === cur.index;
+    const leaderNote = leaderNotes[song.id] || "";
+    const personalNote = item.note || "";
+    const hasNote = Boolean(personalNote || leaderNote);
+    const sub = personalNote || leaderNote || song.artist || "";
+    const key = pretty(keyShort(soundingKey(song, item)));
+    return `<button type="button" class="stage-queue-item${active ? " active" : ""}" data-q-idx="${i}"${active ? ' aria-current="true"' : ""}>` +
+      `<span class="stage-queue-num">${i + 1}</span>` +
+      `<span class="stage-queue-info"><strong>${esc(song.title)}</strong>${sub ? `<small>${esc(sub)}</small>` : ""}</span>` +
+      `${hasNote ? `<span class="stage-queue-note-dot" title="${esc(t("stageQueueNote", "Has note"))}"></span>` : ""}` +
+      `<span class="stage-queue-key">${esc(key)}</span>` +
+      `</button>`;
+  }).join("");
+}
+
+function openQueue() {
+  if (!store.currentSetlist()) return;
+  ensureQueueDrawer();
+  renderQueueList();
+  queueOpen = true;
+  const backdrop = document.getElementById("stageQueueBackdrop");
+  const drawer = document.getElementById("stageQueueDrawer");
+  if (backdrop) backdrop.hidden = false;
+  if (drawer) {
+    drawer.hidden = false;
+    requestAnimationFrame(() => drawer.classList.add("open"));
+  }
+  document.getElementById("stageQueueBtn")?.setAttribute("aria-expanded", "true");
+}
+
+function closeQueue() {
+  if (!queueOpen) return;
+  queueOpen = false;
+  const backdrop = document.getElementById("stageQueueBackdrop");
+  const drawer = document.getElementById("stageQueueDrawer");
+  if (backdrop) backdrop.hidden = true;
+  if (drawer) {
+    drawer.classList.remove("open");
+    drawer.hidden = true;
+  }
+  document.getElementById("stageQueueBtn")?.setAttribute("aria-expanded", "false");
+}
+
+function toggleQueue() { queueOpen ? closeQueue() : openQueue(); }

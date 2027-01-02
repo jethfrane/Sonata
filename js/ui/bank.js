@@ -91,7 +91,7 @@ export function openBankManager() {
             ${"share" in navigator ? `<button class="btn" type="button" id="bankShareNative">${icon("share")}${esc(t("shareNative", "Share…"))}</button>` : ""}
             <button class="btn" type="button" id="bankOpen">${icon("present")}${esc(t("bankView", "View page"))}</button>
             <button class="btn" type="button" id="bankPublish">${icon("refresh")}${esc(t("bankUpdate", "Update now"))}</button></div>`
-          : `<p class="card-text">${esc(t("bankIntro", "Share the songs you know or offer. Anyone can scan your QR, browse your songs, read a chart in their key. It is view-only: people ask for songs at your gig or in your live chat. Your Song Bank is one file in your own Google Drive; Sonata keeps no copy."))}</p>
+          : `<p class="card-text">${esc(t("bankIntro", "Share the songs you know or offer. Anyone can scan your QR, browse your songs, and read a chart in their key. It is view-only: people ask for songs at your gig or in your live chat. Your Song Bank is one file in your own Google Drive; Sonata keeps no copy."))}</p>
             <button class="btn primary wide" type="button" id="bankPublish">${icon("share")}${esc(t("bankPublishBtn", "Publish my Song Bank ({n})", { n }))}</button>`}
         </div>
       </div>
@@ -110,7 +110,7 @@ export function openBankManager() {
           <label class="field"><span>${esc(t("bankAccent", "Accent color"))}</span><span class="accent-row"><input class="color-input" type="color" id="beAccent" value="${esc(p.theme.accent || "#0D6B5F")}" aria-label="${esc(t("bankAccent", "Accent color"))}">${p.theme.accent ? `<button class="btn small ghost" type="button" id="beAccentReset">${esc(t("reset", "Reset"))}</button>` : `<small class="muted">${esc(t("accentDefault", "Default"))}</small>`}</span></label>
           <label class="field"><span>${esc(t("bankFont", "Font"))}</span><select class="select" id="beFont">${FONTS.map((f) => `<option value="${f}"${p.theme.font === f ? " selected" : ""}>${esc(t("font_" + f, FONT_NAMES[f]))}</option>`).join("")}</select></label>
         </div>
-        <div class="be-photo"><label class="btn small">${icon("image")}${esc(p.theme.cover ? t("changeCover", "Change cover") : t("addCover", "Add cover picture"))}<input type="file" id="beCover" accept="image/*" hidden></label>
+        <div class="be-photo"><label class="btn small">${icon("image")}${esc(p.theme.cover ? t("changeCover", "Change cover") : t("addCover", "Add cover picture"))}<input type="file" id="beCover" accept="image/*" class="sr-only"></label>
           ${p.theme.cover ? `<button class="btn small ghost" type="button" id="beCoverDel">${esc(t("remove", "Remove"))}</button>` : ""}</div>
 
         <h3 class="group-title">${esc(t("bankGigs", "Upcoming gigs"))} <span class="muted">${p.gigs.length}/6</span></h3>
@@ -232,6 +232,26 @@ function gigsHtml(gigs) {
     }).join("")}</ul></section>`;
 }
 
+/** Render only the filtered song list inside `#bankResults` so `#bankSearch` keeps focus & IME composition. */
+function renderBankResults() {
+  const host = $("bankBody");
+  const d = view.data;
+  if (!d) return;
+  const results = host.querySelector("#bankResults");
+  if (!results) return;
+  const list = searchBank(d.songs, view.q, { genre: view.genre });
+  results.innerHTML = list.map((s) => {
+    const inner = `<span class="key-badge">${esc(s.k || "–")}</span><span class="row-text"><span class="row-title">${esc(s.t)}</span><span class="row-sub">${esc([s.a, s.g].filter(Boolean).join(" · "))}</span></span>`;
+    return `<div class="row" data-sid="${esc(s.id)}">${s.b ? `<button type="button" class="row-main" data-bk="view" aria-label="${esc(t("openChart", "Open chart: {t}", { t: s.t }))}">${inner}<span class="row-go" aria-hidden="true">${icon("chevronRight")}</span></button>` : `<div class="row-main static">${inner}</div>`}</div>`;
+  }).join("") || `<p class="muted bank-none">${esc(t("noMatches", "No matches for \"{q}\"", { q: view.q || view.genre }))}</p>`;
+  host.querySelectorAll(".bank-genres [data-genre]").forEach((btn) => {
+    const g = /** @type {HTMLElement} */ (btn).dataset.genre || "";
+    const active = view.genre === g;
+    btn.classList.toggle("on", active);
+    btn.setAttribute("aria-pressed", String(active));
+  });
+}
+
 /** @param {boolean} [loading] */
 function renderBank(loading = false) {
   const host = $("bankBody");
@@ -244,8 +264,9 @@ function renderBank(loading = false) {
     paintIcons(host);
     return;
   }
+  // Move live-region announcements off the outer shell so typing in #bankSearch never churns aria-live.
+  host.removeAttribute("aria-live");
   const gl = genres(d.songs);
-  const list = searchBank(d.songs, view.q, { genre: view.genre });
   const gigs = upcomingGigs(d.gigs || [], today());
   const hasCharts = d.songs.some((s) => Boolean(s.b));
   host.innerHTML = `
@@ -260,14 +281,12 @@ function renderBank(loading = false) {
     ${gigs.length ? gigsHtml(gigs) : ""}
     <label class="search bank-search"><span data-icon="search"></span><input type="search" id="bankSearch" value="${esc(view.q)}" placeholder="${esc(t("bankSearchPh", "Search songs or artists"))}" aria-label="${esc(t("search", "Search"))}" autocomplete="off" enterkeyhint="search"></label>
     ${gl.length ? `<div class="chip-row bank-genres" role="group" aria-label="${esc(t("genre", "Genre"))}"><button type="button" class="chip${view.genre ? "" : " on"}" data-genre="" aria-pressed="${!view.genre}">${esc(t("filterAll", "All"))}</button>${gl.map((g) => `<button type="button" class="chip${view.genre === g ? " on" : ""}" data-genre="${esc(g)}" aria-pressed="${view.genre === g}">${esc(g)}</button>`).join("")}</div>` : ""}
-    <div class="library-list bank-list">${list.map((s) => {
-      const inner = `<span class="key-badge">${esc(s.k || "–")}</span><span class="row-text"><span class="row-title">${esc(s.t)}</span><span class="row-sub">${esc([s.a, s.g].filter(Boolean).join(" · "))}</span></span>`;
-      return `<div class="row" data-sid="${esc(s.id)}">${s.b ? `<button type="button" class="row-main" data-bk="view" aria-label="${esc(t("openChart", "Open chart: {t}", { t: s.t }))}">${inner}<span class="row-go" aria-hidden="true">${icon("chevron")}</span></button>` : `<div class="row-main static">${inner}</div>`}</div>`;
-    }).join("") || `<p class="muted bank-none">${esc(t("noMatches", "No matches for \"{q}\"", { q: view.q || view.genre }))}</p>`}</div>
+    <div class="library-list bank-list" id="bankResults"></div>
     <p class="bank-foot">${esc(t("bankFoot", "Made with Sonata. This page is view-only; Sonata keeps no copy of it."))} <a href="/songs">${esc(t("bankMakeOwn", "Make your own Song Bank"))}</a></p>`;
   paintIcons(host);
+  renderBankResults();
   const input = /** @type {HTMLInputElement|null} */ (host.querySelector("#bankSearch"));
-  input?.addEventListener("input", () => { view.q = input.value; const pos = input.selectionStart; renderBank(); const again = /** @type {HTMLInputElement} */ ($("bankSearch")); again.focus(); again.setSelectionRange(pos, pos); });
+  input?.addEventListener("input", () => { view.q = input.value; renderBankResults(); });
 }
 
 /** @param {string} id */
@@ -279,7 +298,7 @@ export function initBank() {
     const el = /** @type {HTMLElement} */ (e.target);
     const b = /** @type {HTMLElement|null} */ (el.closest("button"));
     if (!b) return;
-    if (b.dataset.genre !== undefined) { view.genre = b.dataset.genre; renderBank(); return; }
+    if (b.dataset.genre !== undefined) { view.genre = b.dataset.genre; renderBankResults(); return; }
     const act = b.dataset.bk;
     const sid = b.closest("[data-sid]")?.getAttribute("data-sid") || "";
     const s = songById(sid);

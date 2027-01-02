@@ -12,6 +12,8 @@ import { addDemoSong } from "./editor.js";
 let filter = "all";
 let setTagFilter = "";
 let statusFilter = "";
+let keyFilter = "";
+let bpmFilter = "";
 let query = "";
 /** Wide screens show the tapped song's chart beside the list (phones open it). */
 const wide = matchMedia("(min-width: 900px)");
@@ -41,7 +43,29 @@ function songSearchText(s) {
   return text;
 }
 const ctxMenu = () => import("./contextmenu.js");
-const menuDeps = () => ({ openShare, openSetlistEditor, printSetlist, openSetlistsFilter });
+const detailMod = () => import("./setlist-detail.js");
+const menuDeps = () => ({
+  openShare,
+  openSetlistEditor,
+  openSetlistDetail: (/** @type {string} */ id) => detailMod().then((m) => m.openSetlistDetail(id)),
+  printSetlist,
+  openSetlistsFilter
+});
+
+/** Sync URL and nav highlight when switching library filters. @param {string} f @param {boolean} [push] */
+function syncFilterUrl(f, push = false) {
+  const path = f === "setlists" ? "/setlists" : f === "favorites" ? "/favorites" : f === "shared" ? "/shared" : f === "trash" ? "/trash" : "/songs";
+  if (push && app.view === "songs" && location.pathname !== path) history.pushState(null, "", path);
+  if (app.view === "songs") {
+    const navView = f === "setlists" ? "setlists" : "songs";
+    document.querySelectorAll("button[data-view]").forEach((b) => {
+      const el = /** @type {HTMLElement} */ (b);
+      const on = el.dataset.view === navView;
+      el.classList.toggle("active", on);
+      if (on) el.setAttribute("aria-current", "page"); else el.removeAttribute("aria-current");
+    });
+  }
+}
 
 export function initLibrary() {
   const search = /** @type {HTMLInputElement} */ ($("librarySearch"));
@@ -58,7 +82,10 @@ export function initLibrary() {
     peekId = "";
     setTagFilter = "";
     statusFilter = "";
+    keyFilter = "";
+    bpmFilter = "";
     filter = /** @type {any} */ (b.dataset.filter);
+    syncFilterUrl(filter, true);
     renderLibrary();
   }));
   $("librarySort").addEventListener("change", () => {
@@ -74,6 +101,12 @@ export function initLibrary() {
   } catch { /* ignore */ }
   $("newSongBtn").addEventListener("click", () => { newSong(); });
   $("newSetlistBtn").addEventListener("click", () => openSetlistEditor());
+  const fab = document.createElement("button");
+  fab.type = "button";
+  fab.id = "mobFab";
+  fab.className = "mob-fab";
+  fab.addEventListener("click", () => (filter === "setlists" ? openSetlistEditor() : newSong()));
+  $("view-songs")?.appendChild(fab);
   const popMenu = async (/** @type {string} */ id, /** @type {any[]} */ items) => {
     const r = $(id).getBoundingClientRect();
     (await ctxMenu()).openContextMenu({ x: r.right, y: r.bottom + 4, items });
@@ -84,11 +117,21 @@ export function initLibrary() {
     { label: t("newSetlist", "New setlist"), icon: "list", onSelect: () => openSetlistEditor() }
   ]));
   $("songsMoreBtn")?.addEventListener("click", () => popMenu("songsMoreBtn", [
-    { label: t("filterBank", "Song Bank"), icon: "bank", onSelect: () => setLibraryFilter("bank") },
-    { label: store.trash.length ? `${t("filterTrash", "Trash")} (${store.trash.length})` : t("filterTrash", "Trash"), icon: "trash", onSelect: () => setLibraryFilter("trash") }
+    { label: t("filterBank", "Song Bank"), icon: "bank", onSelect: () => { setLibraryFilter("bank"); syncFilterUrl("bank", true); } },
+    { label: store.trash.length ? `${t("filterTrash", "Trash")} (${store.trash.length})` : t("filterTrash", "Trash"), icon: "trash", onSelect: () => { setLibraryFilter("trash"); syncFilterUrl("trash", true); } }
   ]));
   $("libraryList").addEventListener("click", onListClick);
   $("libraryList").addEventListener("contextmenu", onListContextMenu);
+  $("libraryList").addEventListener("keydown", (e) => {
+    if (e.key !== "Enter") return;
+    const row = /** @type {HTMLElement|null} */ (/** @type {HTMLElement} */ (e.target).closest(".row[data-id]:not(.set-row):not(.trash-row)"));
+    if (!row || !/** @type {HTMLElement} */ (e.target).closest('[data-act="open"]')) return;
+    e.preventDefault();
+    peekId = "";
+    store.exitSetlist();
+    store.open(row.getAttribute("data-id") || "");
+    app.show("editor");
+  });
   $("libraryList").addEventListener("dblclick", (e) => {
     const row = /** @type {HTMLElement} */ (e.target).closest("[data-id]");
     if (!row || !wide.matches || !/** @type {HTMLElement} */ (e.target).closest('[data-act="open"]')) return;
@@ -150,6 +193,8 @@ export function setLibraryFilter(f) {
   peekId = "";
   setTagFilter = "";
   statusFilter = "";
+  keyFilter = "";
+  bpmFilter = "";
   if (app.view === "songs") renderLibrary();
 }
 
@@ -159,6 +204,7 @@ export function openSetlistsFilter() {
   filter = "setlists";
   page = 1;
   showAllRows = false;
+  syncFilterUrl("setlists", true);
   renderLibrary();
 }
 
@@ -309,9 +355,9 @@ async function onListClick(e) {
     try { await (await import("./liveset.js")).refreshSharedSong(id); } finally { btn.removeAttribute("aria-busy"); renderLibrary(); }
   }
   else if (act === "more") (await ctxMenu()).songMenu(id, menuDeps());
-  else if (act === "set-open") { if (store.playSetlist(id)) app.show("editor"); else openSetlistEditor(id); }
+  else if (act === "set-open") { if (store.playSetlist(id)) app.show("editor"); else (await detailMod()).openSetlistDetail(id); }
   else if (act === "set-play") { if (store.playSetlist(id)) app.openStage(); else openSetlistEditor(id); }
-  else if (act === "set-edit") openSetlistEditor(id);
+  else if (act === "set-edit") (await detailMod()).openSetlistDetail(id);
   else if (act === "set-share") openShare(id);
   else if (act === "set-fav") toggleSetlistFavorite(id);
   else if (act === "set-more") (await ctxMenu()).setlistMenu(id, menuDeps());
@@ -324,12 +370,12 @@ async function onListClick(e) {
   else if (act === "tour") startTour();
   else if (act === "tools") app.show("tools");
   else if (act === "create-set") openSetlistEditor();
-  else if (act === "all") { filter = "all"; page = 1; showAllRows = false; renderLibrary(); }
+  else if (act === "all") { filter = "all"; page = 1; showAllRows = false; syncFilterUrl("all", true); renderLibrary(); }
   else if (act === "bank") openBankManager();
   else if (act === "check-conflicts") openConflictsSheet();
   else if (act === "more-rows") { showAllRows = true; renderLibrary(); }
   else if (act === "paged-rows") { showAllRows = false; page = 1; renderLibrary(); }
-  else if (act === "clear") { query = ""; setTagFilter = ""; statusFilter = ""; page = 1; showAllRows = false; /** @type {HTMLInputElement} */ ($("librarySearch")).value = ""; renderLibrary(); }
+  else if (act === "clear") { query = ""; setTagFilter = ""; statusFilter = ""; keyFilter = ""; bpmFilter = ""; page = 1; showAllRows = false; /** @type {HTMLInputElement} */ ($("librarySearch")).value = ""; renderLibrary(); }
   else if (act === "drive-signin") { const d = await app.loadDrive(); d?.signIn(); }
   else if (act === "dismiss-nudge") { try { sessionStorage.setItem("sonata_nudge", "1"); } catch {} renderLibrary(); }
 }
@@ -358,18 +404,6 @@ function sortSongs(sort) {
   if (sort === "title") by((s) => s.title);
   else if (sort === "artist") by((s) => s.artist || "\uffff");
   else if (sort === "key") list.sort((a, b) => soundingKey(a).tonic - soundingKey(b).tonic || a.title.localeCompare(b.title));
-  else if (sort === "oldest") list.sort((a, b) => ts(a) - ts(b));
-  else list.sort((a, b) => ts(b) - ts(a));
-  return list;
-}
-
-/** @param {"title"|"recent"|"artist"|"key"|"oldest"} sort @param {import("../core/store.js").Setlist[]} sets */
-function sortSetlists(sort, sets) {
-  const list = sets.slice();
-  const ts = (/** @type {any} */ s) => Date.parse(s.updatedAt || s.date) || 0;
-  if (sort === "title") list.sort((a, b) => a.title.localeCompare(b.title, undefined, { sensitivity: "base", numeric: true }));
-  else if (sort === "artist") list.sort((a, b) => (a.tags?.[0] || "\uffff").localeCompare(b.tags?.[0] || "\uffff", undefined, { sensitivity: "base" }) || a.title.localeCompare(b.title));
-  else if (sort === "key") list.sort((a, b) => b.items.length - a.items.length || a.title.localeCompare(b.title));
   else if (sort === "oldest") list.sort((a, b) => ts(a) - ts(b));
   else list.sort((a, b) => ts(b) - ts(a));
   return list;
@@ -415,39 +449,6 @@ function pagerHtml(pg) {
   </nav>`;
 }
 
-/** @param {import("../core/store.js").Setlist} s @param {string} lang */
-function setlistRowHtml(s, lang) {
-  const songs = store.setlistSongs(s);
-  const preview = songs.slice(0, 4).map((x) => x.title).join(" · ");
-  const badges = [
-    s.liveId ? `<span class="meta-pill pill-live">${esc(t("liveOnDrive", "Live on Drive"))}</span>` : "",
-    s.source ? `<span class="meta-pill pill-shared">${esc(t("statusShared", "Shared"))}</span>` : "",
-    ...(s.tags || []).map((tg) => `<span class="meta-pill pill-tag">${esc(tg)}</span>`)
-  ].filter(Boolean).join("");
-  const updated = relativeTime(s.updatedAt || s.date, lang);
-  const sub = [
-    t(songs.length === 1 ? "songCount1" : "songsInSet", songs.length === 1 ? "1 song" : "{n} songs", { n: songs.length }),
-    updated ? t("updatedWhen", "Updated {when}", { when: updated }) : "",
-    preview
-  ].filter(Boolean).map(esc).join(" · ");
-  return `<div class="row set-row${store.setlist.id === s.id ? " active" : ""}" data-id="${esc(s.id)}">
-    <button type="button" class="row-main" data-act="set-open">
-      <span class="row-icon">${icon(s.liveId || s.source ? "gdrive" : "list")}</span>
-      <span class="row-text">
-        <span class="row-title-line"><span class="row-title">${esc(s.title)}</span>${badges ? `<span class="row-badges">${badges}</span>` : ""}</span>
-        <span class="row-sub">${sub}</span>
-      </span>
-    </button>
-    <div class="row-hover-acts">
-      <button type="button" class="icon-btn small" data-act="set-edit" aria-label="${esc(t("edit", "Edit"))}" title="${esc(t("edit", "Edit"))}">${icon("edit")}</button>
-      <button type="button" class="icon-btn small" data-act="set-share" aria-label="${esc(t("share", "Share"))}" title="${esc(t("share", "Share"))}">${icon("share")}</button>
-    </div>
-    <button type="button" class="icon-btn fav${s.isFavorite ? " on" : ""}" data-act="set-fav" aria-pressed="${Boolean(s.isFavorite)}" aria-label="${esc(t("favorite", "Favorite"))}">${icon(s.isFavorite ? "star-fill" : "star")}</button>
-    <button type="button" class="icon-btn" data-act="set-play" aria-label="${esc(t("playSet", "Play"))}" title="${esc(t("playSet", "Play"))}">${icon("present")}</button>
-    <button type="button" class="icon-btn" data-act="set-more" aria-label="${esc(t("moreActions", "More actions"))}">${icon("more")}</button>
-  </div>`;
-}
-
 /** @param {string} title @param {string} text @param {string} actions @param {string} [ic] */
 const empty = (title, text, actions, ic = "music") => {
   const art = ic.startsWith("spot:")
@@ -468,10 +469,24 @@ export function renderLibrary() {
   const heading = $("songsHeading");
   if (heading) {
     heading.textContent = filter === "setlists" ? t("navSetlists", "Setlists")
+      : filter === "favorites" ? t("filterFavorites", "Favorites")
       : filter === "shared" ? t("filterShared", "Shared")
       : filter === "bank" ? t("songBank", "Song Bank")
       : filter === "trash" ? t("filterTrash", "Trash")
       : t("songsTitle", "Songs");
+  }
+  const sortEl = /** @type {HTMLSelectElement} */ ($("librarySort"));
+  const optA = sortEl.querySelector('option[value="artist"]');
+  const optK = sortEl.querySelector('option[value="key"]');
+  if (optA) optA.textContent = filter === "setlists" ? t("sortTag", "Tag") : t("sortArtist", "Artist");
+  if (optK) optK.textContent = filter === "setlists" ? t("sortSongs", "Songs") : t("sortKey", "Key");
+  const fab = document.getElementById("mobFab");
+  if (fab) {
+    const showFab = filter === "all" || filter === "setlists";
+    fab.hidden = !showFab;
+    const lbl = filter === "setlists" ? t("fabSetlist", "Setlist") : t("fabSong", "Song");
+    fab.setAttribute("aria-label", filter === "setlists" ? t("newSetlist", "New setlist") : t("newSong", "New song"));
+    fab.innerHTML = `${icon("plus")}<span>${esc(lbl)}</span>`;
   }
   const sharedCount = document.getElementById("sharedCount");
   const nShared = store.songs.filter((s) => s.sharedWithMe || s.origin).length;
@@ -489,6 +504,7 @@ export function renderLibrary() {
 
   $("songPeek").hidden = true;
   $("libraryList").closest(".songs-split")?.classList.remove("with-peek");
+  if (filter !== "setlists") document.getElementById("slUpcomingHost")?.remove();
 
   if (filter === "trash") {
     import("./trash.js").then((m) => { if (filter === "trash") m.renderTrashList(list, { query, page, showAll: showAllRows }); });
@@ -496,31 +512,9 @@ export function renderLibrary() {
   }
 
   if (filter === "setlists") {
-    if (!store.setlists.length) {
-      list.innerHTML = empty(t("emptySetlistsTitle", "No setlists yet"), t("emptySetlistsText", "Group songs for a gig, a rehearsal or a service, then play them in order on stage."), `<button class="btn primary" type="button" data-act="create-set">${icon("plus")}${esc(t("createSetlist", "Create a setlist"))}</button>`, "spot:setlists");
-      return;
-    }
-    const allTags = [...new Set(store.setlists.flatMap((s) => s.tags || []))];
-    const hasFavSets = store.setlists.some((s) => s.isFavorite);
-    const tagBar = (allTags.length || hasFavSets)
-      ? `<div class="set-filter-bar" role="group" aria-label="${esc(t("filterByTag", "Filter setlists"))}">
-          <button type="button" class="chip small${!setTagFilter ? " on" : ""}" data-set-tag-filter="">${esc(t("filterAll", "All"))}</button>
-          ${hasFavSets ? `<button type="button" class="chip small${setTagFilter === "__fav" ? " on" : ""}" data-set-tag-filter="__fav">${esc(t("filterFavorites", "Favorites"))}</button>` : ""}
-          ${allTags.map((tg) => `<button type="button" class="chip small${setTagFilter === tg ? " on" : ""}" data-set-tag-filter="${esc(tg)}">${esc(tg)}</button>`).join("")}
-        </div>`
-      : "";
-    let sets = sortSetlists(sort, store.setlists);
-    if (setTagFilter === "__fav") sets = sets.filter((s) => s.isFavorite);
-    else if (setTagFilter) sets = sets.filter((s) => (s.tags || []).some((tg) => tg.toLowerCase() === setTagFilter.toLowerCase()));
-    if (q) sets = sets.filter((s) => fold(`${s.title} ${s.description} ${(s.tags || []).join(" ")} ${store.setlistSongs(s).map((x) => x.title).join(" ")}`).includes(q));
-
-    if (!sets.length) {
-      list.innerHTML = tagBar + empty(t("noMatches", "No matches for \"{q}\"", { q: query || setTagFilter }), "", `<button class="btn" type="button" data-act="clear">${esc(t("clearSearch", "Clear search"))}</button>`, "search");
-      return;
-    }
-    const pg = paginate(sets);
-    list.innerHTML = tagBar + pg.slice.map((s) => setlistRowHtml(s, lang)).join("") + pagerHtml(pg);
-    paintIcons(list);
+    detailMod().then((m) => {
+      if (filter === "setlists") m.renderSetlistsList(list, { query, setTagFilter, sort, paginate, pagerHtml, emptyHtml: empty });
+    });
     return;
   }
 
@@ -529,10 +523,11 @@ export function renderLibrary() {
   let favSetlists = [];
   if (filter === "favorites") {
     songs = songs.filter((s) => s.isFavorite);
-    favSetlists = sortSetlists(sort, store.setlists.filter((s) => s.isFavorite && (!q || fold(`${s.title} ${(s.tags || []).join(" ")}`).includes(q))));
+    favSetlists = store.setlists.filter((s) => s.isFavorite && (!q || fold(`${s.title} ${(s.tags || []).join(" ")}`).includes(q)));
   }
   if (filter === "shared") songs = songs.filter((s) => s.sharedWithMe || s.origin);
   if (filter === "bank") songs = songs.filter((s) => s.inBank);
+  const hasFilterableSongs = songs.length > 0;
   const draftCount = songs.filter((s) => s.status === "draft").length;
   const finalCount = songs.filter((s) => s.status === "final").length;
   let dupGroups = 0;
@@ -555,9 +550,13 @@ export function renderLibrary() {
       </div>`
     : "";
   if (statusFilter) songs = songs.filter((s) => s.status === statusFilter);
+  if (keyFilter !== "") songs = songs.filter((s) => soundingKey(s).tonic === Number(keyFilter));
+  if (bpmFilter === "slow") songs = songs.filter((s) => Boolean(s.bpm) && Number(s.bpm) < 80);
+  else if (bpmFilter === "mid") songs = songs.filter((s) => Number(s.bpm) >= 80 && Number(s.bpm) <= 115);
+  else if (bpmFilter === "fast") songs = songs.filter((s) => Number(s.bpm) >= 116);
   if (q) songs = songs.filter((s) => songSearchText(s).includes(q));
 
-  if (!store.songs.length && !(filter === "favorites" && favSetlists.length)) {
+  if (filter === "all" && !store.songs.length) {
     const choice = (/** @type {string} */ act, /** @type {string} */ ic, /** @type {[string, string]} */ title, /** @type {[string, string]} */ sub) =>
       `<button type="button" class="welcome-choice" data-act="${act}">${icon(ic)}<span><b>${esc(t(title[0], title[1]))}</b><small>${esc(t(sub[0], sub[1]))}</small></span></button>`;
     list.innerHTML = `<div class="welcome">
@@ -576,14 +575,29 @@ export function renderLibrary() {
     return;
   }
 
+  const filterHostHtml = (hasFilterableSongs || keyFilter !== "" || bpmFilter !== "") ? '<div id="libFilterHost"></div>' : "";
+  const mountFilterChips = () => {
+    if (!filterHostHtml) return;
+    detailMod().then((m) => {
+      const host = document.getElementById("libFilterHost");
+      if (!host) return;
+      m.renderSongFilterChips(host, {
+        keyFilter,
+        bpmFilter,
+        onChange: (next) => { keyFilter = next.keyFilter; bpmFilter = next.bpmFilter; page = 1; showAllRows = false; renderLibrary(); }
+      });
+    });
+  };
   const sharedBanner = filter === "shared" ? `<div class="shared-banner">${icon("share")}<span>${esc(t("sharedHint", "Read-only upstream charts — your local key & capo stay yours."))}</span></div>` : "";
-  const bankCard = filter === "bank" ? `<div class="bank-card"><div><b>${esc(store.bank.fileId ? t("bankIsLive", "Your Song Bank is live") : t("songBank", "Song Bank"))}</b><p class="muted">${esc(store.bank.fileId ? t("bankLiveSub", "{n} songs · people scan your QR to browse", { n: store.songs.filter((x) => x.inBank).length }) : t("bankPitch", "List the songs you know or offer. People scan your QR, browse your songs, read charts in their key and support you."))}</p></div><button class="btn primary" type="button" data-act="bank">${icon(store.bank.fileId ? "share" : "bank")}${esc(store.bank.fileId ? t("manageShare", "Manage & share") : t("setUpBank", "Set up"))}</button></div>` : "";
+  const bankCard = filter === "bank" ? `<div class="bank-card"><div><b>${esc(store.bank.fileId ? t("bankIsLive", "Your Song Bank is live") : t("songBank", "Song Bank"))}</b><p class="muted">${esc(store.bank.fileId ? t("bankLiveSub", "{n} songs · people scan your QR to browse", { n: store.songs.filter((x) => x.inBank).length }) : t("bankPitch", "List the songs you know or offer. People scan your QR, browse your songs and read charts in their key."))}</p></div><button class="btn primary" type="button" data-act="bank">${icon(store.bank.fileId ? "share" : "bank")}${esc(store.bank.fileId ? t("manageShare", "Manage & share") : t("setUpBank", "Set up"))}</button></div>` : "";
+  const hasActiveFilter = Boolean(q || statusFilter || keyFilter !== "" || bpmFilter !== "");
   if (!songs.length && !favSetlists.length) {
-    if (filter === "bank" && !statusFilter && !q) { list.innerHTML = bankCard + empty(t("songBank", "Song Bank"), t("bankNoSongs", "No songs in your Song Bank yet. Open Set up, or use a song's ⋮ menu → Add to Song Bank."), "", "bank"); paintIcons(list); return; }
-    if (filter === "shared" && !statusFilter && !q) { list.innerHTML = sharedBanner + empty(t("sharedEmptyTitle", "No shared songs yet"), t("sharedEmptyText", "Songs from share links or live setlists show up here."), `<button class="btn" type="button" data-act="all">${esc(t("showAllSongs", "Show all songs"))}</button>`, "spot:shared-with-me"); paintIcons(list); return; }
-    list.innerHTML = sharedBanner + bankCard + statusBar + (q || statusFilter
-      ? empty(t("noMatches", "No matches for \"{q}\"", { q: query || (statusFilter === "draft" ? t("statusDraft", "In progress") : t("statusFinal", "Final")) }), "", `<button class="btn" type="button" data-act="clear">${esc(t("clearSearch", "Clear search"))}</button>`, "search")
+    if (filter === "bank" && !hasActiveFilter) { list.innerHTML = bankCard + empty(t("songBank", "Song Bank"), t("bankNoSongs", "No songs in your Song Bank yet. Open Set up, or use a song's ⋮ menu → Add to Song Bank."), "", "bank"); paintIcons(list); return; }
+    if (filter === "shared" && !hasActiveFilter) { list.innerHTML = sharedBanner + empty(t("sharedEmptyTitle", "No shared songs yet"), t("sharedEmptyText", "Songs from share links or live setlists show up here."), `<button class="btn" type="button" data-act="all">${esc(t("showAllSongs", "Show all songs"))}</button>`, "spot:shared-with-me"); paintIcons(list); return; }
+    list.innerHTML = sharedBanner + bankCard + statusBar + filterHostHtml + (hasActiveFilter
+      ? empty(t("noMatches", "No matches for \"{q}\"", { q: query || (statusFilter === "draft" ? t("statusDraft", "In progress") : statusFilter === "final" ? t("statusFinal", "Final") : t("filterKeyBpm", "Key / BPM")) }), "", `<button class="btn" type="button" data-act="clear">${esc(t("clearSearch", "Clear search"))}</button>`, "search")
       : empty(t("filterFavorites", "Favorites"), t("noFavorites", "No favorites yet. Tap the star on a song."), `<button class="btn" type="button" data-act="all">${esc(t("showAllSongs", "Show all songs"))}</button>`, "star"));
+    mountFilterChips();
     return;
   }
 
@@ -600,9 +614,7 @@ export function renderLibrary() {
   const activeId = store.activeId;
   const pg = paginate(songs);
   const shown = pg.slice;
-  const favSetsHtml = favSetlists.length
-    ? `<div class="fav-sets-head"><span>${esc(t("favoriteSetlists", "Favorite setlists"))}</span></div>` + favSetlists.map((sl) => setlistRowHtml(sl, lang)).join("")
-    : "";
+  const favSetsHtml = favSetlists.length ? '<div id="favSetsHost"></div>' : "";
   const favSongsHead = (favSetlists.length && shown.length)
     ? `<div class="fav-sets-head"><span>${esc(t("navSongs", "Songs"))}</span></div>`
     : "";
@@ -611,10 +623,10 @@ export function renderLibrary() {
   if (filter === "all" && !q) {
     let signed = Boolean(app.drive?.signedIn), dismissed = false;
     try { signed = signed || !!localStorage.getItem("sonata_user_profile"); dismissed = !!sessionStorage.getItem("sonata_nudge"); } catch {}
-    if (!signed && !dismissed) syncNudge = `<div class="sync-nudge">${icon("gdrive")}<span>${esc(t("syncNudgeText", "Sync"))}</span><button type="button" class="btn small primary" data-act="drive-signin">${esc(t("signIn", "Sign in"))}</button><button type="button" class="icon-btn small" data-act="dismiss-nudge" aria-label="Close">${icon("x")}</button></div>`;
+    if (!signed && !dismissed) syncNudge = `<div class="sync-nudge">${icon("gdrive")}<span>${esc(t("syncNudgeText", "Sign in to sync across devices"))}</span><button type="button" class="btn small primary" data-act="drive-signin">${esc(t("signIn", "Sign in"))}</button><button type="button" class="icon-btn small" data-act="dismiss-nudge" aria-label="Close">${icon("x")}</button></div>`;
   }
 
-  list.innerHTML = syncNudge + sharedBanner + bankCard + statusBar + favSetsHtml + favSongsHead + shown.map((s) => {
+  list.innerHTML = syncNudge + sharedBanner + bankCard + statusBar + filterHostHtml + favSetsHtml + favSongsHead + shown.map((s) => {
     const k = !s.body.trim() && s.manualKey === "auto" ? "–" : pretty(keyShort(soundingKey(s)));
     const sets = [...(setsBySong.get(s.id) || [])];
     const badges = [
@@ -641,7 +653,7 @@ export function renderLibrary() {
         <span class="row-text">
           <span class="row-title-line"><span class="row-title">${esc(s.title)}</span>${badges ? `<span class="row-badges">${badges}</span>` : ""}</span>
           ${sub ? `<span class="row-sub${sMain ? " has-main" : ""}">${sub}</span>` : ""}
-          ${specs ? `<span class="row-specs">${specs}</span>` : ""}
+          ${specs ? `<span class="row-specs row-specs-mob">${specs}</span>` : ""}
         </span>
       </button>
       ${sharedActs || `<div class="row-hover-acts">
@@ -654,6 +666,8 @@ export function renderLibrary() {
     </div>`;
   }).join("") + pagerHtml(pg);
   paintIcons(list);
+  mountFilterChips();
+  if (favSetlists.length) detailMod().then((m) => m.renderFavSetlists(document.getElementById("favSetsHost"), favSetlists, sort));
   renderPeek(shown);
 }
 

@@ -25,6 +25,8 @@ let playSub = "";
 /** Optional sub-route for Theory (e.g. "key-finder" for /tools/key-finder). */
 let theorySub = "";
 let songsSub = "";
+let setlistDetailId = "";
+const SONGS_SUBS = ["setlists", "favorites", "shared", "trash"];
 try { playSub = localStorage.getItem("sonata_play_inst") || ""; } catch { /* ignore */ }
 const currentInstrument = () => (lazy.play ? lazy.play.currentInstrument() : playSub || "piano");
 const isStageOpen = () => Boolean(lazy.stage?.isStageOpen());
@@ -93,7 +95,6 @@ function applyTheme() {
   const theme = s.theme === "system" ? (dark.matches ? "dark" : "light") : s.theme;
   const root = document.documentElement;
   root.dataset.theme = theme;
-  if (s.viewMode === "roman") s.viewMode = "nashville";
   root.removeAttribute("data-accent");
   root.dataset.text = s.uiText;
   root.style.setProperty("--chart-size", `${s.previewFontSize}px`);
@@ -110,6 +111,7 @@ function linkSong() {
 
 /** Path for the current screen. @param {boolean} [stage] */
 function currentPath(stage = isStageOpen()) {
+  if (app.view === "songs" && setlistDetailId) return buildPath({ view: "setlists", slug: setlistDetailId, stage });
   const sub = app.view === "play" ? currentInstrument() : app.view === "chords" ? (lazy.chords?.currentChord() || "") : app.view === "bank" ? lazy.bankId : app.view === "theory" ? theorySub : app.view === "songs" ? songsSub : "";
   return buildPath({ view: app.view, song: linkSong(), sub, stage });
 }
@@ -118,7 +120,8 @@ let titleTimer = /** @type {any} */ (0);
 function setTitle() {
   const song = linkSong();
   const meta = /** @type {any} */ (PAGE_META)[app.view] || PAGE_META.songs;
-  const base = app.view === "editor" && song ? song.title || "Untitled" : app.view === "chords" && lazy.chords ? `${lazy.chords.currentChord()} chord` : app.view === "theory" && theorySub === "key-finder" ? "Key finder" : meta[0];
+  const slTitle = app.view === "songs" && setlistDetailId ? (store.setlists.find((x) => x.id === setlistDetailId)?.title || PAGE_META.setlists[0]) : "";
+  const base = app.view === "editor" && song ? song.title || "Untitled" : slTitle || (app.view === "songs" && songsSub === "setlists" ? PAGE_META.setlists[0] : app.view === "chords" && lazy.chords ? `${lazy.chords.currentChord()} chord` : app.view === "theory" && theorySub === "key-finder" ? "Key finder" : meta[0]);
   document.title = isStageOpen() && song ? `${song.title} · Stage · Sonata` : `${base} · Sonata`;
   const url = location.origin + location.pathname;
   document.querySelector('link[rel="canonical"]')?.setAttribute("href", url);
@@ -152,6 +155,8 @@ function syncViewHeadings(activeView) {
  * @param {{ sub?: string, replace?: boolean }} [opts]
  */
 function show(view, opts = {}) {
+  const wantSetDetail = /** @type {string} */ (view) === "setlists" && opts.sub ? opts.sub : "";
+  if (/** @type {string} */ (view) === "setlists") { view = "songs"; opts = { ...opts, sub: "setlists" }; }
   if (!VIEWS.includes(view)) view = "editor";
   const first = !$("app").dataset.ready;
   const changed = app.view !== view || first;
@@ -163,7 +168,10 @@ function show(view, opts = {}) {
   syncViewHeadings(view);
   if (view === "songs" && changed && !first) afterFirstSong();
   $("app").dataset.ready = "1";
-  const navView = ["tools", "chords", "theory", "play"].includes(view) ? "tools" : view === "songs" && opts.sub === "setlists" ? "setlists" : view;
+  const nextTheorySub = view === "theory" && opts.sub === "key-finder" ? "key-finder" : "";
+  const nextSongsSub = view === "songs" && opts.sub && SONGS_SUBS.includes(opts.sub) ? opts.sub : "";
+  const nextDetailId = view === "songs" ? wantSetDetail : "";
+  const navView = ["tools", "chords", "theory", "play"].includes(view) ? "tools" : view === "songs" && (nextSongsSub === "setlists" || nextDetailId) ? "setlists" : view;
   document.querySelectorAll("button[data-view]").forEach((b) => {
     const el = /** @type {HTMLElement} */ (b);
     const on = el.dataset.view === navView;
@@ -171,19 +179,25 @@ function show(view, opts = {}) {
     if (on) el.setAttribute("aria-current", "page"); else el.removeAttribute("aria-current");
   });
   try { localStorage.setItem("sonata_active_view", view); } catch { /* ignore */ }
-  const nextTheorySub = view === "theory" && opts.sub === "key-finder" ? "key-finder" : "";
-  const nextSongsSub = view === "songs" && opts.sub === "setlists" ? "setlists" : "";
-  const subChanged = (view === "play" && Boolean(opts.sub) && opts.sub !== currentInstrument()) || (view === "theory" && nextTheorySub !== theorySub) || (view === "songs" && nextSongsSub !== songsSub);
+  const subChanged = (view === "play" && Boolean(opts.sub) && opts.sub !== currentInstrument()) || (view === "theory" && nextTheorySub !== theorySub) || (view === "songs" && (nextSongsSub !== songsSub || nextDetailId !== setlistDetailId));
   theorySub = nextTheorySub;
   songsSub = nextSongsSub;
-  if (view === "songs") setLibraryFilter(songsSub === "setlists" ? "setlists" : "all");
+  setlistDetailId = nextDetailId;
+  const detailHost = document.getElementById("setlistDetailHost");
+  const songsPage = /** @type {HTMLElement|null} */ (document.querySelector("#view-songs > .page"));
+  if (detailHost && songsPage) {
+    detailHost.hidden = !setlistDetailId;
+    songsPage.hidden = Boolean(setlistDetailId);
+  }
+  if (view === "songs" && !setlistDetailId) setLibraryFilter(/** @type {any} */ (songsSub || "all"));
   if (view === "play" && opts.sub) { playSub = opts.sub === "fretboard" ? "guitar" : opts.sub; lazy.play?.setInstrument(opts.sub); }
-  renderView(view, { focusKeyFinder: view === "theory" && theorySub === "key-finder" });
+  if (setlistDetailId) import("./ui/setlist-detail.js").then((m) => m.openSetlistDetail(setlistDetailId)).catch(() => {});
+  else renderView(view, { focusKeyFinder: view === "theory" && theorySub === "key-finder" });
   if (view === "chords") showChords(opts.sub);
   if (view === "bank" && opts.sub) showBank(opts.sub);
   syncUrl(opts.replace || first || (!changed && !subChanged) ? "replace" : "push");
   // Only a real change of screen goes back to the top, never a tap inside one.
-  if (changed) window.scrollTo({ top: 0 });
+  if (changed || subChanged) window.scrollTo({ top: 0 });
 }
 
 function syncToolsCtx() {
@@ -416,10 +430,11 @@ function registerServiceWorker() {
 /** Open whatever the address bar says. */
 function route() {
   const r = parsePath(location.pathname);
-  if (r.view === "c") { handleShareLink(); return; }
+  if (r.view === "c" || r.view === "q") { handleShareLink(); return; }
   if (r.view === "set") { history.replaceState(null, "", "/songs"); show("songs"); import("./ui/liveset.js").then((m) => m.openLiveSet(r.raw)); return; }
   if (r.view === "bank") { show("bank", { sub: r.raw, replace: true }); return; }
   if (r.view === "chords") { show("chords", { sub: r.raw, replace: true }); return; }
+  if (r.view === "setlists" && r.slug) { show(/** @type {any} */ ("setlists"), { sub: r.slug, replace: true }); return; }
   let view = /** @type {View} */ (SECTIONS.includes(r.view) ? r.view : "");
   if (!view) {
     const unknownPath = location.pathname !== "/" && location.pathname !== "/index.html";

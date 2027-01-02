@@ -33,8 +33,12 @@ export function openSettings() {
         <div id="soundsRow"><button class="btn wide" type="button" id="soundsBtn">${icon("download")}${esc(t("soundsKeep", "Keep instrument sounds on this device (3.8 MB)"))}</button></div>
         ${standalone ? "" : `<button class="btn wide" type="button" id="installBtn">${icon("download")}${esc(t("install", "Install Sonata"))}</button>`}
       </div>
+      <h3 class="group-title">${esc(t("stageHardware", "Stage & shortcuts"))}</h3>
+      <div class="settings-actions">
+        <button class="btn wide" type="button" id="openMidiPedalBtn">${icon("midi")}${esc(t("midiFootPedal", "MIDI Foot Pedal"))}</button>
+        <button class="btn wide" type="button" id="openHelpBtn">${icon("help")}${esc(t("helpAndShortcuts", "Help & shortcuts"))}</button>
+      </div>
       <div class="settings-foot">
-        <button class="btn ghost" type="button" id="openHelpBtn">${icon("help")}${esc(t("help", "Help"))}</button>
         <button class="btn ghost" type="button" id="aboutBtn">${icon("info")}${esc(t("aboutTitle", "About Sonata"))}</button>
         <button class="btn ghost" type="button" id="resetSettings">${esc(t("resetSettings", "Reset settings"))}</button>
       </div>
@@ -88,7 +92,10 @@ export function openSettings() {
     const el = /** @type {HTMLElement} */ (e.target);
     const id = /** @type {HTMLElement|null} */ (el.closest("button"))?.id;
     if (id === "openBackupBtn") openBackup();
-    if (id === "openAiMcpBtn") openBackup("ai");
+    if (id === "openMidiPedalBtn") {
+      const mod = await import("./midi-pedal.js");
+      mod.openMidiPedalSheet();
+    }
     if (id === "installBtn") showInstall();
     if (id === "openHelpBtn") { closeSheet(); document.getElementById("helpBtn")?.click(); }
     if (id === "aboutBtn") openAbout();

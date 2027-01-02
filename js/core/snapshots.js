@@ -10,7 +10,7 @@ export const KEEP = 15;
 const AUTO_GAP = 60 * 60 * 1000;
 
 /**
- * @typedef {{ songs?: any[], setlists?: any[], trash?: any[], deletedIds?: string[] }} Library
+ * @typedef {{ songs?: any[], setlists?: any[], trash?: any[], deletedIds?: string[], clickPresets?: any[] }} Library
  * @typedef {"auto"|"before-restore"|"manual"} Reason
  * @typedef {{ id: string, at: string, reason: Reason, songs: number, setlists: number, fp: string }} SnapshotInfo
  */
@@ -56,6 +56,8 @@ export function fingerprint(d) {
     d.setlists || []
   ];
   if (d.trash && d.trash.length) parts.push(d.trash);
+  if (d.deletedIds && d.deletedIds.length) parts.push([...d.deletedIds].sort());
+  if (d.clickPresets && d.clickPresets.length) parts.push(d.clickPresets);
   const text = JSON.stringify(parts);
   let h = 0x811c9dc5;
   for (let i = 0; i < text.length; i++) { h ^= text.charCodeAt(i); h = Math.imul(h, 0x01000193); }
@@ -74,7 +76,14 @@ export async function listSnapshots() {
 export async function getSnapshot(id) {
   try {
     const rec = /** @type {any} */ (await run("readonly", (s) => s.get(id)));
-    return rec ? JSON.parse(rec.json) : null;
+    if (!rec) return null;
+    const parsed = JSON.parse(rec.json);
+    return {
+      ...parsed,
+      trash: Array.isArray(parsed.trash) ? parsed.trash : [],
+      deletedIds: Array.isArray(parsed.deletedIds) ? parsed.deletedIds : [],
+      clickPresets: Array.isArray(parsed.clickPresets) ? parsed.clickPresets : []
+    };
   } catch { return null; }
 }
 
@@ -85,9 +94,11 @@ export async function getSnapshot(id) {
 export async function saveSnapshot(data, reason = "manual") {
   try {
     const at = new Date().toISOString();
-    /** @type {{ songs: any[], setlists: any[], trash?: any[] }} */
+    /** @type {{ songs: any[], setlists: any[], trash?: any[], deletedIds?: string[], clickPresets?: any[] }} */
     const lib = { songs: data.songs || [], setlists: data.setlists || [] };
     if (data.trash && data.trash.length) lib.trash = data.trash;
+    if (data.deletedIds && data.deletedIds.length) lib.deletedIds = data.deletedIds;
+    if (data.clickPresets && data.clickPresets.length) lib.clickPresets = data.clickPresets;
     const info = { id: `${at}-${Math.random().toString(36).slice(2, 6)}`, at, reason, songs: lib.songs.length, setlists: lib.setlists.length, fp: fingerprint(lib) };
     await run("readwrite", (s) => s.put({ ...info, json: JSON.stringify(lib) }));
     const all = await listSnapshots();

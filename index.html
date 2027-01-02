@@ -40,7 +40,7 @@
   <a class="skip-link" href="#main" data-i18n="skipToContent">Skip to content</a>
 
   <div class="app" id="app" data-view="songs">
-    <aside class="sidebar">
+    <aside class="sidebar" aria-label="Primary navigation">
       <div class="side-top">
         <a class="brand" href="/songs" aria-label="Sonata home">
           <svg class="brand-mark" viewBox="0 0 512 512" width="30" height="30" aria-hidden="true" focusable="false">
@@ -57,10 +57,10 @@
       </div>
 
       <nav class="tabs" aria-label="Main" data-i18n-attr="aria-label:navMain">
-        <button class="tab" data-view="songs" type="button" title="Songs"><span data-icon="library"></span><span data-i18n="navSongs">Songs</span></button>
-        <button class="tab" data-view="setlists" type="button" title="Setlists"><span data-icon="list"></span><span data-i18n="navSetlists">Setlists</span></button>
-        <button class="tab" data-view="editor" type="button" title="Chart"><span data-icon="edit"></span><span data-i18n="navChart">Chart</span></button>
-        <button class="tab" data-view="tools" type="button" title="Tools"><span data-icon="sliders"></span><span data-i18n="navTools">Tools</span></button>
+        <button class="tab" data-view="songs" type="button" title="Songs" aria-label="Songs" data-i18n-attr="aria-label:navSongs,title:navSongs"><span data-icon="library"></span><span data-i18n="navSongs">Songs</span></button>
+        <button class="tab" data-view="setlists" type="button" title="Setlists" aria-label="Setlists" data-i18n-attr="aria-label:navSetlists,title:navSetlists"><span data-icon="list"></span><span data-i18n="navSetlists">Setlists</span></button>
+        <button class="tab" data-view="editor" type="button" title="Chart" aria-label="Chart" data-i18n-attr="aria-label:navChart,title:navChart"><span data-icon="edit"></span><span data-i18n="navChart">Chart</span></button>
+        <button class="tab" data-view="tools" type="button" title="Tools" aria-label="Tools" data-i18n-attr="aria-label:navTools,title:navTools"><span data-icon="sliders"></span><span data-i18n="navTools">Tools</span></button>
       </nav>
 
       <section class="side-recent" aria-labelledby="recentTitle">
@@ -116,15 +116,16 @@
             </select>
           </div>
           <div class="songs-split">
-            <div class="library-list" id="libraryList" aria-live="polite"></div>
+            <div class="library-list" id="libraryList"></div>
             <div class="card song-peek" id="songPeek" role="region" aria-label="Song preview" data-i18n-attr="aria-label:songPreview" hidden></div>
           </div>
         </div>
+        <div class="page" id="setlistDetailHost" hidden></div>
       </section>
 
       <!-- CHART (editor) -->
       <section class="view" id="view-editor" data-view-panel="editor" aria-label="Chart" data-i18n-attr="aria-label:navChart">
-        <div class="banner" id="sharedBanner" hidden>
+        <div class="banner" id="sharedBanner" role="status" hidden>
           <span data-icon="share"></span>
           <span class="banner-text" data-i18n="sharedBanner">You're viewing a shared song.</span>
           <button class="btn small primary" id="saveSharedBtn" type="button" data-i18n="saveToSongs">Save to my songs</button>
@@ -172,8 +173,10 @@
             <button type="button" data-mode="chords" data-i18n="modeChords">Chords</button>
             <button type="button" data-mode="chords-only" data-i18n="modeChordsOnly">Chords only</button>
             <button type="button" data-mode="nashville" data-i18n="modeNumbers">Numbers</button>
+            <button type="button" data-mode="roman" data-i18n="modeRoman">Roman</button>
             <button type="button" data-mode="lyrics" data-i18n="modeLyrics">Lyrics</button>
           </div>
+          <button class="mode-toggle-pill" id="chartNumToggleBtn" type="button" aria-pressed="false" title="Toggle Chords and Numbers" data-i18n-attr="title:toggleNumbers"><span data-i18n="modeNumbersShort">Chords / #</span></button>
           <div class="segmented pane-switch" role="group" aria-label="Editor panes">
             <button type="button" data-pane="edit"><span data-icon="edit"></span><span data-i18n="paneEdit">Edit</span></button>
             <button type="button" data-pane="preview"><span data-icon="present"></span><span data-i18n="panePreview">View</span></button>
@@ -510,6 +513,8 @@
           <option value="roman" data-i18n="modeRoman">Roman</option>
           <option value="lyrics" data-i18n="modeLyrics">Lyrics</option>
         </select>
+        <button class="mode-toggle-pill" id="stageNumToggleBtn" type="button" aria-pressed="false" title="Toggle Chords and Numbers" data-i18n-attr="title:toggleNumbers"><span data-i18n="modeNumbersShort">Chords / #</span></button>
+        <button class="stage-queue-btn" id="stageQueueBtn" type="button" aria-expanded="false" aria-controls="stageQueueDrawer" aria-label="Setlist queue" data-i18n-attr="aria-label:stageQueue,title:stageQueue" hidden><span data-icon="queue"></span><span id="stageQueueLabel"></span></button>
       </div>
       <button class="stage-btn" id="stageFsBtn" type="button" aria-label="Full screen" aria-pressed="false" data-i18n-attr="aria-label:fullscreen,title:fullscreen" hidden><span data-icon="fullscreen"></span></button>
       <button class="stage-btn exit" id="stageExit" type="button" aria-label="Exit stage view" data-i18n-attr="aria-label:exitStage"><span data-icon="x"></span></button>
@@ -525,6 +530,7 @@
       <button class="stage-btn" id="stageMetroBtn" type="button" aria-label="Metronome" data-i18n-attr="aria-label:metronome"><span data-icon="metronome"></span></button>
       <span class="stage-bpm" id="stageBpm">90</span>
       <span class="stage-beat" id="stageBeat" aria-hidden="true"></span>
+      <button class="stage-cues-btn" id="stageCuesBtn" type="button" aria-pressed="false" aria-label="Voice cues" data-i18n-attr="aria-label:voiceCues,title:voiceCues" hidden><span data-i18n="stageCues">Cues</span></button>
       <span class="stage-divider"></span>
       <button class="stage-btn" id="stageThemeBtn" type="button" aria-label="Stage colors" data-i18n-attr="aria-label:stageColors"><span data-icon="contrast"></span><span class="stage-theme-lbl" id="stageThemeLbl"></span></button>
       <button class="stage-btn stage-step" id="stageNext" type="button" aria-label="Next song" data-i18n-attr="aria-label:nextSong" hidden><span data-icon="chevron-right"></span></button>

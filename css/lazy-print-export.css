@@ -1,0 +1,71 @@
+/* Lazy-loaded print, compact setlist cheat sheet, and PNG export preview styles.
+   Imported on demand by js/ui/exporter.js so first-load index.css stays under budget. */
+
+/* ---------- Compact Setlist Cheat Sheet (Mobile-First) ---------- */
+.cs-toolbar { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-bottom: 10px; font: 600 13px/1 var(--ui); color: var(--muted); }
+.cs-toolbar .select { width: auto; min-height: 36px; padding: 0 28px 0 10px; font-size: 13px; }
+.cs-preview { max-height: 70vh; overflow: auto; padding: 4px 2px; }
+.cs-sheet { color: var(--text); font-family: var(--ui); }
+.cs-head { border-bottom: 2px solid var(--accent-strong); padding-bottom: 8px; margin-bottom: 12px; }
+.cs-head h2 { margin: 0; font: 800 19px/1.2 var(--ui); letter-spacing: 0.015em; text-transform: uppercase; color: var(--accent-strong); }
+.cs-sub { margin: 4px 0 0; font: 500 12px/1.4 var(--ui); color: var(--muted); }
+.cs-grid { display: grid; grid-template-columns: 1fr; gap: 12px; align-items: start; }
+.cs-col { display: grid; gap: 12px; align-content: start; }
+.cs-col-head { margin: 2px 0 -2px; font: 800 11px/1 var(--ui); letter-spacing: 0.08em; color: var(--accent-strong); border-bottom: 2px solid var(--line); padding-bottom: 5px; text-transform: uppercase; }
+.cs-card { border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--surface); break-inside: avoid; }
+.cs-card.cs-variant { border-color: var(--accent); }
+.cs-card-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; background: var(--accent); color: var(--accent-ink); }
+.cs-card-title { display: grid; gap: 2px; min-width: 0; }
+.cs-card-title strong { font: 700 14px/1.25 var(--ui); }
+.cs-ver { font: 500 11px/1.2 var(--ui); opacity: 0.88; }
+.cs-key { flex: 0 0 auto; font: 800 11px/1 var(--ui); padding: 5px 8px; border-radius: 6px; background: var(--surface); color: var(--text); white-space: nowrap; }
+.cs-rows { margin: 0; padding: 0; }
+.cs-row { display: grid; grid-template-columns: 1fr; gap: 4px; padding: 8px 12px; border-top: 1px solid var(--line); }
+.cs-row:nth-child(even) { background: rgba(0, 0, 0, 0.018); }
+.cs-row:first-child { border-top: 0; }
+.cs-row dt { justify-self: start; font: 700 10.5px/1.2 var(--ui); letter-spacing: 0.02em; text-transform: uppercase; color: var(--accent-strong); background: var(--accent-soft); border-radius: 4px; padding: 2px 7px; }
+.cs-row dd { margin: 0; font: 700 14.5px/1.6 var(--mono); word-spacing: 0.28em; letter-spacing: 0.01em; color: var(--text); word-break: break-word; }
+.cs-sep { display: inline-block; margin: 0 7px; color: var(--muted); font-weight: 400; opacity: 0.65; }
+.cs-rep { display: inline-block; margin-left: 4px; padding: 0 5px; border-radius: 4px; font: 700 11px/1.45 var(--ui); word-spacing: 0; color: var(--accent-strong); background: var(--accent-soft); vertical-align: 1px; }
+.cs-row.cs-order dd { font-family: var(--ui); font-size: 12.5px; font-weight: 600; word-spacing: normal; line-height: 1.45; }
+.cs-foot { margin: 12px 0 0; font: 500 11px/1.4 var(--ui); color: var(--muted); border-top: 1px solid var(--line); padding-top: 8px; }
+@media (min-width: 760px) {
+  .cs-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .cs-card-head { padding: 8px 10px; }
+  .cs-card-title strong { font-size: 13px; }
+  .cs-row { grid-template-columns: 88px minmax(0, 1fr); gap: 10px; padding: 6px 10px; align-items: baseline; }
+  .cs-row dd { font-size: 12.5px; line-height: 1.5; word-spacing: 0.22em; }
+  .cs-sep { margin: 0 5px; }
+  .cs-rep { font-size: 10px; }
+}
+
+/* ---------- PNG Export Preview ---------- */
+.sheet.png-sheet { width: min(920px, calc(100vw - 24px)); }
+.png-preview { display: grid; gap: 14px; min-width: 0; }
+.png-pages { display: flex; gap: 16px; overflow-x: auto; scroll-snap-type: x mandatory; overscroll-behavior-x: contain; justify-content: safe center; padding: 4px 12px 8px; }
+.png-page { margin: 0; display: grid; gap: 8px; flex: 0 0 auto; scroll-snap-align: center; justify-items: center; }
+.png-page img { display: block; width: auto; height: auto; max-width: min(100%, 84vw); max-height: min(68vh, 680px); border: 1px solid var(--line); border-radius: var(--radius-sm); background: #fff; box-shadow: var(--shadow-sm); -webkit-touch-callout: default; user-select: auto; -webkit-user-select: auto; }
+.png-pages.many .png-page img { max-width: 72vw; }
+.png-page figcaption { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; color: var(--muted); font-size: var(--fs-sm); }
+
+/* ---------- Print ---------- */
+@media print {
+  @page { margin: 10mm; }
+  body > *:not(.print-area) { display: none !important; }
+  .print-area { display: block; color: #000; }
+  .print-song { break-after: page; }
+  .print-song:last-child { break-after: auto; }
+  .print-song h1 { font: 750 22pt var(--ui); }
+  .print-meta { margin: 2pt 0 12pt; color: #5A5E66; font: 550 10pt var(--ui); }
+  .print-chart { --chart-size: 11pt; --chord: #B4430E; --muted: #5A5E66; --accent-soft: #E6F3F1; --accent-strong: #0D6B5F; --section: #0D6B5F; column-count: var(--print-cols, 1); column-gap: 10mm; }
+  .print-chart .ln-pair, .print-chart .ln-section { break-inside: avoid; }
+  .cs-sheet { color: #000; }
+  .cs-head { border-bottom-color: #111; }
+  .cs-card { border-color: #ccc; background: #fff; }
+  .cs-card-head { background: #111; color: #fff; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .cs-key { background: #fff; color: #111; }
+  .cs-row { border-top-color: #e2e2e2; }
+  .cs-row dt { color: #0D6B5F; background: #E6F3F1; }
+  .cs-row dd { color: #000; font-size: 8.5pt; }
+  .cs-foot { border-top-color: #ccc; color: #444; }
+}

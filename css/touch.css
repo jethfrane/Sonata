@@ -1,5 +1,5 @@
-/* Loaded last. Touch sizes and short-screen (phone landscape) layout.
-   Every interactive touch control is at least 44 × 44 px (Apple HIG, WCAG 2.5.5). */
+/* Loaded last. Touch hit targets (>=44x44px via physical size on >=641px/primary/Stage
+   and invisible ::after hit-slop on compact <=640px controls) plus short-screen landscape layout. */
 
 /* Native-app touch feel */
 button, a, .chip, .tab, .bn, .tool-card {
@@ -47,7 +47,7 @@ button, a, .chip, .tab, .bn, .tool-card {
 }
 @media (max-width: 640px) {
   .btn, label.btn, .select, .input, .search input { min-height: 36px; }
-  .select { height: 36px; padding: 6px 30px 6px 11px; font-size: 14px; }
+  .select { height: 36px; padding: 0 30px 0 11px; line-height: normal; font-size: 14px; }
   .btn.small { min-height: 30px; }
   .welcome-foot .btn.small { min-height: 44px; padding: 0 12px; }
   .icon-btn, .icon-btn.small, .editor-toolbar .icon-btn, .key-control .icon-btn { width: 32px; height: 32px; }
@@ -62,6 +62,29 @@ button, a, .chip, .tab, .bn, .tool-card {
   .editor-toolbar { gap: 3px; padding: 3px; }
   .key-control { padding: 0; }
   .key-pill { min-width: 34px; padding: 0 7px; }
+}
+@media (max-width: 640px) and (pointer: coarse) {
+  /* Keep dense phone bars visually compact while enforcing >=44x44px touch hit boxes */
+  .icon-btn:not(.has-update), .chip, .segmented button, .row .icon-btn,
+  .kb-accessory .chip, .toast-close, .about-links a, .pager-btn, .pager-all {
+    position: relative;
+  }
+  .icon-btn:not(.has-update)::after, .chip::after, .segmented button::after, .row .icon-btn::after,
+  .kb-accessory .chip::after, .toast-close::after, .about-links a::after, .pager-btn::after, .pager-all::after {
+    content: "";
+    position: absolute;
+    inset: 50% auto auto 50%;
+    width: max(100%, 44px);
+    height: max(100%, 44px);
+    transform: translate(-50%, -50%);
+  }
+  /* Native <select> cannot render ::after hit-slop; physically size to >=44px */
+  .set-slot-select { min-height: 44px; min-width: 44px; }
+  /* Physically bump primary CTAs and Stage controls to >=44px */
+  .btn.primary, .sheet-foot .btn, .stage-btn, .stage-key, .stage-select, .mode-toggle-pill {
+    min-height: 44px;
+    min-width: 44px;
+  }
 }
 @media (max-width: 355px) {
   .key-picker { grid-template-columns: repeat(4, 1fr); }

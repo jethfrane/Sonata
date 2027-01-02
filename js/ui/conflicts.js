@@ -91,15 +91,15 @@ export function resolveSaveConflict(candidate, onCreate, onOpenExisting) {
 /**
  * Resolve 3-way sync conflicts when a Live Setlist owner edited a song that the user also edited locally.
  * @param {{ song: import("../core/store.js").Song, incoming: any }[]} conflicts
+ * @param {number} [currentIndex]
+ * @param {number} [total]
  */
-export function openSyncConflictDialog(conflicts) {
-  if (!conflicts.length) return;
-  let idx = 0;
-  const draw = () => {
-    const c = conflicts[idx];
-    const a = describeArrangement(c.song);
-    const b = describeArrangement(c.incoming);
-    return `<p class="sheet-text">${esc(t("syncConflictText", "Both you and the setlist owner edited “{t}”. Choose which version to keep.", { t: c.song.title }))}</p>
+export function openSyncConflictDialog(conflicts, currentIndex = 0, total = conflicts.length) {
+  if (!conflicts.length || currentIndex >= conflicts.length) return;
+  const c = conflicts[currentIndex];
+  const a = describeArrangement(c.song);
+  const b = describeArrangement(c.incoming);
+  const bodyHtml = `<p class="sheet-text">${esc(t("syncConflictText", "Both you and the setlist owner edited “{t}”. Choose which version to keep.", { t: c.song.title }))}</p>
       <div class="cf-compare">
         <div class="cf-card">
           <span class="cf-card-kicker">${esc(t("myLocalEdits", "Your local edits"))}</span>
@@ -112,28 +112,27 @@ export function openSyncConflictDialog(conflicts) {
           <small>${esc(arrangementMeta(b))}</small>
         </div>
       </div>`;
-  };
   const nextOrClose = () => {
-    idx++;
-    if (idx >= conflicts.length) { closeSheet(); app.refresh(); return; }
-    openSyncConflictDialog(conflicts.slice(idx));
+    const next = currentIndex + 1;
+    if (next >= conflicts.length) { closeSheet(); app.refresh(); return false; }
+    openSyncConflictDialog(conflicts, next, total);
+    return false;
   };
-  const c = conflicts[0];
   openSheet({
-    title: t("syncConflictTitle", "Sync conflict ({n})", { n: conflicts.length }),
+    title: t("syncConflictProgress", "Sync conflict ({i} of {n})", { i: currentIndex + 1, n: total }),
     wide: true,
-    body: draw(),
+    body: bodyHtml,
     actions: [
       { label: t("keepMyEdits", "Keep my edits"), kind: "ghost", onClick: () => {
         store.update(c.song, { originHash: contentHash(c.incoming) });
         toast(t("keptMyEdits", "Kept your local edits"), "info");
-        nextOrClose();
+        return nextOrClose();
       } },
       { label: t("keepBothVersions", "Save both versions"), onClick: () => {
         store.createSong({ ...c.incoming, title: `${c.incoming.title} (Synced)`, origin: undefined, originHash: undefined });
         store.update(c.song, { originHash: contentHash(c.incoming) });
         toast(t("savedBothVersions", "Saved owner's update as a separate version"), "success");
-        nextOrClose();
+        return nextOrClose();
       } },
       { label: t("useOwnerUpdate", "Use owner's update"), kind: "primary", onClick: () => {
         const before = soundingKey(c.song).tonic;
@@ -146,7 +145,7 @@ export function openSyncConflictDialog(conflicts) {
         const shift = mod12(before - soundingKey(c.song).tonic);
         if (shift) store.update(c.song, { transpose: mod12(c.song.transpose + shift + 5) - 5 });
         toast(t("appliedOwnerUpdate", "Updated to owner's latest chords"), "success");
-        nextOrClose();
+        return nextOrClose();
       } }
     ]
   });

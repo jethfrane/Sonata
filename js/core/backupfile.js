@@ -3,8 +3,19 @@
 // off or changed along the way is noticed before it is restored. No DOM; unit-tested.
 import { validateBackup, BACKUP_LIMITS } from "./store.js";
 
-/** The part of a backup the checksum covers. @param {any} d */
-const content = (d) => JSON.stringify({ songs: d.songs || [], setlists: d.setlists || [], deletedIds: d.deletedIds || [] });
+/** The part of a backup the checksum covers. Preserves legacy v3 checksums when trash/clickPresets are absent. @param {any} d */
+const content = (d) => {
+  if ((Number(d.version) || 0) >= 4 || "trash" in d || "clickPresets" in d) {
+    return JSON.stringify({
+      songs: d.songs || [],
+      setlists: d.setlists || [],
+      trash: d.trash || [],
+      deletedIds: d.deletedIds || [],
+      clickPresets: d.clickPresets || []
+    });
+  }
+  return JSON.stringify({ songs: d.songs || [], setlists: d.setlists || [], deletedIds: d.deletedIds || [] });
+};
 
 /** SHA-256 as hex, or "" where the browser has no Web Crypto (plain http). @param {string} text */
 export async function sha256(text) {
@@ -15,11 +26,20 @@ export async function sha256(text) {
 }
 
 /**
- * The text of a backup file. @param {{ songs: any[], setlists: any[], deletedIds?: string[] }} snapshot
+ * The text of a backup file. @param {{ songs: any[], setlists: any[], trash?: any[], deletedIds?: string[], clickPresets?: any[] }} snapshot
  * @returns {Promise<string>}
  */
 export async function buildBackupFile(snapshot) {
-  const body = { app: "sonata", version: 3, exportedAt: new Date().toISOString(), songs: snapshot.songs || [], setlists: snapshot.setlists || [], deletedIds: snapshot.deletedIds || [] };
+  const body = {
+    app: "sonata",
+    version: 4,
+    exportedAt: new Date().toISOString(),
+    songs: snapshot.songs || [],
+    setlists: snapshot.setlists || [],
+    trash: snapshot.trash || [],
+    deletedIds: snapshot.deletedIds || [],
+    clickPresets: snapshot.clickPresets || []
+  };
   const checksum = await sha256(content(body));
   return JSON.stringify(checksum ? { ...body, checksum } : body, null, 2);
 }
@@ -41,5 +61,10 @@ export async function readBackupFile(text) {
     const sum = await sha256(content(data));
     damaged = Boolean(sum) && sum !== data.checksum;
   }
-  return { ok: true, data, damaged, songs: (data.songs || []).length, setlists: (data.setlists || []).length, exportedAt: typeof data.exportedAt === "string" ? data.exportedAt : "" };
+  const normalized = {
+    ...data,
+    trash: Array.isArray(data.trash) ? data.trash : [],
+    clickPresets: Array.isArray(data.clickPresets) ? data.clickPresets : []
+  };
+  return { ok: true, data: normalized, damaged, songs: (data.songs || []).length, setlists: (data.setlists || []).length, exportedAt: typeof data.exportedAt === "string" ? data.exportedAt : "" };
 }

@@ -5,7 +5,7 @@ import { t } from "./i18n.js";
 import { store, app, tick } from "./ctx.js";
 
 /** @typedef {{ label: string, icon?: string, kbd?: string, danger?: boolean, active?: boolean, sepBefore?: boolean, onSelect: () => void }} CtxItem */
-/** @typedef {{ openShare: (id?: string) => any, openSetlistEditor: (id?: string, songIds?: string[]) => any, printSetlist: (id: string) => any, openSetlistsFilter: () => void }} MenuDeps */
+/** @typedef {{ openShare: (id?: string) => any, openSetlistEditor: (id?: string, songIds?: string[]) => any, openSetlistDetail?: (id: string) => any, printSetlist: (id: string) => any, openSetlistsFilter: () => void }} MenuDeps */
 
 /** @type {(() => void)|null} */
 let activeClose = null;
@@ -21,6 +21,8 @@ export function closeContextMenu() {
 export function openContextMenu(o) {
   closeContextMenu();
   if (!o.items.length) return;
+
+  const trigger = /** @type {HTMLElement|null} */ (document.activeElement);
 
   const menu = document.createElement("div");
   menu.className = "ui-ctx-menu";
@@ -41,27 +43,32 @@ export function openContextMenu(o) {
   menu.style.left = `${Math.round(left)}px`;
   menu.style.top = `${Math.round(top)}px`;
 
-  const close = () => {
-    if (activeClose !== close) return;
+  /** @param {boolean} [restoreFocus] */
+  const close = (restoreFocus = false) => {
+    if (activeClose !== onDismiss) return;
     activeClose = null;
     document.removeEventListener("pointerdown", onDown, true);
     document.removeEventListener("keydown", onKey, true);
-    window.removeEventListener("scroll", close, true);
-    window.removeEventListener("resize", close);
+    window.removeEventListener("scroll", onDismiss, true);
+    window.removeEventListener("resize", onDismiss);
     menu.remove();
+    if (restoreFocus && trigger && trigger.isConnected && typeof trigger.focus === "function") {
+      try { trigger.focus({ preventScroll: true }); } catch { /* ignore */ }
+    }
   };
-  activeClose = close;
+  const onDismiss = () => close(false);
+  activeClose = onDismiss;
 
   /** @param {PointerEvent} e */
   const onDown = (e) => {
     if (e.target instanceof Node && menu.contains(e.target)) return;
-    close();
+    close(false);
   };
   /** @param {KeyboardEvent} e */
   const onKey = (e) => {
     const btns = /** @type {HTMLElement[]} */ ([...menu.querySelectorAll(".ui-ctx-item")]);
     const idx = btns.indexOf(/** @type {HTMLElement} */ (document.activeElement));
-    if (e.key === "Escape" || e.key === "Tab") { e.preventDefault(); e.stopPropagation(); close(); return; }
+    if (e.key === "Escape" || e.key === "Tab") { e.preventDefault(); e.stopPropagation(); close(true); return; }
     if (e.key === "ArrowDown") { e.preventDefault(); e.stopPropagation(); btns[(idx + 1) % btns.length]?.focus(); return; }
     if (e.key === "ArrowUp") { e.preventDefault(); e.stopPropagation(); btns[(idx - 1 + btns.length) % btns.length]?.focus(); return; }
     if (e.key === "Home") { e.preventDefault(); e.stopPropagation(); btns[0]?.focus(); return; }
@@ -72,14 +79,14 @@ export function openContextMenu(o) {
     const btn = /** @type {HTMLElement|null} */ (/** @type {HTMLElement} */ (e.target).closest("[data-ctx-idx]"));
     if (!btn) return;
     const item = o.items[Number(btn.dataset.ctxIdx)];
-    close();
+    close(true);
     item?.onSelect?.();
   });
 
   document.addEventListener("pointerdown", onDown, true);
   document.addEventListener("keydown", onKey, true);
-  window.addEventListener("scroll", close, true);
-  window.addEventListener("resize", close);
+  window.addEventListener("scroll", onDismiss, true);
+  window.addEventListener("resize", onDismiss);
 
   /** @type {HTMLElement|null} */ (menu.querySelector(".ui-ctx-item"))?.focus({ preventScroll: true });
 }
@@ -217,6 +224,7 @@ export function setlistMenu(id, deps) {
     className: "menu-sheet",
     body: `<div class="menu-list">
       <button type="button" class="menu-item" data-m="play">${icon("present")}<span>${esc(t("playSet", "Play"))}</span></button>
+      <button type="button" class="menu-item" data-m="detail">${icon("list")}<span>${esc(t("details", "Open details"))}</span></button>
       <button type="button" class="menu-item" data-m="edit">${icon("edit")}<span>${esc(t("edit", "Edit"))}</span></button>
       <button type="button" class="menu-item" data-m="fav">${icon(set.isFavorite ? "star-fill" : "star")}<span>${esc(set.isFavorite ? t("unfavorite", "Remove from Favorites") : t("favorite", "Favorite"))}</span></button>
       <button type="button" class="menu-item" data-m="share">${icon("share")}<span>${esc(t("share", "Share"))}</span></button>
@@ -231,6 +239,7 @@ export function setlistMenu(id, deps) {
     /** @type {HTMLDialogElement} */ ($("sheet")).close();
     if (m === "print") deps.printSetlist(id);
     if (m === "play") { if (store.playSetlist(id)) app.openStage(); }
+    if (m === "detail") (deps.openSetlistDetail ? deps.openSetlistDetail(id) : deps.openSetlistEditor(id));
     if (m === "edit") deps.openSetlistEditor(id);
     if (m === "fav") toggleSetlistFavorite(id);
     if (m === "share") deps.openShare(id);
@@ -274,7 +283,8 @@ export function openSetlistContextMenu(id, x, y, deps) {
     items: [
       { label: t("playSet", "Play"), icon: "present", onSelect: () => { if (store.playSetlist(id)) app.openStage(); } },
       { label: t("open", "Open"), icon: "edit", onSelect: () => { if (store.playSetlist(id)) app.show("editor"); else deps.openSetlistEditor(id); } },
-      { label: t("edit", "Edit"), icon: "sliders", sepBefore: true, onSelect: () => deps.openSetlistEditor(id) },
+      { label: t("details", "Open details"), icon: "list", sepBefore: true, onSelect: () => (deps.openSetlistDetail ? deps.openSetlistDetail(id) : deps.openSetlistEditor(id)) },
+      { label: t("edit", "Edit"), icon: "sliders", onSelect: () => deps.openSetlistEditor(id) },
       { label: set.isFavorite ? t("unfavorite", "Remove from Favorites") : t("favorite", "Favorite"), icon: set.isFavorite ? "star-fill" : "star", active: Boolean(set.isFavorite), onSelect: () => toggleSetlistFavorite(id) },
       { label: t("share", "Share"), icon: "share", sepBefore: true, onSelect: () => deps.openShare(id) },
       ...(set.liveId || set.source ? [{ label: t("syncSetlist", "Sync Drive link"), icon: "refresh", onSelect: async () => { await (await import("./liveset.js")).syncLiveSetNow(id); app.refresh(); } }] : []),

@@ -6,8 +6,8 @@ import { normalizeClickTrack } from "./rhythm.js";
 /**
  * @typedef {import("./store.js").Song} Song
  * @typedef {{ t: string, b: string, k?: string, c?: number, tr?: number, a?: string,
- *   cr?: string, d?: string, l?: { name: string, url: string }[], bpm?: number, g?: string, i?: string, m?: string }} SharedSong
- * @typedef {{ type: "set", t: string, d?: string, l?: { name: string, url: string }[], tg?: string[],
+ *   cr?: string, d?: string, l?: { name: string, url: string }[], bpm?: number, g?: string, i?: string, m?: string, ln?: string }} SharedSong
+ * @typedef {{ type: "set", t: string, d?: string, l?: { name: string, url: string }[], tg?: string[], ed?: string,
  *   s: SharedSong[] }} SharedSet
  * @typedef {{ type: "clicktrack", id?: string, name: string, bpm: number, sig: string,
  *   countIn: string, voiceCues: boolean, chimeCue: boolean, panSplit: boolean, sections: any[] }} SharedClickTrack
@@ -210,7 +210,12 @@ export function toCompact(data) {
     return [8, p.name, p.bpm, p.sig, p.countIn, p.voiceCues ? 1 : 0, p.chimeCue ? 1 : 0, p.panSplit ? 1 : 0,
       p.sections.map((s) => [s.id, s.name, s.cue || "", s.bars, s.sig, s.bpm || 0, s.sub, s.feel]), p.id || ""];
   }
-  if (d.type === "set") return [7, d.t, d.d || "", (d.l || []).map((/** @type {any} */ l) => [l.name, l.url]), d.s.map((s) => songToArray(s, true))];
+  if (d.type === "set") {
+    /** @type {any[]} */
+    const arr = [7, d.t, d.d || "", (d.l || []).map((/** @type {any} */ l) => [l.name, l.url]), d.s.map((s) => songToArray(s, true))];
+    if (Array.isArray(d.tg) && d.tg.length) arr.push(d.tg);
+    return arr;
+  }
   return [6, ...songToArray(d, true)];
 }
 
@@ -249,6 +254,10 @@ export function fromCompact(v) {
     const set = { type: "set", t: String(v[1] ?? ""), s: Array.isArray(v[4]) ? v[4].filter(Array.isArray).map((x) => arrayToSong(x, detok)) : [] };
     if (v[2]) set.d = String(v[2]);
     if (Array.isArray(v[3]) && v[3].length) set.l = v[3].map((x) => ({ name: String(x?.[0] ?? ""), url: String(x?.[1] ?? "") }));
+    if (detok && Array.isArray(v[5]) && v[5].length) {
+      const tg = v[5].map((/** @type {any} */ x) => String(x || "").trim().slice(0, 24)).filter(Boolean).slice(0, 6);
+      if (tg.length) set.tg = tg;
+    }
     return set;
   }
   return null;
@@ -446,22 +455,72 @@ export async function setlistMessage(base, set, songs) {
 // ---- Live setlist: one file in the leader's Drive that the band's link always reads ----
 export const SET_TYPE = "sonata-set";
 
-/** The public file for a live setlist. @param {{ title?: string, description?: string, links?: any[], tags?: string[] }} set @param {any[]} songs */
+/** @param {unknown} v @returns {string} */
+function cleanEventDate(v) {
+  const s = typeof v === "string" ? v.trim() : "";
+  const m = s.match(/^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2}))?$/);
+  if (!m) return "";
+  const y = Number(m[1]), mo = Number(m[2]), d = Number(m[3]);
+  if (mo < 1 || mo > 12 || d < 1 || d > 31) return "";
+  const check = new Date(Date.UTC(y, mo - 1, d));
+  if (check.getUTCFullYear() !== y || check.getUTCMonth() !== mo - 1 || check.getUTCDate() !== d) return "";
+  if (m[4] !== undefined) {
+    const hh = Number(m[4]), mm = Number(m[5]);
+    if (hh < 0 || hh > 23 || mm < 0 || mm > 59) return "";
+  }
+  return s;
+}
+
+/** The public file for a live setlist. @param {{ title?: string, description?: string, links?: any[], tags?: string[], eventDate?: string, ed?: string, items?: any[] }} set @param {any[]} songs */
 export function buildSetFile(set, songs) {
   const d = packSet(set, songs);
-  return { type: SET_TYPE, v: 1, t: d.t, d: d.d || "", l: d.l || [], ...(d.tg ? { tg: d.tg } : {}), s: d.s, updatedAt: new Date().toISOString() };
+  const ed = cleanEventDate(set.eventDate ?? set.ed);
+  const items = Array.isArray(set.items) ? set.items : null;
+  const s = d.s.map((packed, idx) => {
+    const src = songs[idx] || {};
+    const itemNote = items && items[idx] && (!src.id || items[idx].songId === src.id) ? items[idx].note : "";
+    const rawNote = src.ln ?? src.leaderNote ?? src.setlistNote ?? src.note ?? itemNote;
+    const ln = typeof rawNote === "string" ? rawNote.trim().slice(0, 200) : "";
+    return ln ? { ...packed, ln } : packed;
+  });
+  return {
+    type: SET_TYPE,
+    v: 1,
+    t: d.t,
+    d: d.d || "",
+    l: d.l || [],
+    ...(d.tg ? { tg: d.tg } : {}),
+    ...(ed ? { ed } : {}),
+    s,
+    updatedAt: new Date().toISOString()
+  };
 }
 
 /**
  * Check a downloaded live setlist. Anything that is not one is refused, so the reader can't be
  * used to fetch other Drive files.
- * @param {any} d @returns {{ type: "set", t: string, d: string, l: { name: string, url: string }[], tg?: string[], s: SharedSong[], updatedAt: string }|null}
+ * @param {any} d @returns {{ type: "set", t: string, d: string, l: { name: string, url: string }[], tg?: string[], ed?: string, s: SharedSong[], updatedAt: string }|null}
  */
 export function parseSetFile(d) {
   if (!d || typeof d !== "object" || Array.isArray(d) || d.type !== SET_TYPE || !Array.isArray(d.s)) return null;
   const s = d.s.filter((/** @type {any} */ x) => x && typeof x === "object" && typeof x.t === "string" && typeof x.b === "string").slice(0, 200)
-    .map((/** @type {any} */ x) => packSong({ ...x, b: String(x.b).slice(0, 20000), t: String(x.t).slice(0, 160) }));
+    .map((/** @type {any} */ x) => {
+      const packed = packSong({ ...x, b: String(x.b).slice(0, 20000), t: String(x.t).slice(0, 160) });
+      const ln = typeof x.ln === "string" ? x.ln.trim().slice(0, 200) : "";
+      if (ln) packed.ln = ln;
+      return packed;
+    });
   if (!s.length) return null;
   const tg = Array.isArray(d.tg) ? d.tg.map((/** @type {any} */ x) => String(x || "").trim().slice(0, 24)).filter(Boolean).slice(0, 6) : [];
-  return { type: "set", t: String(d.t || "Setlist").slice(0, 120), d: String(d.d || "").slice(0, 2000), l: cleanLinks(d.l), ...(tg.length ? { tg } : {}), s, updatedAt: String(d.updatedAt || "").slice(0, 40) };
+  const ed = cleanEventDate(d.ed);
+  return {
+    type: "set",
+    t: String(d.t || "Setlist").slice(0, 120),
+    d: String(d.d || "").slice(0, 2000),
+    l: cleanLinks(d.l),
+    ...(tg.length ? { tg } : {}),
+    ...(ed ? { ed } : {}),
+    s,
+    updatedAt: String(d.updatedAt || "").slice(0, 40)
+  };
 }

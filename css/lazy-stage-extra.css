@@ -1,0 +1,125 @@
+/* Lazy-loaded Stage extras: collapsible setlist queue drawer, 1-tap Chords/Numbers pill,
+   spoken section cues toggle, and Web MIDI foot-controller Learn UI.
+   Imported on demand by js/ui/stage.js and js/ui/midi-pedal.js. */
+
+/* ---------- 1-Tap Chords / Numbers Pill (Stage variant) ---------- */
+.stage .mode-toggle-pill {
+  display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+  min-width: 44px; min-height: 44px; height: 44px; padding: 0 11px;
+  border: 1px solid rgba(255, 255, 255, .16); border-radius: 12px;
+  background: rgba(255, 255, 255, .07); color: inherit;
+  font: 700 13px/1 var(--ui); white-space: nowrap;
+  transition: background .15s var(--ease), border-color .15s var(--ease), color .15s var(--ease);
+}
+.stage .mode-toggle-pill:hover { background: rgba(255, 255, 255, .14); }
+.stage .mode-toggle-pill.on { background: var(--chord); border-color: var(--chord); color: #000; }
+.stage[data-theme="light"] .mode-toggle-pill { border-color: #8c877d; background: #fff; color: var(--text); }
+.stage[data-theme="light"] .mode-toggle-pill:hover { background: #f2efe9; }
+.stage[data-theme="light"] .mode-toggle-pill.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+/* ---------- Stage Spoken Section Cues Toggle ---------- */
+.stage-cues-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+  min-width: 44px; min-height: 44px; height: 44px; padding: 0 10px;
+  border: 1px solid rgba(255, 255, 255, .16); border-radius: 12px;
+  background: rgba(255, 255, 255, .06); color: inherit;
+  font: 650 12.5px/1 var(--ui); white-space: nowrap;
+}
+.stage-cues-btn.on { background: var(--accent-soft); border-color: var(--accent-strong); color: var(--accent-strong); }
+.stage[data-theme="light"] .stage-cues-btn { border-color: #8c877d; background: #fff; }
+.stage[data-theme="light"] .stage-cues-btn.on { background: var(--accent-soft); border-color: var(--accent-strong); color: var(--accent-strong); }
+
+/* ---------- Collapsible Stage Setlist Queue Drawer ---------- */
+.stage-queue-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  min-width: 44px; min-height: 44px; height: 44px; padding: 0 11px;
+  border: 1px solid rgba(255, 255, 255, .16); border-radius: 12px;
+  background: var(--accent-soft); color: var(--accent-strong);
+  font: 700 13px/1 var(--ui); white-space: nowrap;
+}
+.stage[data-theme="light"] .stage-queue-btn { border-color: #8c877d; }
+.stage-queue-backdrop {
+  position: fixed; inset: 0; z-index: 4;
+  background: rgba(0, 0, 0, .48);
+  backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px);
+}
+.stage-queue-drawer {
+  position: fixed; top: 0; right: 0; bottom: 0; z-index: 5;
+  width: min(350px, 88vw); display: flex; flex-direction: column;
+  background: var(--surface); color: var(--text);
+  border-left: 1px solid var(--line-strong);
+  box-shadow: var(--shadow-lg);
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) 0;
+  transform: translateX(100%); transition: transform .22s var(--ease);
+}
+.stage-queue-drawer.open { transform: translateX(0); }
+.stage-queue-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 14px 12px 12px 16px; border-bottom: 1px solid var(--line-strong);
+}
+.stage-queue-head h3 { font-size: var(--fs-md); font-weight: 750; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.stage-queue-list {
+  flex: 1; overflow-y: auto; overscroll-behavior: contain;
+  display: grid; align-content: start; gap: 4px; padding: 10px;
+}
+.stage-queue-item {
+  display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px;
+  padding: 8px 10px; border: 1px solid transparent; border-radius: 11px;
+  background: transparent; color: var(--text); text-align: left;
+  transition: background .14s var(--ease), border-color .14s var(--ease);
+}
+.stage-queue-item:hover { background: var(--surface-2); border-color: var(--line-strong); }
+.stage-queue-item.active { background: var(--accent-soft); border-color: var(--accent-mid); color: var(--accent-strong); }
+.stage-queue-num { flex: none; width: 22px; text-align: center; font: 700 12px var(--mono); color: var(--muted); font-variant-numeric: tabular-nums; }
+.stage-queue-item.active .stage-queue-num { color: var(--accent-strong); }
+.stage-queue-info { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.stage-queue-info strong { font-size: var(--fs-sm); font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.stage-queue-info small { font-size: var(--fs-xs); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.stage-queue-key {
+  flex: none; padding: 3px 7px; border-radius: 7px;
+  background: var(--surface-2); color: var(--chord);
+  font: 700 12px/1.2 var(--mono);
+}
+.stage-queue-note-dot {
+  flex: none; width: 8px; height: 8px; border-radius: 50%;
+  background: var(--chord);
+}
+@media (max-width: 640px) {
+  .stage-queue-drawer {
+    top: auto; left: 0; right: 0; width: 100%; max-height: 72dvh;
+    border-left: 0; border-top: 1px solid var(--line-strong);
+    border-radius: 20px 20px 0 0;
+    padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+    transform: translateY(100%);
+  }
+  .stage-queue-drawer.open { transform: translateY(0); }
+}
+
+/* ---------- Web MIDI Foot-Controller Learn UI ---------- */
+.midi-panel { display: grid; gap: 12px; }
+.midi-status {
+  display: flex; align-items: center; gap: 8px; padding: 10px 12px;
+  border-radius: var(--radius-sm); background: var(--surface-2);
+  font-size: var(--fs-sm); font-weight: 600; color: var(--text-2);
+}
+.midi-status.connected { background: var(--accent-soft); color: var(--accent-strong); }
+.midi-status.unsupported { color: var(--muted); }
+.midi-slots { display: grid; gap: 8px; }
+.midi-slot {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 8px;
+  padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+.midi-slot-action { min-width: 0; display: grid; gap: 2px; }
+.midi-slot-action strong { font-size: var(--fs-sm); font-weight: 650; }
+.midi-slot-binding { font: 600 11.5px var(--mono); color: var(--muted); }
+.midi-learn-btn { min-height: 44px; min-width: 84px; }
+.midi-learn-btn.listening {
+  background: var(--accent-soft); border-color: var(--accent); color: var(--accent-strong);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+.midi-clear-btn { min-width: 44px; min-height: 44px; }
+@media (max-width: 480px) {
+  .midi-slot { grid-template-columns: 1fr auto; }
+  .midi-slot-action { grid-column: 1 / -1; }
+}

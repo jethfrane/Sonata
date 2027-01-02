@@ -66,6 +66,8 @@ const body = () => /** @type {HTMLTextAreaElement} */ ($("songBody"));
 const title = () => /** @type {HTMLInputElement} */ ($("songTitle"));
 
 let barType = "triad";
+/** @type {"nashville"|"roman"} */
+let lastNumMode = "nashville";
 
 /** The YouTube video id in a link, or "". @param {string} url */
 export function youtubeId(url) {
@@ -246,6 +248,12 @@ export function initEditor() {
     store.changed("settings");
     refreshEditor();
   }));
+  document.getElementById("chartNumToggleBtn")?.addEventListener("click", () => {
+    const cur = store.settings.viewMode;
+    store.settings.viewMode = cur === "nashville" || cur === "roman" ? "chords" : lastNumMode;
+    store.changed("settings");
+    refreshEditor();
+  });
   $$("button[data-pane]").forEach((b) => b.addEventListener("click", () => setPane(/** @type {string} */ (b.dataset.pane))));
   $$("#quickstart [data-insert]").forEach((b) => b.addEventListener("click", () => insertAtCursor(b.dataset.insert || "", true)));
   $("quickImportBtn")?.addEventListener("click", () => openLinksImport());
@@ -882,7 +890,10 @@ export function loadSong() {
 /** Re-render everything that depends on settings or key. */
 export function refreshEditor() {
   const mode = store.settings.viewMode;
+  if (mode === "nashville" || mode === "roman") lastNumMode = mode;
   $$("button[data-mode]").forEach((b) => { const on = b.dataset.mode === mode; b.classList.toggle("active", on); b.setAttribute("aria-pressed", String(on)); });
+  const numBtn = document.getElementById("chartNumToggleBtn");
+  if (numBtn) { const isNum = mode === "nashville" || mode === "roman"; numBtn.classList.toggle("on", isNum); numBtn.setAttribute("aria-pressed", String(isNum)); }
   const hearOn = mode === "chords" || mode === "chords-only";
   const vb = document.getElementById("chartVoiceBtn"); if (vb) vb.hidden = !hearOn;
   const ph = document.getElementById("previewHint"); if (ph) ph.hidden = !hearOn;

@@ -2282,3 +2282,217 @@ test("v8.3.0 TunerTracker, PlaySession, canonical tunings, Eb Minor Pentatonic P
   assert.equal(BRAND_CONFIG.colors.accentDark.toUpperCase(), cssVar(darkBlock, "--accent"));
   assert.equal(BRAND_CONFIG.colors.chordDark.toUpperCase(), cssVar(darkBlock, "--chord"));
 });
+
+test("v8.3.0 core data: eventDate, item note, midiMap, and libraryFingerprint backward compatibility", async () => {
+  const { normalizeSetlist: normSet, normalizeSetlistItem, normalizeSettings, normalizeEventDate, normalizeMidiMap } = await import("../js/core/store.js");
+
+  // eventDate normalization
+  assert.equal(normalizeEventDate("2027-01-10"), "2027-01-10");
+  assert.equal(normalizeEventDate("2027-01-10T09:30"), "2027-01-10T09:30");
+  assert.equal(normalizeEventDate("2027-02-30"), "", "rejects impossible calendar date");
+  assert.equal(normalizeEventDate("2027-01-10T25:00"), "", "rejects invalid hour");
+  assert.equal(normalizeEventDate("not-a-date"), "");
+
+  // SetlistItem.note trimming, 200ch cap, omission when empty
+  const longNote = "  " + "x".repeat(250) + "  ";
+  const itemWithNote = normalizeSetlistItem({ songId: "s1", note: longNote });
+  assert.equal(itemWithNote?.note?.length, 200);
+  const itemEmptyNote = normalizeSetlistItem({ songId: "s1", note: "   " });
+  assert.ok(itemEmptyNote && !("note" in itemEmptyNote), "empty note omitted");
+
+  // Settings.midiMap normalization
+  assert.equal(normalizeMidiMap(null), undefined);
+  assert.equal(normalizeMidiMap({ bad: { status: 999, data1: 1 } }), undefined);
+  const settings = normalizeSettings({ midiMap: { nextSong: { status: 176, data1: 64 }, bad: { status: 176, data1: 200 } } });
+  assert.deepEqual(settings.midiMap, { nextSong: { status: 176, data1: 64 } });
+  const defaultSettings = normalizeSettings({});
+  assert.ok(!("midiMap" in defaultSettings), "absent midiMap stays omitted");
+
+  // libraryFingerprint backward compatibility with legacy Drive backups
+  const legacySnap = {
+    songs: [{ id: "s1", title: "Grace", body: "G C D", updatedAt: "2026-01-01T00:00:00.000Z" }],
+    setlists: [{ id: "sl-1", title: "Sunday", description: "", links: [], items: [{ songId: "s1" }], date: "2026-01-01T00:00:00.000Z", updatedAt: "2026-01-01T00:00:00.000Z" }],
+    deletedIds: []
+  };
+  const modernEmptySnap = {
+    songs: legacySnap.songs,
+    setlists: [{ ...legacySnap.setlists[0], eventDate: "", items: [{ songId: "s1", note: "" }] }],
+    deletedIds: []
+  };
+  assert.equal(libraryFingerprint(legacySnap), libraryFingerprint(modernEmptySnap), "absent/empty eventDate & note keep identical fingerprint");
+
+  const withEventDate = {
+    ...legacySnap,
+    setlists: [{ ...legacySnap.setlists[0], eventDate: "2027-01-10" }]
+  };
+  assert.notEqual(libraryFingerprint(legacySnap), libraryFingerprint(withEventDate), "non-empty eventDate changes fingerprint");
+
+  const withNote = {
+    ...legacySnap,
+    setlists: [{ ...legacySnap.setlists[0], items: [{ songId: "s1", note: "Acoustic intro" }] }]
+  };
+  assert.notEqual(libraryFingerprint(legacySnap), libraryFingerprint(withNote), "non-empty item note changes fingerprint");
+
+  // Store saveSetlist + updateSetlistItem note persistence
+  const st = freshStore();
+  const song = st.createSong({ title: "Oceans", body: "D A Bm G" });
+  const sl = st.saveSetlist({ title: "Sunday", eventDate: "2027-01-10T09:00", items: [{ songId: song.id, note: "Soft pad" }] });
+  assert.equal(sl.eventDate, "2027-01-10T09:00");
+  assert.equal(sl.items[0].note, "Soft pad");
+  st.updateSetlistItem(sl.id, 0, { note: "Full band" });
+  assert.equal(sl.items[0].note, "Full band");
+  st.updateSetlistItem(sl.id, 0, { note: "   " });
+  assert.ok(!("note" in sl.items[0]), "clearing note removes key");
+  const normalized = normSet({ id: "sl-2", title: "Test", items: [{ songId: song.id }], eventDate: "bad" });
+  assert.ok(normalized && !("eventDate" in normalized));
+});
+
+test("v8.3.0 share codec: tag-7 tg round-trip, legacy tags 4-6 / ?s= / /Q/, and buildSetFile/parseSetFile ed & ln", async () => {
+  const S = await import("../js/core/share.js");
+
+  // Tag-7 with tg preserves trailing slot; without tg stays 5-element array
+  const setWithTags = S.packSet({ title: "Easter", description: "9am", tags: ["Worship", "Easter"] }, [{ title: "Alive", body: "## Chorus\nG C D" }]);
+  const compactTagged = S.toCompact(setWithTags);
+  assert.equal(compactTagged[0], 7);
+  assert.deepEqual(compactTagged[5], ["Worship", "Easter"]);
+  const decodedTagged = await S.decodeShare(await S.encodeShare(setWithTags));
+  assert.deepEqual(decodedTagged.tg, ["Worship", "Easter"]);
+  assert.equal(decodedTagged.t, "Easter");
+
+  const setNoTags = S.packSet({ title: "Plain" }, [{ title: "One", body: "C G" }]);
+  const compactPlain = S.toCompact(setNoTags);
+  assert.equal(compactPlain.length, 5, "tag-7 without tags omits trailing slot");
+  const decodedPlain = S.fromCompact(compactPlain);
+  assert.ok(!("tg" in decodedPlain));
+
+  // Legacy tags 4, 5, 6 and ?s= / /Q/ decoding
+  const tag4 = S.fromCompact([4, "Old Song", "G C", "G", 2]);
+  assert.equal(tag4.t, "Old Song");
+  assert.equal(tag4.k, "G");
+  assert.equal(tag4.c, 2);
+  const tag5 = S.fromCompact([5, "Old Set", "Notes", [], [["Song 1", "D A"]]]);
+  assert.equal(tag5.type, "set");
+  assert.equal(tag5.s[0].t, "Song 1");
+  const tag6 = S.fromCompact([6, "Token Song", "\x03\nG C"]);
+  assert.equal(tag6.b, "## Chorus\nG C");
+  const legacyUrl = `https://sonata.jethrofrane.xyz/songs?s=${await S.encodeShare(S.packSong({ title: "Query Song", body: "E A B" }))}`;
+  const decodedLegacy = await S.decodeShareLink(legacyUrl);
+  assert.equal(decodedLegacy?.kind, "song");
+  assert.equal(decodedLegacy?.kind === "song" && decodedLegacy.data.t, "Query Song");
+  const qr = await S.qrUrl("https://sonata.jethrofrane.xyz", S.packSong({ title: "QR Song", body: "Am F C G" }));
+  const decodedQr = await S.decodeShareLink(qr);
+  assert.equal(decodedQr?.kind, "song");
+  assert.equal(decodedQr?.kind === "song" && decodedQr.data.t, "QR Song");
+
+  // buildSetFile / parseSetFile with ed (eventDate) and per-song ln (leader note)
+  const file = S.buildSetFile(
+    { title: "Sunday Live", eventDate: "2027-01-17T10:00", tags: ["Youth"], items: [{ songId: "song-1", note: "Pad intro" }, { songId: "song-2" }] },
+    [
+      { id: "song-1", title: "Song A", body: "G C" },
+      { id: "song-2", title: "Song B", body: "D A", ln: "  " + "z".repeat(250) }
+    ]
+  );
+  assert.equal(file.ed, "2027-01-17T10:00");
+  assert.equal(file.s[0].ln, "Pad intro");
+  assert.equal(file.s[1].ln?.length, 200);
+  const parsed = S.parseSetFile(JSON.parse(JSON.stringify(file)));
+  assert.ok(parsed);
+  assert.equal(parsed.ed, "2027-01-17T10:00");
+  assert.equal(parsed.s[0].ln, "Pad intro");
+  assert.equal(parsed.s[1].ln?.length, 200);
+
+  // Backward compatibility with legacy set files without ed or ln
+  const oldSet = S.parseSetFile({ type: S.SET_TYPE, v: 1, t: "Legacy", d: "", l: [], s: [{ t: "Old", b: "C F" }], updatedAt: "2026-01-01T00:00:00Z" });
+  assert.ok(oldSet && !("ed" in oldSet) && !("ln" in oldSet.s[0]));
+});
+
+test("v8.3.0 backupfile & snapshots: trash, clickPresets, deletedIds, and legacy compat", async () => {
+  const { buildBackupFile, readBackupFile, sha256 } = await import("../js/core/backupfile.js");
+  const { fingerprint } = await import("../js/core/snapshots.js");
+
+  const st = freshStore();
+  const s1 = st.createSong({ title: "Keep", body: "G C" });
+  const s2 = st.createSong({ title: "Trashed", body: "D A" });
+  st.trashSongs([s2.id]);
+  st.saveClickPreset({ name: "Sunday Click", bpm: 120, sig: "4/4", sections: [{ name: "Intro", bars: 4 }] });
+
+  const json = await buildBackupFile(st.snapshot());
+  const read = await readBackupFile(json);
+  assert.ok(read.ok && !read.damaged);
+  assert.equal(read.data.trash.length, 1);
+  assert.equal(read.data.trash[0].id, s2.id);
+  assert.equal(read.data.clickPresets.length, 1);
+  assert.equal(read.data.clickPresets[0].name, "Sunday Click");
+
+  // Tampering with clickPresets flags damaged
+  const tampered = await readBackupFile(json.replace("Sunday Click", "Tampered Click"));
+  assert.ok(tampered.ok && tampered.damaged, "tampering clickPresets fails checksum");
+
+  // Legacy v3 backup with checksum (no trash or clickPresets) verifies clean and defaults to []
+  const legacyV3Body = { app: "sonata", version: 3, exportedAt: "2026-06-01T00:00:00Z", songs: [s1], setlists: [], deletedIds: [] };
+  const legacySum = await sha256(JSON.stringify({ songs: legacyV3Body.songs, setlists: legacyV3Body.setlists, deletedIds: legacyV3Body.deletedIds }));
+  const legacyRes = await readBackupFile(JSON.stringify({ ...legacyV3Body, checksum: legacySum }));
+  assert.ok(legacyRes.ok && !legacyRes.damaged, "legacy v3 checksum stays valid");
+  assert.deepEqual(legacyRes.data.trash, []);
+  assert.deepEqual(legacyRes.data.clickPresets, []);
+
+  // snapshots fingerprint includes clickPresets and deletedIds when present, stays identical when absent
+  const baseSnap = { songs: [s1], setlists: [] };
+  assert.equal(fingerprint(baseSnap), fingerprint({ ...baseSnap, deletedIds: [], clickPresets: [] }));
+  assert.notEqual(fingerprint(baseSnap), fingerprint({ ...baseSnap, deletedIds: ["song-gone"] }));
+  assert.notEqual(fingerprint(baseSnap), fingerprint({ ...baseSnap, clickPresets: st.clickPresets }));
+});
+
+test("v8.3.0 setlist-meta: estimateSetlistMinutes, formatEventDate, isUpcomingEvent", async () => {
+  const { estimateSetlistMinutes, clickTrackDurationSeconds, formatEventDate, isUpcomingEvent } = await import("../js/core/setlist-meta.js");
+
+  // 4/4 at 120 BPM: 1 bar = 2s; 60 bars = 120s = 2 min
+  const ct44 = { bpm: 120, sig: "4/4", sections: [{ bars: 30 }, { bars: 30 }] };
+  assert.equal(clickTrackDurationSeconds(ct44), 120);
+
+  // 6/8 compound at 60 BPM (dotted-quarter): 1 bar = 2s; 90 bars = 180s = 3 min
+  const ct68 = { bpm: 60, sig: "6/8", sections: [{ bars: 90, sig: "6/8" }] };
+  assert.equal(clickTrackDurationSeconds(ct68), 180);
+
+  const songs = [
+    { id: "s1", clickTrack: ct44 }, // 2 min
+    { id: "s2", clickTrack: ct68 }, // 3 min
+    { id: "s3" }                    // fallback 4 min
+  ];
+  assert.equal(estimateSetlistMinutes({ items: [{ songId: "s1" }, { songId: "s2" }, { songId: "s3" }] }, songs), 9);
+  assert.equal(estimateSetlistMinutes({ items: [{ songId: "missing" }] }, songs), 0);
+  assert.equal(estimateSetlistMinutes({ items: [] }, songs), 0);
+
+  const refNow = new Date(2027, 0, 10, 12, 0, 0).getTime(); // Sun, Jan 10, 2027 12:00 local
+  assert.equal(formatEventDate("2027-01-10", refNow), "Sun, Jan 10");
+  assert.equal(formatEventDate("2027-01-10T09:30", refNow), "Sun, Jan 10 · 9:30 AM");
+  assert.equal(formatEventDate("2028-01-10", refNow), "Mon, Jan 10, 2028");
+  assert.equal(formatEventDate("bad", refNow), "");
+
+  assert.equal(isUpcomingEvent("2027-01-10", refNow), true, "today date-only is still upcoming");
+  assert.equal(isUpcomingEvent("2027-01-11", refNow), true);
+  assert.equal(isUpcomingEvent("2027-01-09", refNow), false);
+  assert.equal(isUpcomingEvent("2027-01-10T14:00", refNow), true);
+  assert.equal(isUpcomingEvent("2027-01-10T09:00", refNow), false);
+  assert.equal(isUpcomingEvent("", refNow), false);
+});
+
+test("v8.3.0 router: /setlists/<id>, /favorites, /shared, /trash, /q/<code>, and PAGE_META.play copy", async () => {
+  const R = await import("../js/router.js");
+
+  assert.deepEqual(R.parsePath("/setlists"), { view: "songs", slug: "", sub: "setlists", stage: false, raw: "" });
+  assert.deepEqual(R.parsePath("/setlists/set-abc123"), { view: "setlists", slug: "set-abc123", sub: "", stage: false, raw: "set-abc123" });
+  assert.deepEqual(R.parsePath("/favorites"), { view: "songs", slug: "", sub: "favorites", stage: false, raw: "" });
+  assert.deepEqual(R.parsePath("/shared"), { view: "songs", slug: "", sub: "shared", stage: false, raw: "" });
+  assert.deepEqual(R.parsePath("/trash"), { view: "songs", slug: "", sub: "trash", stage: false, raw: "" });
+  assert.deepEqual(R.parsePath("/q/ABCDEF23"), { view: "q", slug: "", sub: "", stage: false, raw: "ABCDEF23" });
+
+  assert.equal(R.buildPath({ view: "setlists", slug: "set-abc123" }), "/setlists/set-abc123");
+  assert.equal(R.buildPath({ view: "setlists" }), "/setlists");
+  assert.equal(R.buildPath({ view: "songs", sub: "setlists" }), "/setlists");
+  assert.equal(R.buildPath({ view: "songs", sub: "favorites" }), "/favorites");
+  assert.equal(R.buildPath({ view: "songs", sub: "shared" }), "/shared");
+  assert.equal(R.buildPath({ view: "songs", sub: "trash" }), "/trash");
+
+  assert.ok(!/drum beats|pads/i.test(R.PAGE_META.play[1]), "PAGE_META.play removes drum beats & pads drift");
+});

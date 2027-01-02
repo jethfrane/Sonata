@@ -207,7 +207,7 @@ export function openDetails() {
           <datalist id="dMoods">${[...new Set(["Joyful", "Solemn", "Reflective", "Anthemic", "Intimate", "Upbeat", ...store.songs.map((x) => x.mood || "").filter(Boolean)])].map((m) => `<option value="${esc(m)}">`).join("")}</datalist></label>
       </div>
       <div class="field-row">
-        <label class="field"><span>${esc(t("bpm", "Tempo (BPM)"))}</span><input class="input" id="dBpm" type="number" min="30" max="300" inputmode="numeric" value="${s.bpm ?? ""}"></label>
+        <label class="field"><span>${esc(t("bpm", "Tempo (BPM)"))}</span><input class="input" id="dBpm" type="number" min="30" max="300" inputmode="numeric" aria-describedby="dBpmErr" value="${s.bpm ?? ""}"><small class="error-text" id="dBpmErr" role="alert" hidden></small></label>
         <label class="field"><span>${esc(t("chartStatus", "Chart status"))}</span><select class="select" id="dStatus">
           <option value=""${!s.status ? " selected" : ""}>${esc(t("statusUnset", "Not set"))}</option>
           <option value="draft"${s.status === "draft" ? " selected" : ""}>${esc(t("statusDraft", "In progress"))}</option>
@@ -223,7 +223,24 @@ export function openDetails() {
       { label: t("cancel", "Cancel"), kind: "ghost" },
       { label: t("save", "Save"), kind: "primary", onClick: (b) => {
         const v = (/** @type {string} */ id) => /** @type {HTMLInputElement} */ (b.querySelector("#" + id)).value;
-        const bpm = Number(v("dBpm"));
+        const bpmEl = /** @type {HTMLInputElement} */ (b.querySelector("#dBpm"));
+        const bpmErr = /** @type {HTMLElement} */ (b.querySelector("#dBpmErr"));
+        const rawBpm = bpmEl.value.trim();
+        let parsedBpm = /** @type {number|null} */ (null);
+        if (rawBpm !== "") {
+          const n = Number(rawBpm);
+          if (!Number.isFinite(n) || n < 30 || n > 300) {
+            bpmErr.textContent = t("bpmRangeError", "Enter a tempo between 30 and 300 BPM.");
+            bpmErr.hidden = false;
+            bpmEl.setAttribute("aria-invalid", "true");
+            bpmEl.focus();
+            return false;
+          }
+          parsedBpm = Math.round(n);
+        }
+        bpmErr.hidden = true;
+        bpmErr.textContent = "";
+        bpmEl.removeAttribute("aria-invalid");
         const nextKey = v("dKey");
         const capo = Math.max(0, Math.min(11, Number(v("dCapo")) || 0));
         /** @type {Partial<import("../core/store.js").Song>} */
@@ -233,7 +250,7 @@ export function openDetails() {
           creator: v("dCreator").trim(),
           manualKey: nextKey,
           capo,
-          bpm: bpm >= 30 && bpm <= 300 ? Math.round(bpm) : null,
+          bpm: parsedBpm,
           description: v("dNotes"),
           genre: v("dGenre").trim().slice(0, 40),
           mood: v("dMood").trim().slice(0, 30),
@@ -251,6 +268,23 @@ export function openDetails() {
         store.emit("song-open", s);
       } }
     ]
+  });
+  const bpmEl = /** @type {HTMLInputElement|null} */ (body.querySelector("#dBpm"));
+  const bpmErr = /** @type {HTMLElement|null} */ (body.querySelector("#dBpmErr"));
+  bpmEl?.addEventListener("input", () => {
+    if (!bpmErr) return;
+    const raw = bpmEl.value.trim();
+    if (!raw) { bpmErr.hidden = true; bpmErr.textContent = ""; bpmEl.removeAttribute("aria-invalid"); return; }
+    const n = Number(raw);
+    if (!Number.isFinite(n) || n < 30 || n > 300) {
+      bpmErr.textContent = t("bpmRangeError", "Enter a tempo between 30 and 300 BPM.");
+      bpmErr.hidden = false;
+      bpmEl.setAttribute("aria-invalid", "true");
+    } else {
+      bpmErr.hidden = true;
+      bpmErr.textContent = "";
+      bpmEl.removeAttribute("aria-invalid");
+    }
   });
   const area = /** @type {HTMLElement} */ (body.querySelector("#dLinks"));
   area.addEventListener("input", (e) => {

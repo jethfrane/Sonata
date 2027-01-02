@@ -1,0 +1,165 @@
+/* Lazy-loaded setlist editor, detail view, drag-reorder, leader-note badges, upcoming event strip,
+   and Key/BPM filter chips. Imported on demand by sheets-setlist.js / setlist-detail.js. */
+
+/* ---------- Setlist Editor Sheet Controls ---------- */
+.set-items { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.set-item { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 6px 6px 10px; border: 1px solid var(--line); border-radius: 12px; }
+.set-item-keys { display: inline-flex; align-items: center; gap: 4px; flex: 0 0 auto; }
+.set-slot-select { width: auto; min-width: 68px; max-width: 120px; min-height: 30px; height: 32px; padding: 0 26px 0 8px; border: 1px solid var(--line); border-radius: 8px; background-color: var(--surface); background-position: right 6px center; background-size: 13px; color: var(--text); font: 600 12px/normal var(--ui); cursor: pointer; }
+.set-slot-select.overridden { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); color: var(--accent); background-color: var(--accent-soft); }
+.sl-tag-chips { margin-bottom: 4px; }
+.sl-tag-chips .chip { min-height: 30px; padding: 0 10px; font-size: var(--fs-xs); }
+.set-num { width: 22px; font: 700 13px var(--mono); color: var(--muted); }
+.set-name { flex: 1; min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.set-empty { padding: 12px; border: 1px dashed var(--line-strong); border-radius: 12px; text-align: center; }
+.pick-list { display: grid; gap: 4px; max-height: 260px; overflow-y: auto; margin-top: 6px; }
+.pick { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 4px 10px; border: 0; border-radius: 10px; background: none; text-align: left; font-weight: 550; }
+.pick:hover { background: var(--surface-2); }
+.pick .icon { color: var(--accent); width: 18px; height: 18px; flex: none; }
+.pick-text { flex: 1; min-width: 0; display: grid; line-height: 1.3; }
+.pick-text > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pick-text .muted { font-size: var(--fs-xs); font-weight: 450; }
+
+/* ---------- Setlist Detail View (/setlists/<id>) ---------- */
+.sl-detail { display: grid; gap: 16px; }
+.sl-detail-head {
+  display: grid; gap: 10px; padding: 18px 20px;
+  border: 1px solid var(--line); border-radius: var(--radius-lg);
+  background: var(--surface); box-shadow: var(--shadow);
+}
+.sl-detail-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.sl-detail-back { min-height: 44px; padding: 0 12px 0 8px; gap: 6px; border-radius: var(--radius-pill); }
+.sl-detail-title { font-size: var(--fs-xl); font-weight: 750; letter-spacing: -.025em; line-height: 1.2; overflow-wrap: anywhere; }
+.sl-detail-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; font-size: var(--fs-sm); color: var(--muted); }
+.sl-detail-date {
+  display: inline-flex; align-items: center; gap: 5px;
+  padding: 3px 10px; border-radius: var(--radius-pill);
+  background: var(--accent-soft); color: var(--accent-strong);
+  font-size: var(--fs-xs); font-weight: 700;
+}
+.sl-detail-tags { display: flex; flex-wrap: wrap; gap: 6px; }
+.sl-detail-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+.sl-detail-actions .btn { min-height: 44px; }
+
+/* ---------- Reorderable Setlist Slots ---------- */
+.sl-detail-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.sl-slot {
+  position: relative; display: grid; gap: 8px;
+  padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius);
+  background: var(--surface); box-shadow: var(--shadow-sm);
+  transition: border-color .15s var(--ease), box-shadow .15s var(--ease), transform .15s var(--ease), background .15s var(--ease);
+}
+.sl-slot:hover { border-color: var(--line-strong); }
+.sl-slot-main { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.sl-drag-handle {
+  flex: none; display: inline-grid; place-items: center;
+  width: 44px; height: 44px; margin: -4px 0 -4px -6px;
+  border: 0; border-radius: var(--radius-sm);
+  background: transparent; color: var(--muted);
+  cursor: grab; touch-action: none; user-select: none;
+  transition: background .14s var(--ease), color .14s var(--ease);
+}
+.sl-drag-handle:hover { background: var(--surface-2); color: var(--text); }
+.sl-drag-handle:active { cursor: grabbing; color: var(--accent-strong); background: var(--accent-soft); }
+.sl-slot.is-dragging {
+  z-index: 5; opacity: .94;
+  border-color: var(--accent); background: var(--surface);
+  box-shadow: var(--shadow-lg), 0 0 0 2px var(--accent-soft);
+}
+.sl-drop-placeholder {
+  min-height: 58px; border: 2px dashed var(--accent); border-radius: var(--radius);
+  background: var(--accent-soft); opacity: .75;
+}
+.sl-slot-num {
+  flex: none; width: 22px; text-align: center;
+  font: 700 13px var(--mono); color: var(--muted); font-variant-numeric: tabular-nums;
+}
+.sl-slot-info { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.sl-slot-title {
+  font-size: var(--fs-md); font-weight: 650; color: var(--text);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  background: none; border: 0; padding: 0; text-align: left; cursor: pointer;
+}
+.sl-slot-title:hover { color: var(--accent-strong); }
+.sl-slot-sub { font-size: var(--fs-xs); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sl-slot-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; flex: none; }
+.sl-slot-actions { display: inline-flex; align-items: center; gap: 2px; flex: none; }
+.sl-slot-note-wrap { display: grid; gap: 6px; padding-left: 36px; }
+.sl-slot-note {
+  width: 100%; min-height: 36px; padding: 6px 10px;
+  border: 1px solid var(--line); border-radius: var(--radius-xs);
+  background: var(--surface-2); color: var(--text);
+  font-size: var(--fs-xs); font-weight: 500;
+  transition: border-color .14s, background .14s, box-shadow .14s;
+}
+.sl-slot-note:focus { outline: none; border-color: var(--accent); background: var(--surface); box-shadow: 0 0 0 3px var(--accent-soft); }
+
+/* ---------- Read-Only Leader Note Badge (Live /set/<id>) ---------- */
+.sl-leader-note {
+  display: flex; align-items: flex-start; gap: 7px;
+  padding: 6px 10px; border-radius: var(--radius-xs);
+  border-left: 3px solid var(--chord);
+  background: color-mix(in srgb, var(--chord) 10%, var(--surface));
+  color: var(--text); font-size: var(--fs-xs); line-height: 1.4;
+}
+.sl-leader-note-label {
+  flex: none; font-weight: 750; text-transform: uppercase; letter-spacing: .04em;
+  font-size: 10.5px; color: var(--chord);
+}
+
+/* ---------- Upcoming EventDate Strip (/setlists) ---------- */
+.sl-upcoming-strip {
+  display: flex; gap: 10px; overflow-x: auto; padding: 2px 2px 10px; margin-bottom: 10px;
+  scrollbar-width: none;
+}
+.sl-upcoming-strip::-webkit-scrollbar { display: none; }
+.sl-upcoming-card {
+  flex: 0 0 auto; min-width: 204px; max-width: 256px;
+  display: grid; gap: 6px; padding: 12px 14px;
+  border: 1px solid var(--line); border-radius: var(--radius);
+  background: var(--surface); color: var(--text); text-align: left;
+  box-shadow: var(--shadow-sm);
+  transition: border-color .15s var(--ease), transform .15s var(--ease), box-shadow .15s var(--ease);
+}
+.sl-upcoming-card:hover { border-color: var(--accent); transform: translateY(-1px); box-shadow: var(--shadow); }
+.sl-upcoming-badge {
+  justify-self: start; display: inline-flex; align-items: center; gap: 4px;
+  padding: 2px 8px; border-radius: var(--radius-pill);
+  background: var(--accent-soft); color: var(--accent-strong);
+  font: 700 11px/1.3 var(--mono);
+}
+.sl-upcoming-title { font-size: var(--fs-sm); font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sl-upcoming-meta { font-size: var(--fs-xs); color: var(--muted); font-variant-numeric: tabular-nums; }
+
+/* ---------- Client-Side Key & BPM Filter Chips ---------- */
+.lib-filter-chips {
+  display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+  margin: -4px 0 10px;
+}
+.lib-key-filter {
+  width: auto; min-width: 96px; min-height: 34px; height: 34px;
+  padding: 0 28px 0 10px; line-height: normal; border-radius: var(--radius-pill);
+  font-size: var(--fs-xs); font-weight: 650;
+}
+.lib-bpm-chip { min-height: 34px; padding: 0 11px; font-size: var(--fs-xs); }
+.lib-bpm-chip.on { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+
+/* ---------- Inline "+ Create setlist" Empty-State CTA ---------- */
+.sl-inline-create {
+  display: grid; gap: 10px; justify-items: center; text-align: center;
+  padding: 18px 14px; border: 1px dashed var(--line-strong); border-radius: var(--radius);
+  background: var(--surface-2);
+}
+.sl-inline-create p { font-size: var(--fs-sm); color: var(--text-2); }
+.sl-inline-create .btn { min-height: 44px; }
+
+@media (max-width: 640px) {
+  .sl-detail-head { padding: 14px; }
+  .sl-slot { padding: 8px 10px; }
+  .sl-slot-main { flex-wrap: wrap; }
+  .sl-slot-controls { width: 100%; padding-left: 36px; justify-content: space-between; }
+  .sl-slot-note-wrap { padding-left: 0; }
+  .lib-filter-chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
+  .lib-filter-chips::-webkit-scrollbar { display: none; }
+  .lib-key-filter, .lib-bpm-chip { flex: none; min-height: 36px; }
+}
