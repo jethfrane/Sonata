@@ -66,11 +66,11 @@ button, a, .chip, .tab, .bn, .tool-card {
 @media (max-width: 640px) and (pointer: coarse) {
   /* Keep dense phone bars visually compact while enforcing >=44x44px touch hit boxes */
   .icon-btn:not(.has-update), .chip, .segmented button, .row .icon-btn,
-  .kb-accessory .chip, .toast-close, .about-links a, .pager-btn, .pager-all {
+  .kb-accessory .chip, .toast-close, .about-links a, .pager-btn, .pager-all, .sync-nudge .btn.small {
     position: relative;
   }
   .icon-btn:not(.has-update)::after, .chip::after, .segmented button::after, .row .icon-btn::after,
-  .kb-accessory .chip::after, .toast-close::after, .about-links a::after, .pager-btn::after, .pager-all::after {
+  .kb-accessory .chip::after, .toast-close::after, .about-links a::after, .pager-btn::after, .pager-all::after, .sync-nudge .btn.small::after {
     content: "";
     position: absolute;
     inset: 50% auto auto 50%;
@@ -79,9 +79,10 @@ button, a, .chip, .tab, .bn, .tool-card {
     transform: translate(-50%, -50%);
   }
   /* Native <select> cannot render ::after hit-slop; physically size to >=44px */
-  .set-slot-select { min-height: 44px; min-width: 44px; }
+  .set-slot-select, .lib-key-filter, .skip-link { min-height: 44px; min-width: 44px; }
+  .lib-key-filter { height: 44px; }
   /* Physically bump primary CTAs and Stage controls to >=44px */
-  .btn.primary, .sheet-foot .btn, .stage-btn, .stage-key, .stage-select, .mode-toggle-pill {
+  .btn.primary:not(.small), .sheet-foot .btn, .stage-btn, .stage-key, .stage-select, .mode-toggle-pill {
     min-height: 44px;
     min-width: 44px;
   }

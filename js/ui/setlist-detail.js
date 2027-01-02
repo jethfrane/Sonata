@@ -383,8 +383,14 @@ export function renderSetlistDetail(container, setId, opts = {}) {
  * @param {{ container?: HTMLElement, replace?: boolean, skipHistory?: boolean, onBack?: () => void }} [opts]
  */
 export function openSetlistDetail(setId, opts = {}) {
-  const host = opts.container || $("libraryList");
+  const detailHost = document.getElementById("setlistDetailHost");
+  const songsPage = /** @type {HTMLElement|null} */ (document.querySelector("#view-songs > .page"));
+  const host = opts.container || detailHost || $("libraryList");
   if (!host) return;
+  if (host === detailHost && detailHost && songsPage) {
+    detailHost.hidden = false;
+    songsPage.hidden = true;
+  }
   const set = store.setlists.find((s) => s.id === setId);
   if (!opts.skipHistory) {
     const path = `/setlists/${encodeURIComponent(setId)}`;
@@ -395,7 +401,7 @@ export function openSetlistDetail(setId, opts = {}) {
   const heading = $("songsHeading");
   if (heading && set) heading.textContent = set.title;
   const tb = /** @type {HTMLElement|null} */ (document.querySelector(".library-toolbar"));
-  if (tb) tb.hidden = true;
+  if (tb && host !== detailHost) tb.hidden = true;
   const peek = $("songPeek");
   if (peek) peek.hidden = true;
   const fab = document.getElementById("mobFab");
@@ -404,6 +410,10 @@ export function openSetlistDetail(setId, opts = {}) {
   host.closest(".songs-split")?.classList.remove("with-peek");
 
   const onBack = opts.onBack || (() => {
+    if (detailHost && songsPage) {
+      detailHost.hidden = true;
+      songsPage.hidden = false;
+    }
     if (tb) tb.hidden = false;
     history.pushState(null, "", "/setlists");
     app.show("songs", { sub: "setlists", replace: true });

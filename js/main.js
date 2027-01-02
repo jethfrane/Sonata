@@ -191,7 +191,7 @@ function show(view, opts = {}) {
   }
   if (view === "songs" && !setlistDetailId) setLibraryFilter(/** @type {any} */ (songsSub || "all"));
   if (view === "play" && opts.sub) { playSub = opts.sub === "fretboard" ? "guitar" : opts.sub; lazy.play?.setInstrument(opts.sub); }
-  if (setlistDetailId) import("./ui/setlist-detail.js").then((m) => m.openSetlistDetail(setlistDetailId)).catch(() => {});
+  if (setlistDetailId) import("./ui/setlist-detail.js").then((m) => m.openSetlistDetail(setlistDetailId, { container: detailHost || undefined, skipHistory: true })).catch(() => {});
   else renderView(view, { focusKeyFinder: view === "theory" && theorySub === "key-finder" });
   if (view === "chords") showChords(opts.sub);
   if (view === "bank" && opts.sub) showBank(opts.sub);

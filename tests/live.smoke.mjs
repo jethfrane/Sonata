@@ -45,8 +45,9 @@ ok((await p.textContent(".cr-name")) === "D/F♯" && await p.locator('svg.chord-
 await p.goto(BASE + "/theory"); await p.waitForTimeout(800);
 await p.selectOption("#theoryType", "slash"); await p.waitForTimeout(200);
 ok((await p.locator("#diatonic .dia-name").count()) > 6, "Theory slash chords");
-const csp = await p.evaluate(async (u) => (await fetch(u + "/songs")).headers.get("content-security-policy") || "", BASE);
-ok(csp.includes("youtube-nocookie.com") && csp.includes("default-src 'self'"), "CSP allows the YouTube player only");
+const hdrs = await p.evaluate(async (u) => { const r = await fetch(u + "/songs"); return { csp: r.headers.get("content-security-policy") || "", pp: r.headers.get("permissions-policy") || "" }; }, BASE);
+ok(hdrs.csp.includes("youtube-nocookie.com") && hdrs.csp.includes("default-src 'self'"), "CSP allows the YouTube player only");
+ok(hdrs.pp.includes("midi=(self)"), "Permissions-Policy allows Web MIDI on self");
 ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "no sideways scroll on a phone");
 console.log(`\n${pass} passed, ${fail} failed; page errors: ${errors.join(" | ") || "none"}`);
 await b.close();

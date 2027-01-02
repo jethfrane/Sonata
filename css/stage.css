@@ -177,11 +177,12 @@ body.stage-open { overflow: hidden; }
   .stage-btn { padding: 0 6px; }
 }
 @media (max-width: 359px) {
-  .stage-dock { gap: 4px; padding-left: max(6px, env(safe-area-inset-left)); padding-right: max(6px, env(safe-area-inset-right)); }
+  .stage-dock { gap: 3px; padding-left: max(6px, env(safe-area-inset-left)); padding-right: max(6px, env(safe-area-inset-right)); }
   .stage-dock .stage-btn { min-width: 44px; padding: 0 6px; }
+  .stage-dock .stage-bpm { display: none; }
   .stage-select { font-size: 12px; max-width: 112px; padding: 0 20px 0 6px; background-position: right 6px center; background-size: 12px; }
   .stage-top .stage-tools { justify-content: flex-start; }
-  .stage-range { min-width: 48px; }
+  .stage-dock .stage-range { flex: 1 1 24px; min-width: 24px; }
 }
 @media (pointer: coarse) {
   .stage-btn, .stage-key, .stage-select { min-width: 44px; min-height: 44px; height: 44px; }

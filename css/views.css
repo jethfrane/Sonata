@@ -378,6 +378,8 @@ html[data-theme="dark"] .chart .ln-section span.sec-other { background: var(--su
   .key-badge { width: 30px; min-width: 30px; height: 30px; font-size: 12px; font-weight: 700; border-radius: 8px; margin-top: 0; }
   .row-text { display: flex; flex: 1 1 0; width: 0; flex-wrap: wrap; align-items: baseline; gap: 1px 0; min-width: 0; overflow: hidden; }
   .row-title-line { flex: 1 1 100%; width: 100%; flex-wrap: nowrap; gap: 5px; min-width: 0; overflow: hidden; }
+  .set-row .row-title-line { flex-wrap: wrap; gap: 3px 5px; }
+  .set-row .row-title { flex: 1 1 100%; }
   .row-title { font-size: 13.5px; font-weight: 620; min-width: 0; flex: 0 1 auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .row-badges { flex: none; }
   .row-extra, .pill-live, .row .row-hover-acts { display: none; }
